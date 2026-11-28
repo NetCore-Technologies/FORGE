@@ -79,7 +79,7 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [ ] **F0053 —** Dependency-aware step ordering
 - [ ] **F0054 —** Conditional check execution
 - [ ] **F0055 —** Profile-specific command allowlists
-- [ ] **F0056 —** Per-step execution timeouts
+- [x] **F0056 —** Per-step execution timeouts
 - [ ] **F0057 —** Cancellation propagation across child processes
 - [ ] **F0058 —** Bounded process output capture
 - [ ] **F0059 —** Structured live execution events
