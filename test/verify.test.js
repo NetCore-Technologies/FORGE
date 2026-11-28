@@ -221,3 +221,47 @@ test('verification rejects invalid per-step retry budgets', () => {
     assert.throws(() => runVerificationPlan([{ name: 'bad', retryBudget: 6 }], f.root), /step retryBudget/);
   } finally { f.cleanup(); }
 });
+
+
+test('TypeScript projects use the local compiler without downloading tools', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true } }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    writeFileSync(path.join(f.root, 'node_modules', '.bin', 'tsc'), '#!/bin/sh\\nexit 0\\n');
+    const plan = createVerificationPlan(f.root);
+    assert.deepEqual(plan.steps.map((step) => step.name), ['typescript:typecheck']);
+    assert.deepEqual(plan.steps[0].args, ['--noEmit']);
+    assert.equal(plan.steps[0].command, path.join(f.root, 'node_modules', '.bin', 'tsc'));
+  } finally { f.cleanup(); }
+});
+
+test('Java Maven and Gradle projects use local wrappers when present', () => {
+  const maven = fixture(), gradle = fixture();
+  try {
+    writeFileSync(path.join(maven.root, 'pom.xml'), '<project/>');
+    writeFileSync(path.join(maven.root, 'mvnw'), '#!/bin/sh\\nexit 0\\n');
+    const mavenPlan = createVerificationPlan(maven.root);
+    assert.deepEqual(mavenPlan.steps.map((step) => step.name), ['java:maven']);
+    assert.equal(mavenPlan.steps[0].command, path.join(maven.root, 'mvnw'));
+    assert.deepEqual(mavenPlan.steps[0].args, ['-B', 'verify']);
+
+    writeFileSync(path.join(gradle.root, 'build.gradle.kts'), 'plugins {}');
+    writeFileSync(path.join(gradle.root, 'gradlew'), '#!/bin/sh\\nexit 0\\n');
+    const gradlePlan = createVerificationPlan(gradle.root);
+    assert.deepEqual(gradlePlan.steps.map((step) => step.name), ['java:gradle']);
+    assert.equal(gradlePlan.steps[0].command, path.join(gradle.root, 'gradlew'));
+    assert.deepEqual(gradlePlan.steps[0].args, ['check']);
+  } finally { maven.cleanup(); gradle.cleanup(); }
+});
+
+test('CSS, HTML and shell quality checks run only when explicitly declared', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      scripts: { 'lint:css': 'stylelint **/*.css', 'lint:html': 'html-validate **/*.html', 'lint:shell': 'shellcheck **/*.sh' },
+    }));
+    const plan = createVerificationPlan(f.root);
+    assert.deepEqual(plan.steps.map((step) => step.name), ['css:lint', 'html:lint', 'shell:lint']);
+  } finally { f.cleanup(); }
+});
