@@ -175,11 +175,13 @@ test('failed-only verification rejects missing history and conflicting selection
 test('verify streams structured JSON Lines without leaking child output', async () => {
   const f = fixture();
   try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
     writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
       name: 'stream-json-fixture',
       scripts: { test: 'node -e "process.stdout.write(\'do-not-leak\')"' },
     }));
     assert.equal(await main(['verify', '.', '--profile', 'quick', '--stream-json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.ok(f.out.value.trim(), 'stream output missing: ' + f.err.value);
     const events = f.out.value.trim().split(String.fromCharCode(10)).map((line) => JSON.parse(line));
     assert.deepEqual(events.map((event) => event.type), [
       'verification.check.started',
