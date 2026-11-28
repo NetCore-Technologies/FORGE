@@ -17,13 +17,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      - name: Install locked dependencies
+        run: npm ci
       - name: Run release quality gates
         run: npm run check
       - name: Verify tag matches package version
         run: node -e 'if (`v${require("./package.json").version}` !== process.env.GITHUB_REF_NAME) process.exit(1)'
       - name: Build npm archive
-        run: npm pack --pack-destination dist
+        run: mkdir -p dist && npm pack --pack-destination dist
       - name: Generate SPDX SBOM
         run: npm sbom --sbom-format spdx > dist/forge.spdx.json
       - name: Generate SHA-256 checksums
