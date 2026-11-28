@@ -163,7 +163,7 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
       || !job.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
       errors.push('Versioned container publishing must verify the annotated signed tag against the pinned release key.');
     }
-    if (!containerPublish.includes("- 'v*'")) errors.push('Container publishing must restrict versioned images to tag refs.');
+    if (!containerPublish.includes("tags: ['v*']") && !containerPublish.includes("- 'v*'")) errors.push('Container publishing must restrict versioned images to tag refs.');
   }
   if (typeof npmPublish === 'string' && (!npmPublish.includes('id-token: write') || !npmPublish.includes('name: npm'))) {
     errors.push('npm publishing must use the protected npm environment and OIDC trusted publishing.');
