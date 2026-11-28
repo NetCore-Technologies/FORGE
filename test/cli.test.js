@@ -4,6 +4,7 @@ import { createHmac } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { request as httpRequest } from 'node:http';
 import { main } from '../src/cli.js';
 import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
@@ -155,10 +156,20 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     assert.equal((await response.json()).project.name, path.basename(f.cwd));
     const mutation = await fetch(baseUrl + '/api/overview', { method: 'POST' });
     assert.equal(mutation.status, 405);
-    const badHost = await fetch(baseUrl + '/api/overview', {
-      headers: { Host: 'attacker.example:' + port },
+    const badHost = await new Promise((resolve, reject) => {
+      const request = httpRequest({
+        hostname: '127.0.0.1',
+        port,
+        path: '/api/overview',
+        headers: { host: 'attacker.example:' + port },
+      }, (response) => {
+        response.resume();
+        response.once('end', () => resolve(response.statusCode));
+      });
+      request.once('error', reject);
+      request.end();
     });
-    assert.equal(badHost.status, 421);
+    assert.equal(badHost, 421);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     f.cleanup();
