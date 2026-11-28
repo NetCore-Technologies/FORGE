@@ -102,6 +102,7 @@ const RELEASE_CHANNELS = new Map([
   ['alpha', 'alpha'], ['a', 'alpha'],
   ['beta', 'beta'], ['b', 'beta'],
   ['rc', 'rc'],
+  ['canary', 'canary'],
   ['preview', 'preview'],
   ['nightly', 'nightly'], ['dev', 'nightly'],
 ]);

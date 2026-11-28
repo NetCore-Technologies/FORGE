@@ -188,6 +188,7 @@ test('release channel classification routes stable and prerelease tags independe
     ['v1.2.3-beta.1', 'beta', 'beta', 'beta', true],
     ['v1.2.3-b.4', 'beta', 'beta', 'beta', true],
     ['v1.2.3-rc.2', 'rc', 'rc', 'rc', true],
+    ['v1.2.3-canary.1', 'canary', 'canary', 'canary', true],
     ['v1.2.3-preview.1', 'preview', 'next', 'preview', true],
     ['v1.2.3-nightly.20261128', 'nightly', 'nightly', 'nightly', true],
     ['v1.2.3-snapshot.5', 'next', 'next', 'next', true],
