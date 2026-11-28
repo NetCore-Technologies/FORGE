@@ -405,7 +405,6 @@ function csvCell(value) {
 }
 
 function listTraces(projectRoot, flags, io) {
-  const eventFile = path.join(projectRoot, EVENT_FILE);
   const limitValue = Number(flags.limit ?? 20);
   if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 500) {
     throw new Error('--limit must be an integer between 1 and 500');
