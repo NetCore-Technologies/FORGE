@@ -78,11 +78,11 @@ npm install --global @netcore-technologies/forge
 ### Verify a Node.js project
 
 ```bash
-forge verify . --junit .forge/reports/verification.xml
+forge verify . --timeout 300 --junit .forge/reports/verification.xml
 forge trace list --limit 10
 ```
 
-`forge verify` creates a deterministic plan from the detected project manifests. Supply `--junit .forge/reports/verification.xml` to emit a CI-compatible JUnit XML report; failures and process errors are distinguished, command output is excluded from the report, and symlink destinations are rejected. Node.js projects run declared profile scripts; Python projects receive a source syntax pass and, where tests exist, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, format checks and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. **Review every project command before running verification:** checks execute with the invoking user's privileges.
+`forge verify` creates a deterministic plan from the detected project manifests. Use `--timeout 300` to raise the default per-check timeout to five minutes (valid range: 1–1800 seconds). Supply `--junit .forge/reports/verification.xml` to emit a CI-compatible JUnit XML report; failures and process errors are distinguished, command output is excluded from the report, and symlink destinations are rejected. Node.js projects run declared profile scripts; Python projects receive a source syntax pass and, where tests exist, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, format checks and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. **Review every project command before running verification:** checks execute with the invoking user's privileges.
 
 ### Make tool access explicit
 

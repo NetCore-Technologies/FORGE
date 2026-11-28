@@ -90,6 +90,25 @@ test('configuration settings validate values and control the default verificatio
   } finally { f.cleanup(); }
 });
 
+
+test('verify timeout limits are range-checked and shown in dry-run plans', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'timeout-plan-fixture', scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--timeout', '2', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.equal(plan.checks[0].timeoutMs, 2000);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--timeout', '0', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 1 and 1800 seconds/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--timeout', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 1 and 1800 seconds/);
+  } finally { f.cleanup(); }
+});
+
 test('verify dry-run prints a plan without executing scripts or recording a verification event', async () => {
   const f = fixture();
   try {

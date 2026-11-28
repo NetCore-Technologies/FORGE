@@ -43,8 +43,8 @@ Core commands:
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--profile quick|standard|release] [--junit FILE] [--json]
-                               Run language-aware project checks and optionally export JUnit XML
+  verify [directory] [--profile quick|standard|release] [--timeout SECONDS] [--junit FILE] [--json]
+                               Run language-aware checks with a bounded per-step timeout
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
     --type TYPE                Filter by event type
@@ -68,6 +68,7 @@ Security and integrations:
 Options:
   --project DIR                Select a project directory
   --json                       Print machine-readable JSON
+  --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
   --limit N                    Limit trace output (default: 20, maximum: 500)
   --port N                     Local GUI port (default: 4820; 0 selects a free port)
   --force                      Replace files created by forge init
@@ -77,7 +78,7 @@ Options:
 Examples:
   forge init
   forge doctor
-  forge verify .
+  forge verify . --timeout 300 --junit .forge/reports/verification.xml
   forge guard check --tool filesystem.read
   forge guard allow filesystem.read
   forge trace list --limit 10
@@ -450,6 +451,17 @@ function runInit(projectRoot, flags, io) {
 }
 
 function runVerify(projectRoot, flags, io, env = process.env) {
+  let timeoutMs;
+  if (flags.timeout !== undefined) {
+    if (typeof flags.timeout !== 'string' || !/^[0-9]+$/.test(flags.timeout)) {
+      throw new Error('--timeout must be an integer between 1 and 1800 seconds');
+    }
+    const seconds = Number(flags.timeout);
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 1800) {
+      throw new Error('--timeout must be an integer between 1 and 1800 seconds');
+    }
+    timeoutMs = seconds * 1000;
+  }
   if (flags.junit !== undefined && (typeof flags.junit !== 'string' || !flags.junit.trim())) {
     throw new Error('--junit requires a report file path');
   }
@@ -462,19 +474,19 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
-      checks: plan.steps.map(({ adapter, name, command, args }) => ({ adapter, name, command, args })),
+      checks: plan.steps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000 })),
     };
     if (flags.json) writeJson(io, result);
     else {
       io.stdout.write('FORGE verification plan · ' + plan.profile + '\n');
-      for (const step of result.checks) io.stdout.write('  ' + step.name.padEnd(18) + ' ' + step.command + ' ' + step.args.join(' ') + '\n');
+      for (const step of result.checks) io.stdout.write('  ' + step.name.padEnd(18) + ' ' + step.command + ' ' + step.args.join(' ') + ' · ' + Math.ceil(step.timeoutMs / 1000) + 's timeout\n');
       io.stdout.write('Dry run only: no project commands were started.\n');
     }
     return 0;
   }
   const correlationId = randomUUID();
   const started = Date.now();
-  const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json || flags.junit), env });
+  const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json || flags.junit), env, timeoutMs });
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
