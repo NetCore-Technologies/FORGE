@@ -31,15 +31,15 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0010 —** Prerelease channel classification
 - [x] **F0011 —** Stable versus prerelease policy
 - [x] **F0012 —** Release notes completeness gate
-- [ ] **F0013 —** Changelog fragment aggregation
-- [ ] **F0014 —** Automated changelog generation
-- [ ] **F0015 —** Breaking-change declaration checks
-- [ ] **F0016 —** Package size regression budget
-- [ ] **F0017 —** Archive reproducibility comparison
+- [x] **F0013 —** Changelog fragment aggregation
+- [x] **F0014 —** Automated changelog generation
+- [x] **F0015 —** Breaking-change declaration checks
+- [x] **F0016 —** Package size regression budget
+- [x] **F0017 —** Archive reproducibility comparison
 - [x] **F0018 —** Artifact digest manifest format
 - [x] **F0019 —** Detached checksum signature generation
-- [ ] **F0020 —** Build provenance statement validation
-- [ ] **F0021 —** SLSA provenance policy evaluation
+- [x] **F0020 —** Build provenance statement validation
+- [x] **F0021 —** SLSA provenance policy evaluation
 - [ ] **F0022 —** Release artifact retention policy
 - [ ] **F0023 —** Artifact mirror and replication
 - [ ] **F0024 —** Registry availability preflight
