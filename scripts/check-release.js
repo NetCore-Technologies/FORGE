@@ -68,6 +68,52 @@ export function inspectPackageFiles(files) {
   return errors;
 }
 
+export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
+  const errors = [];
+  const specifications = [
+    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish --access public --provenance' },
+    { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
+  ];
+  for (const specification of specifications) {
+    if (typeof specification.source !== 'string' || !specification.source.trim()) {
+      errors.push(specification.name + ' workflow is missing.');
+      continue;
+    }
+    const lines = specification.source.split(/\r?\n/);
+    const jobBlock = (jobName) => {
+      const start = lines.findIndex((line) => line === '  ' + jobName + ':');
+      if (start === -1) return '';
+      let end = lines.length;
+      for (let index = start + 1; index < lines.length; index += 1) {
+        if (/^  [A-Za-z0-9_-]+:\s*$/.test(lines[index])) { end = index; break; }
+      }
+      return lines.slice(start, end).join('\n');
+    };
+    const publishing = jobBlock(specification.job);
+    const disabled = jobBlock(specification.disabledJob);
+    const expectedGate = "if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}";
+    const expectedDisabledGate = "if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}";
+    if (!publishing.split('\n').some((line, index) => index === 1 && line.trim() === expectedGate)) {
+      errors.push(specification.name + ' must be gated at job level by FORGE_RELEASE_ENABLED == true.');
+    }
+    if (!disabled.split('\n').some((line, index) => index === 1 && line.trim() === expectedDisabledGate)) {
+      errors.push(specification.name + ' must provide a visible disabled-by-default job.');
+    }
+    if (!publishing.includes(specification.publishLine)) {
+      errors.push(specification.name + ' job is missing its expected publishing action.');
+    }
+    if (!specification.source.includes("- 'v*.*.*'")) {
+      errors.push(specification.name + ' must be restricted to semantic-version tags.');
+    }
+  }
+  if (typeof npmPublish === 'string' && (!npmPublish.includes('id-token: write') || !npmPublish.includes('name: npm'))) {
+    errors.push('npm publishing must use the protected npm environment and OIDC trusted publishing.');
+  }
+  if (typeof releaseAssets === 'string' && !releaseAssets.includes('permissions:\n      contents: write')) {
+    errors.push('GitHub Release write permission must be scoped to the gated release job.');
+  }
+  return errors;
+}
 export function inspectReleaseCandidate({ manifest, lockfile, packlist, candidateVersion = '', releaseTag = '' }) {
   const errors = [
     ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),
@@ -101,6 +147,11 @@ function run() {
     candidateVersion: process.env.FORGE_CANDIDATE_VERSION || '',
     releaseTag: process.env.FORGE_RELEASE_TAG || '',
   });
+  report.errors.push(...inspectReleaseWorkflowGuards({
+    npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
+    releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
+  }));
+  report.ok = report.errors.length === 0;
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
     process.exitCode = 1;

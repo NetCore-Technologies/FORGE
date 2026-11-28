@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata } from '../scripts/check-release.js';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseWorkflowGuards } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -59,4 +62,17 @@ test('package inspection requires runtime assets and rejects an empty archive', 
   const files = packageFiles().filter((entry) => entry.path !== 'src/gui/dashboard.js');
   assert.ok(inspectPackageFiles(files).some((message) => message.includes('missing required runtime file')));
   assert.ok(inspectPackageFiles([]).some((message) => message.includes('did not return')));
+});
+
+test('tag-based publishing workflows are disabled unless the explicit release switch is true', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }), []);
+  const unsafe = npmPublish.replace(
+    "    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
+    '    if: always()',
+  );
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets })
+    .some((message) => message.includes('must be gated at job level')));
 });

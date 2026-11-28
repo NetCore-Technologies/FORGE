@@ -2,14 +2,6 @@ name: Release candidate readiness (no publish)
 on:
   push:
     branches: ['latest/development']
-    paths:
-      - 'package.json'
-      - 'package-lock.json'
-      - 'ROADMAP.md'
-      - 'scripts/check-release.js'
-      - 'scripts/check-roadmap.js'
-      - 'test/release-readiness.test.js'
-      - '.github/workflows/release-readiness.yml'
   workflow_dispatch:
     inputs:
       candidate_version:
