@@ -2,7 +2,17 @@ name: Deploy website
 on:
   push:
     branches: [main]
-    paths: ['Website/**','docs/**','README.md','scripts/check-website.js','package.json','.github/workflows/deploy-pages.yml']
+    paths:
+      - 'Website/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
+      - 'SECURITY.md'
+      - 'CODE_OF_CONDUCT.md'
+      - 'ACCESSIBILITY.md'
+      - 'scripts/check-website.js'
+      - 'package.json'
+      - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +20,7 @@ permissions:
   id-token: write
 concurrency:
   group: github-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -19,14 +29,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-      - run: node scripts/check-website.js
+          node-version: 24
+          package-manager-cache: false
+      - name: Validate website pages, navigation, metadata and links
+        run: node scripts/check-website.js
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: Website
       - name: Deploy website
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages

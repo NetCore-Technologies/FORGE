@@ -1,9 +1,11 @@
 # Accessibility
 
-FORGE aims to make its CLI, documentation and website accessible.
+FORGE aims to make its CLI, docs and website usable by a broad range of people.
 
-We aim to provide semantic HTML, keyboard navigation, visible focus, descriptive links, readable CLI output and reduced-motion support. Colour should not be the only way to convey status.
+- Use semantic HTML, descriptive links and visible keyboard focus.
+- Keep CLI output readable and provide JSON where documented.
+- Respect `prefers-reduced-motion`; do not use colour alone to communicate status.
+- The website targets current evergreen browsers. Decorative canvas effects are not required to use any page.
+- The CLI targets Node.js 22.14 or later.
 
-The website targets current evergreen browsers; the CLI targets Node.js 20.11+. Some decorative effects depend on CSS and canvas support. This project has not completed a formal WCAG audit and does not claim conformance certification.
-
-Report barriers with the page or command, browser/terminal, operating system and reproduction steps.
+The project has not completed a formal WCAG conformance audit and does not claim certification. Report barriers with the page or command, browser/terminal, operating system and reproduction steps.
