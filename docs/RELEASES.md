@@ -164,3 +164,10 @@ Every upload must declare its artifact name, explicit paths and `if-no-files-fou
 ## npm registry availability preflight
 
 The non-publishing release-readiness workflow accepts an optional candidate version on manual dispatch. When supplied, it checks the official npm registry for that exact package/version before building the candidate. An existing version blocks the run; a 404 package response or an unused version is reported as version-free. A 404 does not verify npm organisation publish permissions. Rate limits, transient server failures and network errors are retried a bounded number of times, then fail closed as “availability unknown”. This check does not reserve the version, create a tag or publish anything. Ordinary branch-push preflights do not query npm availability.
+
+
+## npm trusted-publisher workflow audit
+
+The release preflight statically audits `.github/workflows/npm-publish.yml` before a candidate can pass. It requires the gated `publish` job to use the protected `npm` environment, a job-scoped `id-token: write` permission, Node.js 24, the official npm registry, trusted-publisher-capable npm CLI, and provenance-enabled publication of the exact prebuilt tarball. It rejects repository npm-token secrets, injected `NODE_AUTH_TOKEN` values and legacy `.npmrc` authentication.
+
+This verifies the workflow configuration, not the live npm organisation settings. The maintainer must still create the `@netcore-technologies` npm scope, configure its Trusted Publisher for owner `NetCore-Technologies`, repository `FORGE`, workflow `npm-publish.yml`, and environment `npm`, and protect that GitHub environment with the required reviewers.
