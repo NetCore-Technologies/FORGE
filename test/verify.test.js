@@ -361,7 +361,7 @@ test('async verification bounds captured output and reports an output-limit erro
 
 test('async verification retries only transient spawn errors and honours per-step budgets', async () => {
   const f = fixture();
-  const calls = { retry: 0, noRetry: 0 };
+  const calls = { retry: 0, 'no-retry': 0 };
   try {
     const spawn = (_command, args) => {
       const child = new EventEmitter();
