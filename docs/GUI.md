@@ -47,3 +47,6 @@ The default port is 4820. Port 0 asks the operating system for an available port
 
 
 The verification planner exposes bounded timeout and retry settings as well as optional named-check selection; its generated command mirrors each selected option without running it in the browser.
+
+
+The verification planner exposes a bounded default retry count as well as per-check timeout and optional named-check selection; its generated command mirrors each chosen option without running it in the browser.

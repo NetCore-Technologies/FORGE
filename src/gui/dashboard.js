@@ -343,6 +343,7 @@
   el('plan-profile').addEventListener('change', previewPlan);
   el('plan-timeout').addEventListener('change', previewPlan);
   el('plan-retries').addEventListener('change', previewPlan);
+  el('plan-retries').addEventListener('change', previewPlan);
   el('plan-only').addEventListener('change', previewPlan);
   el('plan-only').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') previewPlan();
