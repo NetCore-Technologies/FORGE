@@ -15,6 +15,15 @@ await writeFile(path.join(project, 'package.json'), JSON.stringify({
   dependencies: { example: '^1.0.0' },
 }));
 await writeFile(path.join(project, 'pyproject.toml'), '[project]\nname = "fixture"\n');
+await writeFile(path.join(project, 'app.ts'), 'export const value: number = 1;');
+await writeFile(path.join(project, 'app.js'), 'export const value = 1;');
+await writeFile(path.join(project, 'Main.java'), 'class Main {}');
+await writeFile(path.join(project, 'lib.rs'), 'pub fn value() -> i32 { 1 }');
+await writeFile(path.join(project, 'app.css'), 'body { margin: 0; }');
+await writeFile(path.join(project, 'index.html'), '<!doctype html>');
+await writeFile(path.join(project, 'check.sh'), '#!/usr/bin/env bash\necho ok\n');
+await writeFile(path.join(project, 'View.vue'), '<template><div /></template>');
+
 await writeFile(path.join(project, '.forge', 'policy.json'), JSON.stringify({
   version: 2, default: 'deny', allow: ['filesystem.read'], deny: [],
 }));
@@ -54,6 +63,14 @@ try {
   const toolchains = await page.locator('#toolchains').innerText();
   assert.match(toolchains, /Node\.js/);
   assert.match(toolchains, /Python/);
+  assert.match(toolchains, /TypeScript/);
+  assert.match(toolchains, /JavaScript/);
+  assert.match(toolchains, /Java/);
+  assert.match(toolchains, /Rust/);
+  assert.match(toolchains, /CSS/);
+  assert.match(toolchains, /HTML/);
+  assert.match(toolchains, /Shell/);
+  assert.match(toolchains, /Other/);
   await page.locator('#policy-result > span').getByText('ALLOW', { exact: true }).waitFor();
   assert.match(await page.locator('#allow-rules').innerText(), /filesystem\.read/);
   await page.locator('#policy-tool').fill('network.fetch');
