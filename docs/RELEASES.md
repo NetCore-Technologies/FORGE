@@ -160,3 +160,7 @@ The review-artifact retention policy is enforced by `npm run check:release`:
 | Signed APT candidate | `forge-apt-repository-candidate-<commit>` | 14 days |
 
 Every upload must declare its artifact name, explicit paths and `if-no-files-found: error`. The release checker rejects retention extensions beyond the reviewed values, missing upload steps, renamed artifacts or uploads that silently tolerate missing files. Formal GitHub Release assets remain attached to the versioned Release; this policy applies to temporary Actions review artifacts.
+
+## npm registry availability preflight
+
+The non-publishing release-readiness workflow accepts an optional candidate version on manual dispatch. When supplied, it checks the official npm registry for that exact package/version before building the candidate. An existing version blocks the run; a 404 package response or an unused version is reported as version-free. A 404 does not verify npm organisation publish permissions. Rate limits, transient server failures and network errors are retried a bounded number of times, then fail closed as “availability unknown”. This check does not reserve the version, create a tag or publish anything. Ordinary branch-push preflights do not query npm availability.

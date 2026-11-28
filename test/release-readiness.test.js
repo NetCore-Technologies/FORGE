@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -230,4 +230,18 @@ test('package size budget rejects missing measurements, inconsistent totals and 
   }, { maxFiles: 2, maxPackedBytes: 2000, maxUnpackedBytes: 2000, maxFileBytes: 1000 });
   assert.ok(report.some((message) => message.includes('budget is 2')));
   assert.ok(report.some((message) => message.includes('does not match the sum')));
+});
+
+test('registry availability workflow is manual-only and requires an explicit candidate version', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const source = readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8');
+  assert.deepEqual(inspectRegistryAvailabilityWorkflow(source), []);
+  assert.ok(inspectRegistryAvailabilityWorkflow(source.replace(
+    "github.event_name == 'workflow_dispatch' && inputs.candidate_version != ''",
+    'always()',
+  )).some((message) => message.includes('manually dispatched')));
+  assert.ok(inspectRegistryAvailabilityWorkflow(source.replace(
+    'inputs.candidate_version !=',
+    'inputs.unchecked_candidate !=',
+  )).some((message) => message.includes('explicit candidate version')));
 });

@@ -173,3 +173,5 @@ Release checks enforce compressed/unpacked package size ceilings and compare two
 Release-note fragments live in `changes/unreleased/`. Use `npm run release:notes -- --version 0.2.0 --date YYYY-MM-DD` to preview a versioned changelog entry; `--write` is explicit and required to modify `CHANGELOG.md`.
 
 The release preflight also checks a bounded Actions-artifact retention policy (14 days for release candidates, 7 for packaging validation, and 14 for signed APT candidates).
+
+For a manually reviewed candidate version, the release-readiness workflow can check npm registry availability using `npm run check:registry -- --version VERSION`; this is read-only and does not reserve or publish the version.

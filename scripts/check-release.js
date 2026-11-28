@@ -320,6 +320,27 @@ const ARTIFACT_RETENTION_POLICY = Object.freeze([
   },
 ]);
 
+
+export function inspectRegistryAvailabilityWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) return ['Release readiness workflow is missing for npm availability preflight.'];
+  const marker = 'name: Check npm version availability for an explicit candidate';
+  const start = source.indexOf(marker);
+  if (start === -1) return ['Release readiness workflow must check npm version availability for an explicit candidate.'];
+  const next = source.indexOf('      - name:', start + marker.length);
+  const block = source.slice(start, next === -1 ? source.length : next);
+  if (!block.includes("github.event_name == 'workflow_dispatch'")) {
+    errors.push('npm registry availability check must only run for a manually dispatched candidate.');
+  }
+  if (!block.includes('inputs.candidate_version !=')) {
+    errors.push('npm registry availability check must require an explicit candidate version.');
+  }
+  if (!block.includes('npm run check:registry -- --version "$FORGE_CANDIDATE_VERSION"')) {
+    errors.push('npm registry availability check must pass the candidate version as a quoted argument.');
+  }
+  return errors;
+}
+
 export function inspectArtifactRetentionPolicy({
   releaseReadiness,
   packagingValidation,
@@ -430,6 +451,9 @@ function run() {
     packagingValidation: readFileSync(path.join(root, '.github/workflows/packaging-validation.yml'), 'utf8'),
     aptCandidate: readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
   }));
+  report.errors.push(...inspectRegistryAvailabilityWorkflow(
+    readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+  ));
   report.ok = report.errors.length === 0;
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
