@@ -12,6 +12,9 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 ## Controls
 - Policy evaluation defaults to deny; explicit deny rules take precedence.
 - Inputs are validated by command modules and bounded where applicable.
+- Initialisation uses exclusive file creation instead of a check-then-write sequence.
+- Webhook payloads are opened once, checked with the resulting file descriptor and read through that same descriptor; final-component symbolic links are rejected on platforms exposing `O_NOFOLLOW`.
+- Wildcard policy matching is constrained to tool identifier characters, anchored and deterministic; explicit deny rules always win.
 - Webhook HMAC-SHA256 verification operates on exact payload bytes and uses constant-time digest comparison.
 - Secrets are read from environment variables and are not stored in event records.
 - CI, CodeQL, dependency review and scheduled dependency audits complement manual review.
