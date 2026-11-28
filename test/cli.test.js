@@ -80,6 +80,37 @@ test('verify runs only supported scripts and records a trace without storing out
   } finally { f.cleanup(); }
 });
 
+test('inspect returns an actionable repository-readiness report without executing project scripts', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'sample-project',
+      version: '1.0.0',
+      description: 'A fixture for the repository inspector',
+      license: 'MIT',
+      bin: { sample: './bin/sample.js' },
+      scripts: { test: 'node -e "process.exit(1)"' },
+    }));
+    writeFileSync(path.join(f.cwd, 'README.md'), '# Sample project\\n');
+    assert.equal(await main(['inspect', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.command, 'inspect');
+    assert.equal(report.summary.fail, 0);
+    assert.ok(report.summary.warn > 0);
+    assert.ok(report.checks.some((check) => check.name === 'Security policy' && check.status === 'warn'));
+  } finally { f.cleanup(); }
+});
+
+test('doctor rejects Node.js versions below the supported minimum', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['doctor', '--json'], { cwd: f.cwd, nodeVersion: '20.11.0', ...f.io }), 1);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.ok, false);
+    assert.match(report.checks[0].detail, /requires >=22\\.14\\.0/);
+  } finally { f.cleanup(); }
+});
+
 test('trace limit is validated', async () => {
   const f = fixture();
   try {
