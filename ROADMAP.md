@@ -24,8 +24,8 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0003 —** Package manifest and lockfile parity verifier
 - [x] **F0004 —** Published archive allowlist and path-safety inspection
 - [x] **F0005 —** SPDX SBOM and checksum artifact generation
-- [ ] **F0006 —** Signed release-tag verification
-- [ ] **F0007 —** Annotated tag policy enforcement
+- [x] **F0006 —** Signed release-tag verification
+- [x] **F0007 —** Annotated tag policy enforcement
 - [ ] **F0008 —** Release-branch ancestry validation
 - [ ] **F0009 —** Version monotonicity checks
 - [ ] **F0010 —** Prerelease channel classification
@@ -129,7 +129,7 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 
 First-class project understanding and tested adapters for real development stacks
 
-- [ ] **F0101 —** TypeScript compiler adapter
+- [x] **F0101 —** TypeScript compiler adapter
 - [ ] **F0102 —** JavaScript runtime test adapter
 - [ ] **F0103 —** ESLint configuration discovery
 - [ ] **F0104 —** Prettier formatting adapter
@@ -164,8 +164,8 @@ First-class project understanding and tested adapters for real development stack
 - [ ] **F0133 —** Cargo fmt adapter
 - [ ] **F0134 —** Clippy lint adapter
 - [ ] **F0135 —** Cargo audit adapter
-- [ ] **F0136 —** Java Maven test adapter
-- [ ] **F0137 —** Gradle verification adapter
+- [x] **F0136 —** Java Maven test adapter
+- [x] **F0137 —** Gradle verification adapter
 - [ ] **F0138 —** JUnit result ingestion
 - [ ] **F0139 —** Checkstyle adapter
 - [ ] **F0140 —** SpotBugs adapter
