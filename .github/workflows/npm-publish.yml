@@ -28,6 +28,8 @@ jobs:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
       - name: Verify signed annotated release tag
         env:
           FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
@@ -42,6 +44,7 @@ jobs:
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --tags origin
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Set up Node.js for OIDC publishing
         uses: actions/setup-node@v7.1.0

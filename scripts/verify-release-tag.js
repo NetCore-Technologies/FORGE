@@ -49,6 +49,85 @@ export function inspectSignedTagEvidence({
   };
 }
 
+function parseSemanticVersion(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^((?:0|[1-9]\d*))\.((?:0|[1-9]\d*))\.((?:0|[1-9]\d*))(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/);
+  if (!match) return null;
+  const prerelease = match[4] ? match[4].split('.') : [];
+  if (prerelease.some((identifier) => /^\d+$/.test(identifier) && identifier.length > 1 && identifier.startsWith('0'))) {
+    return null;
+  }
+  return {
+    major: BigInt(match[1]),
+    minor: BigInt(match[2]),
+    patch: BigInt(match[3]),
+    prerelease,
+  };
+}
+
+export function compareSemanticVersions(left, right) {
+  const a = parseSemanticVersion(left);
+  const b = parseSemanticVersion(right);
+  if (!a || !b) throw new TypeError('Both values must be valid semantic versions.');
+  for (const key of ['major', 'minor', 'patch']) {
+    if (a[key] < b[key]) return -1;
+    if (a[key] > b[key]) return 1;
+  }
+  if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0;
+  if (a.prerelease.length === 0) return 1;
+  if (b.prerelease.length === 0) return -1;
+  const count = Math.min(a.prerelease.length, b.prerelease.length);
+  for (let index = 0; index < count; index += 1) {
+    const av = a.prerelease[index];
+    const bv = b.prerelease[index];
+    const an = /^\d+$/.test(av);
+    const bn = /^\d+$/.test(bv);
+    if (an && bn) {
+      const ai = BigInt(av);
+      const bi = BigInt(bv);
+      if (ai < bi) return -1;
+      if (ai > bi) return 1;
+    } else if (an !== bn) {
+      return an ? -1 : 1;
+    } else if (av !== bv) {
+      return av < bv ? -1 : 1;
+    }
+  }
+  if (a.prerelease.length === b.prerelease.length) return 0;
+  return a.prerelease.length < b.prerelease.length ? -1 : 1;
+}
+
+export function inspectVersionMonotonicity({ tagName, previousTags = [] } = {}) {
+  const errors = [];
+  const candidateVersion = typeof tagName === 'string' && tagName.startsWith('v') ? tagName.slice(1) : '';
+  if (!SEMVER.test(candidateVersion) || !parseSemanticVersion(candidateVersion)) {
+    errors.push('Release version must be a valid v-prefixed semantic version.');
+    return { ok: false, candidateVersion, latestPreviousTag: null, errors };
+  }
+  if (!Array.isArray(previousTags) || previousTags.some((item) => typeof item !== 'string')) {
+    errors.push('Previously merged release tags must be supplied as a string array.');
+    return { ok: false, candidateVersion, latestPreviousTag: null, errors };
+  }
+  const validPrevious = previousTags
+    .filter((item) => item !== tagName && /^v/.test(item))
+    .filter((item) => SEMVER.test(item.slice(1)) && parseSemanticVersion(item.slice(1)));
+  let latestPreviousTag = null;
+  for (const previous of validPrevious) {
+    if (!latestPreviousTag || compareSemanticVersions(previous.slice(1), latestPreviousTag.slice(1)) > 0) {
+      latestPreviousTag = previous;
+    }
+  }
+  if (latestPreviousTag && compareSemanticVersions(candidateVersion, latestPreviousTag.slice(1)) <= 0) {
+    errors.push('Release version ' + candidateVersion + ' must be strictly newer than the latest version merged into main (' + latestPreviousTag + ').');
+  }
+  return {
+    ok: errors.length === 0,
+    candidateVersion,
+    latestPreviousTag,
+    errors,
+  };
+}
+
 export function verifyReleaseTag({
   tagName,
   packageVersion,
@@ -111,7 +190,8 @@ export function verifyReleaseTag({
     return fail({ objectType, signatureValid: true, signerFingerprint: fingerprint });
   }
   const ancestry = run('git', ['merge-base', '--is-ancestor', tagSha, baseSha], options);
-  return inspectSignedTagEvidence({
+  const ancestryVerified = !ancestry.error && ancestry.status === 0;
+  const evidence = {
     tagName,
     packageVersion,
     objectType,
@@ -119,8 +199,30 @@ export function verifyReleaseTag({
     signerFingerprint: fingerprint,
     expectedFingerprint: expected,
     baseRef,
-    ancestryVerified: !ancestry.error && ancestry.status === 0,
+    ancestryVerified,
+  };
+  if (!ancestryVerified) return inspectSignedTagEvidence(evidence);
+  const priorTags = run('git', ['tag', '--merged', baseRef, '--list', 'v*'], options);
+  if (priorTags.error || priorTags.status !== 0) {
+    const report = inspectSignedTagEvidence(evidence);
+    return {
+      ...report,
+      ok: false,
+      errors: [...report.errors, 'Unable to inspect previously merged release tags on the stable base.'],
+    };
+  }
+  const monotonicity = inspectVersionMonotonicity({
+    tagName,
+    previousTags: (priorTags.stdout || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
   });
+  const report = inspectSignedTagEvidence(evidence);
+  return {
+    ...report,
+    ok: report.ok && monotonicity.ok,
+    latestPreviousTag: monotonicity.latestPreviousTag,
+    versionMonotonicityPassed: monotonicity.ok,
+    errors: [...report.errors, ...monotonicity.errors],
+  };
 }
 function run() {
   const tagName = process.argv[2] || '';

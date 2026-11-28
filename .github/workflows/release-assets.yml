@@ -26,6 +26,8 @@ jobs:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
@@ -44,6 +46,7 @@ jobs:
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git fetch --tags origin
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Install locked dependencies
         run: npm ci
