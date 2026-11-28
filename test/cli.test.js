@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { setTimeout as scheduleTimer, clearTimeout as clearTimer } from 'node:timers';
 import os from 'node:os';
 import path from 'node:path';
 import { request as httpRequest } from 'node:http';
@@ -218,6 +219,34 @@ test('verify supports per-check retry budgets with strict name and range validat
     f.err.value = '';
     assert.equal(await main(['verify', '.', '--retry-budget', 'node:test=1,node:test=2', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /duplicate check/);
+  } finally { f.cleanup(); }
+});
+
+
+test('verify CLI maps SIGINT-style cancellation to exit 130 and does not start later checks', async () => {
+  const f = fixture();
+  const controller = new globalThis.AbortController();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    f.out.value = '';
+    f.err.value = '';
+    const marker = path.join(f.cwd, 'must-not-start');
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'cancel-verification-fixture',
+      scripts: {
+        lint: 'node -e "setInterval(() => {}, 1000)"',
+        test: "node -e \"require('node:fs').writeFileSync('" + marker.replaceAll('\\', '/') + "', 'started')\"",
+      },
+    }));
+    const timer = scheduleTimer(() => controller.abort(new Error('test interruption')), 120);
+    try {
+      const code = await main(['verify', '.', '--profile', 'quick', '--only', 'node:lint,node:test'], {
+        cwd: f.cwd, ...f.io, signal: controller.signal,
+      });
+      assert.equal(code, 130);
+      assert.match(f.out.value, /Verification cancelled/);
+      assert.equal(existsSync(marker), false);
+    } finally { clearTimer(timer); }
   } finally { f.cleanup(); }
 });
 

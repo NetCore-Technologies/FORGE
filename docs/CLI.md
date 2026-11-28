@@ -134,3 +134,6 @@ Keep the replay cache with the project state and protect it from manual modifica
 ## Local state
 
 `forge init` creates `.forge/config.json`, `.forge/policy.json` and `.forge/events.jsonl`. Event records intentionally omit raw command output, webhook bodies and secrets. Protect this directory as project metadata.
+
+
+Verification runs asynchronously so SIGINT, SIGTERM, caller abort signals and per-step timeouts terminate the active child process tree. Checks not started after cancellation are recorded as skipped. Captured child output is bounded; exceeding the limit terminates the step with an explicit execution error.

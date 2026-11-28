@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn as spawnProcess, spawnSync } from 'node:child_process';
+import { Buffer } from 'node:buffer';
+import { setTimeout as scheduleTimer, clearTimeout as clearScheduledTimer } from 'node:timers';
+import { setTimeout as sleepTimer } from 'node:timers/promises';
 
 const PROFILES = {
   quick: ['lint', 'typecheck', 'test'],
@@ -184,6 +187,10 @@ export function runVerificationPlan(steps, projectRoot, {
     emit({ type: 'verification.check.started', name: step.name, attempt: 1 });
     let attempts = 0;
     while (attempts <= retryBudget) {
+      if (signal?.aborted) {
+        result = { status: 'cancelled', exitCode: null, signal: null, error: 'Verification cancelled before this retry could start.', errorCode: null, output: undefined };
+        break;
+      }
       attempts += 1;
       result = spawn(step.command, step.args, {
         cwd: projectRoot,
@@ -223,4 +230,257 @@ export function runVerificationPlan(steps, projectRoot, {
     });
     return completed;
   });
+}
+
+
+const ASYNC_TRANSIENT_SPAWN_ERRORS = new Set(['EAGAIN', 'EMFILE', 'ENFILE', 'ENOMEM', 'EINTR']);
+
+function signalProcessTree(child, signalName) {
+  if (!child) return;
+  try {
+    if (process.platform === 'win32' || !child.pid) {
+      child.kill(signalName);
+    } else {
+      process.kill(-child.pid, signalName);
+    }
+  } catch {
+    try { child.kill(signalName); } catch { /* process may have exited between close and signal */ }
+  }
+}
+
+function runVerificationChild(step, projectRoot, {
+  capture,
+  env,
+  timeoutMs,
+  signal,
+  maxOutputBytes,
+  killGraceMs,
+}) {
+  return new Promise((resolve) => {
+    let child;
+    let spawnError = null;
+    let timedOut = false;
+    let cancelled = false;
+    let outputLimitExceeded = false;
+    let settled = false;
+    let timeoutHandle;
+    let forceKillHandle;
+    let outputBytes = 0;
+    const stdout = [];
+    const stderr = [];
+
+    const finish = (code, childSignal) => {
+      if (settled) return;
+      settled = true;
+      clearScheduledTimer(timeoutHandle);
+      clearScheduledTimer(forceKillHandle);
+      signal?.removeEventListener('abort', onAbort);
+      const output = capture
+        ? Buffer.concat([...stdout, ...stderr]).subarray(-4000).toString('utf8')
+        : undefined;
+      let status = code === 0 ? 'passed' : 'failed';
+      let error;
+      let errorCode = spawnError?.code || null;
+      if (cancelled) {
+        status = 'cancelled';
+        error = signal?.reason instanceof Error ? signal.reason.message : 'Verification cancelled by the caller.';
+      } else if (timedOut) {
+        status = 'error';
+        errorCode = 'ETIMEDOUT';
+        error = 'Verification step timed out after ' + timeoutMs + ' ms.';
+      } else if (outputLimitExceeded) {
+        status = 'error';
+        errorCode = 'EOUTPUTLIMIT';
+        error = 'Verification step exceeded the ' + maxOutputBytes + '-byte output limit.';
+      } else if (spawnError) {
+        status = 'error';
+        error = spawnError.message;
+      }
+      resolve({
+        status,
+        exitCode: typeof code === 'number' ? code : null,
+        signal: childSignal || null,
+        error,
+        errorCode,
+        output,
+      });
+    };
+
+    const terminate = (reason) => {
+      if (settled || !child) return;
+      if (reason === 'timeout') timedOut = true;
+      if (reason === 'cancelled') cancelled = true;
+      signalProcessTree(child, 'SIGTERM');
+      if (!forceKillHandle) {
+        forceKillHandle = scheduleTimer(() => {
+          if (process.platform === 'win32' && child.pid) {
+            const killer = spawnProcess('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+              stdio: 'ignore', windowsHide: true, shell: false,
+            });
+            killer.on('error', () => signalProcessTree(child, 'SIGKILL'));
+          } else {
+            signalProcessTree(child, 'SIGKILL');
+          }
+        }, killGraceMs);
+      }
+    };
+
+    const onAbort = () => terminate('cancelled');
+
+    const collect = (target, chunk) => {
+      if (!capture || settled) return;
+      const bytes = Buffer.from(chunk);
+      if (outputBytes + bytes.length > maxOutputBytes) {
+        outputLimitExceeded = true;
+        terminate('output-limit');
+        return;
+      }
+      outputBytes += bytes.length;
+      target.push(bytes);
+    };
+
+    try {
+      child = spawnProcess(step.command, step.args, {
+        cwd: projectRoot,
+        env,
+        stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+        detached: process.platform !== 'win32',
+        windowsHide: true,
+        shell: Boolean(step.shell),
+      });
+    } catch (cause) {
+      spawnError = cause;
+      finish(null, null);
+      return;
+    }
+
+    if (capture) {
+      child.stdout?.on('data', (chunk) => collect(stdout, chunk));
+      child.stderr?.on('data', (chunk) => collect(stderr, chunk));
+    }
+    child.once('error', (cause) => { spawnError = cause; });
+    child.once('close', (code, childSignal) => finish(code, childSignal));
+    timeoutHandle = scheduleTimer(() => terminate('timeout'), timeoutMs);
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function runVerificationPlanAsync(steps, projectRoot, {
+  capture = false,
+  env = process.env,
+  timeoutMs,
+  retries = 0,
+  retryDelayMs = 100,
+  onEvent,
+  correlationId,
+  signal,
+  failFast = false,
+  maxOutputBytes = 2 * 1024 * 1024,
+  killGraceMs = 1000,
+} = {}) {
+  if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
+    throw new RangeError('retries must be an integer between 0 and 5');
+  }
+  if (!Number.isSafeInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 5000) {
+    throw new RangeError('retryDelayMs must be an integer between 0 and 5000');
+  }
+  if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes < 1024 || maxOutputBytes > 16 * 1024 * 1024) {
+    throw new RangeError('maxOutputBytes must be between 1024 and 16777216 bytes');
+  }
+  if (!Number.isSafeInteger(killGraceMs) || killGraceMs < 100 || killGraceMs > 10000) {
+    throw new RangeError('killGraceMs must be between 100 and 10000 milliseconds');
+  }
+  if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
+  if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean' || typeof signal.addEventListener !== 'function')) {
+    throw new TypeError('signal must be an AbortSignal');
+  }
+  if (typeof failFast !== 'boolean') throw new TypeError('failFast must be a boolean');
+
+  const emit = (event) => {
+    if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
+  };
+  const results = [];
+  let hasFailed = false;
+  let wasCancelled = false;
+
+  for (const step of steps) {
+    if (signal?.aborted || wasCancelled) {
+      wasCancelled = true;
+      const skipped = {
+        name: step.name, status: 'skipped', exitCode: null, signal: null,
+        durationMs: 0, attempts: 0, retryCount: 0,
+        error: 'Skipped because verification was cancelled.', output: undefined,
+      };
+      results.push(skipped);
+      emit({ type: 'verification.check.skipped', name: step.name, reason: 'cancelled' });
+      continue;
+    }
+    if (failFast && hasFailed) {
+      const skipped = {
+        name: step.name, status: 'skipped', exitCode: null, signal: null,
+        durationMs: 0, attempts: 0, retryCount: 0,
+        error: 'Skipped because an earlier verification check failed.', output: undefined,
+      };
+      results.push(skipped);
+      emit({ type: 'verification.check.skipped', name: step.name, reason: 'fail-fast' });
+      continue;
+    }
+
+    const retryBudget = step.retryBudget === undefined ? retries : step.retryBudget;
+    if (!Number.isSafeInteger(retryBudget) || retryBudget < 0 || retryBudget > 5) {
+      throw new RangeError('step retryBudget must be an integer between 0 and 5');
+    }
+    const stepTimeout = Number.isSafeInteger(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : step.timeoutMs || 120_000;
+    const started = Date.now();
+    let result;
+    let attempts = 0;
+    emit({ type: 'verification.check.started', name: step.name, attempt: 1 });
+
+    while (attempts <= retryBudget) {
+      attempts += 1;
+      result = await runVerificationChild(step, projectRoot, {
+        capture, env, timeoutMs: stepTimeout, signal, maxOutputBytes, killGraceMs,
+      });
+      const transient = result.status === 'error' && ASYNC_TRANSIENT_SPAWN_ERRORS.has(result.errorCode);
+      if (!transient || attempts > retryBudget || signal?.aborted) break;
+      emit({ type: 'verification.check.retrying', name: step.name, attempt: attempts, reason: result.errorCode });
+      const delay = Math.min(1000, retryDelayMs * (2 ** (attempts - 1)));
+      const jitter = delay > 0 ? Math.floor(Math.random() * Math.max(1, delay / 2)) : 0;
+      if (delay + jitter > 0) {
+        try { await sleepTimer(delay + jitter, undefined, { signal }); }
+        catch { /* the next loop observes the aborted signal and marks the step cancelled */ }
+      }
+    }
+
+    if (!result) result = { status: 'cancelled', exitCode: null, signal: null, error: 'Verification cancelled.', errorCode: null, output: undefined };
+    const completed = {
+      name: step.name,
+      status: result.status,
+      exitCode: result.exitCode,
+      signal: result.signal,
+      durationMs: Date.now() - started,
+      attempts,
+      retryCount: attempts - 1,
+      error: result.error,
+      errorCode: result.errorCode,
+      output: result.output,
+    };
+    results.push(completed);
+    emit({
+      type: completed.status === 'cancelled' ? 'verification.check.cancelled' : 'verification.check.completed',
+      name: step.name,
+      status: completed.status,
+      durationMs: completed.durationMs,
+      attempts,
+      retryCount: completed.retryCount,
+      exitCode: completed.exitCode,
+      errorCode: completed.errorCode,
+    });
+    if (completed.status === 'failed' || completed.status === 'error') hasFailed = true;
+    if (completed.status === 'cancelled') wasCancelled = true;
+  }
+  return results;
 }

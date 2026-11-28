@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createVerificationPlan, runVerificationPlan } from '../src/verify.js';
+import { createVerificationPlan, runVerificationPlan, runVerificationPlanAsync } from '../src/verify.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-plan-'));
@@ -295,5 +296,63 @@ test('CSS, HTML and shell quality checks run only when explicitly declared', () 
     }));
     const plan = createVerificationPlan(f.root);
     assert.deepEqual(plan.steps.map((step) => step.name), ['css:lint', 'html:lint', 'shell:lint']);
+  } finally { f.cleanup(); }
+});
+
+test('async verification times out and terminates the entire child process group', async () => {
+  const f = fixture();
+  const marker = path.join(f.root, 'descendant-finished');
+  try {
+    if (process.platform === 'win32') return;
+    const descendant = "setTimeout(() => require('node:fs').writeFileSync(" + JSON.stringify(marker) + ", 'alive'), 900);";
+    const parent = "const { spawn } = require('node:child_process'); spawn("
+      + JSON.stringify(process.execPath) + ", ['-e', " + JSON.stringify(descendant)
+      + "], { stdio: 'ignore' }); setInterval(() => {}, 1000);";
+    const results = await runVerificationPlanAsync([{
+      name: 'node:timeout-tree', command: process.execPath, args: ['-e', parent],
+    }], f.root, { timeoutMs: 180, killGraceMs: 200 });
+    assert.equal(results[0].status, 'error');
+    assert.equal(results[0].errorCode, 'ETIMEDOUT');
+    await delay(1000);
+    assert.equal(existsSync(marker), false);
+  } finally { f.cleanup(); }
+});
+
+test('async verification propagates caller cancellation and skips checks not yet started', async () => {
+  const f = fixture();
+  const controller = new globalThis.AbortController();
+  try {
+    const marker = path.join(f.root, 'should-not-start');
+    const events = [];
+    const checks = [
+      { name: 'node:slow', command: process.execPath, args: ['-e', 'setInterval(() => {}, 1000)'] },
+      { name: 'node:later', command: process.execPath, args: [
+        '-e', "require('node:fs').writeFileSync(" + JSON.stringify(marker) + ", 'started')",
+      ] },
+    ];
+    const timer = setTimeout(() => controller.abort(new Error('cancelled by caller')), 100);
+    try {
+      const results = await runVerificationPlanAsync(checks, f.root, {
+        signal: controller.signal,
+        onEvent: (event) => events.push(event),
+      });
+      assert.equal(results[0].status, 'cancelled');
+      assert.equal(results[1].status, 'skipped');
+      assert.equal(existsSync(marker), false);
+      assert.ok(events.some((event) => event.type === 'verification.check.cancelled'));
+      assert.ok(events.some((event) => event.type === 'verification.check.skipped' && event.reason === 'cancelled'));
+    } finally { clearTimeout(timer); }
+  } finally { f.cleanup(); }
+});
+
+test('async verification bounds captured output and reports an output-limit error', async () => {
+  const f = fixture();
+  try {
+    const results = await runVerificationPlanAsync([{
+      name: 'node:output', command: process.execPath,
+      args: ['-e', "process.stdout.write('x'.repeat(4096)); setInterval(() => {}, 1000)"],
+    }], f.root, { capture: true, maxOutputBytes: 1024, timeoutMs: 5000 });
+    assert.equal(results[0].status, 'error');
+    assert.equal(results[0].errorCode, 'EOUTPUTLIMIT');
   } finally { f.cleanup(); }
 });
