@@ -19,11 +19,11 @@ A feature is marked complete only when its implementation is present on `latest/
 
 Release workflows, provenance, immutable artifacts, promotion and rollback
 
-- [ ] **F0001 —** Default-off release publishing switch
-- [ ] **F0002 —** Manual release-candidate preflight workflow
-- [ ] **F0003 —** Package manifest and lockfile parity verifier
-- [ ] **F0004 —** Published archive allowlist and path-safety inspection
-- [ ] **F0005 —** SPDX SBOM and checksum artifact generation
+- [x] **F0001 —** Default-off release publishing switch
+- [x] **F0002 —** Manual release-candidate preflight workflow
+- [x] **F0003 —** Package manifest and lockfile parity verifier
+- [x] **F0004 —** Published archive allowlist and path-safety inspection
+- [x] **F0005 —** SPDX SBOM and checksum artifact generation
 - [ ] **F0006 —** Signed release-tag verification
 - [ ] **F0007 —** Annotated tag policy enforcement
 - [ ] **F0008 —** Release-branch ancestry validation
@@ -491,7 +491,7 @@ Tamper-evident records, verifiable reports and traceable execution
 - [ ] **F0430 —** Export to JSON Lines
 - [ ] **F0431 —** Export to CSV
 - [ ] **F0432 —** Export to SARIF
-- [ ] **F0433 —** Export to JUnit XML
+- [x] **F0433 —** Export to JUnit XML
 - [ ] **F0434 —** Export to OpenTelemetry
 - [ ] **F0435 —** Evidence bundle manifest
 - [ ] **F0436 —** Evidence schema migration

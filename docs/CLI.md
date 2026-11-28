@@ -24,7 +24,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
 | `forge gui [directory] [--port N]` | Start the local read-only Control Center |
-| `forge verify [directory] [--profile quick|standard|release] [--json]` | Run language-aware project checks that exist |
+| `forge verify [directory] [--profile quick|standard|release] [--junit FILE] [--json]` | Run language-aware project checks that exist |
 | `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
 | `forge guard explain --tool NAME` | Explain the matching rule that determined the decision |
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
@@ -64,7 +64,12 @@ forge inspect . --deep --json
 
 ## Project verification
 
-`forge verify` creates a deterministic plan from project manifests. Node.js projects run declared scripts for the selected profile; Python projects receive an AST syntax pass and, when tests are present, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, `cargo fmt --check` and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. Commands run with the invoking user's privileges, so inspect them first.
+`forge verify` creates a deterministic plan from project manifests. Node.js projects run declared scripts for the selected profile; Python projects receive an AST syntax pass and, when tests are present, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, `cargo fmt --check` and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. Commands run with the invoking user's privileges, so inspect them first. Use `--junit path/to/report.xml` to write an atomic JUnit XML report for CI test-report ingestion. Failed checks are represented as `<failure>` elements, process errors as `<error>` elements, and captured command output is intentionally excluded to avoid leaking sensitive output. The report destination must not be a symbolic link.
+
+```bash
+forge verify . --profile release --junit .forge/reports/verification.xml
+```
+
 
 ## Execution evidence
 

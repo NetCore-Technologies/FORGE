@@ -5,6 +5,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -42,8 +43,8 @@ Core commands:
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--profile quick|standard|release] [--json]
-                               Run language-aware project quality checks
+  verify [directory] [--profile quick|standard|release] [--junit FILE] [--json]
+                               Run language-aware project checks and optionally export JUnit XML
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
     --type TYPE                Filter by event type
@@ -150,6 +151,56 @@ function writeJsonAtomic(file, value) {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
   renameSync(temporary, file);
+}
+function writeTextAtomic(file, value) {
+  const directory = path.dirname(file);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  try {
+    const existing = lstatSync(file);
+    if (existing.isSymbolicLink()) throw new Error('report destination must not be a symbolic link');
+    if (!existing.isFile()) throw new Error('report destination must be a regular file');
+  } catch (cause) {
+    if (cause.code !== 'ENOENT') throw cause;
+  }
+  const temporary = file + '.' + process.pid + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temporary, value, { mode: 0o600, flag: 'wx' });
+    renameSync(temporary, file);
+  } catch (cause) {
+    try { unlinkSync(temporary); } catch { /* temporary file may not have been created */ }
+    throw cause;
+  }
+}
+
+function xmlEscape(value) {
+  const replacements = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+  return String(value ?? '').replace(/[&<>\"']/g, (character) => replacements[character]);
+}
+
+function renderJUnitReport(checks, profile, startedAt) {
+  const failures = checks.filter((check) => check.status === 'failed').length;
+  const errors = checks.filter((check) => check.status === 'error').length;
+  const skipped = checks.filter((check) => check.status === 'skipped').length;
+  const duration = checks.reduce((total, check) => total + check.durationMs, 0) / 1000;
+  const cases = checks.map((check) => {
+    const identity = 'classname="' + xmlEscape(check.name.split(':')[0]) + '" name="' + xmlEscape(check.name)
+      + '" time="' + (check.durationMs / 1000).toFixed(3) + '"';
+    if (check.status === 'failed') return '  <testcase ' + identity + '><failure message="exit code '
+      + xmlEscape(check.exitCode) + '" type="verification-failure">Verification check failed.</failure></testcase>';
+    if (check.status === 'error') return '  <testcase ' + identity + '><error message="'
+      + xmlEscape(check.error || 'process error') + '" type="verification-error">The verification process could not complete.</error></testcase>';
+    if (check.status === 'skipped') return '  <testcase ' + identity + '><skipped/></testcase>';
+    return '  <testcase ' + identity + '/>';
+  }).join('\n');
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuite name="FORGE verification (' + xmlEscape(profile) + ')" tests="' + checks.length + '" failures="'
+      + failures + '" errors="' + errors + '" skipped="' + skipped + '" time="' + duration.toFixed(3)
+      + '" timestamp="' + new Date(startedAt).toISOString() + '">',
+    cases,
+    '</testsuite>',
+    '',
+  ].join('\n');
 }
 
 function readPolicy(projectRoot) {
@@ -399,11 +450,14 @@ function runInit(projectRoot, flags, io) {
 }
 
 function runVerify(projectRoot, flags, io, env = process.env) {
+  if (flags.junit !== undefined && (typeof flags.junit !== 'string' || !flags.junit.trim())) {
+    throw new Error('--junit requires a report file path');
+  }
+  if (flags.junit !== undefined && flags['dry-run']) throw new Error('--junit cannot be combined with --dry-run');
   const configFile = path.join(projectRoot, '.forge', 'config.json');
   const config = existsSync(configFile) ? readJson(configFile, '.forge/config.json') : {};
   const configuredProfile = config.version === 2 && config.verification && typeof config.verification.profile === 'string'
-    ? config.verification.profile
-    : 'standard';
+    ? config.verification.profile : 'standard';
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
   if (flags['dry-run']) {
     const result = {
@@ -412,19 +466,18 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     };
     if (flags.json) writeJson(io, result);
     else {
-      io.stdout.write(`FORGE verification plan · ${plan.profile}\n`);
-      for (const step of result.checks) io.stdout.write(`  ${step.name.padEnd(18)} ${step.command} ${step.args.join(' ')}\n`);
+      io.stdout.write('FORGE verification plan · ' + plan.profile + '\n');
+      for (const step of result.checks) io.stdout.write('  ' + step.name.padEnd(18) + ' ' + step.command + ' ' + step.args.join(' ') + '\n');
       io.stdout.write('Dry run only: no project commands were started.\n');
     }
     return 0;
   }
   const correlationId = randomUUID();
   const started = Date.now();
-  const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json), env });
+  const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json || flags.junit), env });
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
-    command: 'verify', project: projectRoot, profile: plan.profile,
-    correlationId,
+    command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
     status: passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     checks: checks.map(({ output, ...check }) => check),
   };
@@ -432,8 +485,18 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     type: 'verification', status: result.status, profile: plan.profile, correlationId,
     checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })),
   });
+  if (flags.junit) {
+    const reportFile = path.resolve(projectRoot, flags.junit);
+    writeTextAtomic(reportFile, renderJUnitReport(checks, plan.profile, started));
+    result.junitReport = path.relative(projectRoot, reportFile) || path.basename(reportFile);
+  }
   if (flags.json) writeJson(io, result);
-  else io.stdout.write(`\n${passed ? '✓' : '✗'} Verification ${result.status} · ${checks.filter((check) => check.status === 'passed').length}/${checks.length} checks passed (${plan.profile})\n`);
+  else {
+    io.stdout.write('\n' + (passed ? '✓' : '✗') + ' Verification ' + result.status + ' · '
+      + checks.filter((check) => check.status === 'passed').length + '/' + checks.length
+      + ' checks passed (' + plan.profile + ')\n');
+    if (result.junitReport) io.stdout.write('JUnit report written to ' + result.junitReport + '\n');
+  }
   return passed ? 0 : 1;
 }
 
