@@ -15,6 +15,7 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 - Initialisation uses exclusive file creation instead of a check-then-write sequence.
 - Webhook payloads are opened once, checked with the resulting file descriptor and read through that same descriptor; final-component symbolic links are rejected on platforms exposing `O_NOFOLLOW`.
 - Wildcard policy matching is constrained to tool identifier characters, anchored and deterministic; explicit deny rules always win.
+- Evidence readers and writers use bounded, descriptor-based operations, an exclusive writer lock and atomic replacement when retention pruning is required.
 - Webhook HMAC-SHA256 verification operates on exact payload bytes and uses constant-time digest comparison.
 - Secrets are read from environment variables and are not stored in event records.
 - CI, CodeQL, dependency review and scheduled dependency audits complement manual review.
