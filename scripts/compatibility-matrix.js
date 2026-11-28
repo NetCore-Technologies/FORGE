@@ -380,9 +380,21 @@ export function writeCompatibilityPage(file, content) {
 export function checkCompatibilityPage(file, expected) {
   try {
     const current = readRegularFile(file, MAX_OUTPUT_BYTES, 'Generated compatibility page');
-    return current === expected
-      ? { ok: true, errors: [] }
-      : { ok: false, errors: ['docs/COMPATIBILITY.md is stale; run npm run compatibility:matrix -- --write.'] };
+    if (current === expected) return { ok: true, errors: [] };
+    const expectedLines = expected.split(/\r?\n/);
+    const currentLines = current.split(/\r?\n/);
+    let line = 0;
+    while (line < expectedLines.length && line < currentLines.length
+      && expectedLines[line] === currentLines[line]) line += 1;
+    return {
+      ok: false,
+      errors: [
+        'docs/COMPATIBILITY.md is stale at line ' + (line + 1)
+          + '; expected ' + JSON.stringify(expectedLines[line] ?? '<end of file>')
+          + ', found ' + JSON.stringify(currentLines[line] ?? '<end of file>')
+          + '. Run npm run compatibility:matrix -- --write.',
+      ],
+    };
   } catch (cause) {
     return { ok: false, errors: ['Cannot verify generated compatibility page: ' + cause.message] };
   }
