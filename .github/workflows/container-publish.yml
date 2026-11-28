@@ -17,10 +17,31 @@ concurrency:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')
     name: Build and publish multi-platform image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        if: github.ref_type == 'tag'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify signed annotated release tag
+        if: github.ref_type == 'tag'
+        env:
+          FORGE_RELEASE_TAG: ${{ github.ref_name }}
+          FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" || { echo "::error::Release signing public key is not configured." >&2; exit 1; }
+          test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT" || { echo "::error::Release signing fingerprint is not configured." >&2; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Configure QEMU
         uses: docker/setup-qemu-action@v4.4.0
       - name: Configure Buildx
