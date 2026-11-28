@@ -109,6 +109,41 @@
     el('configured-retention').textContent = Number(configuration.maxEvents || 5000).toLocaleString();
   }
 
+  async function evaluatePolicy() {
+    const input = el('policy-tool');
+    const button = el('policy-evaluate');
+    const root = el('policy-result');
+    const tool = input.value.trim();
+    if (!tool) {
+      root.className = 'policy-result is-error';
+      root.replaceChildren(node('span', '', 'ENTER A TOOL'), node('small', '', 'A tool identifier is required.'));
+      input.focus();
+      return;
+    }
+    button.disabled = true;
+    root.className = 'policy-result is-pending';
+    root.replaceChildren(node('span', '', 'EVALUATING'), node('small', '', 'Checking local workspace rules…'));
+    try {
+      const response = await fetch('/api/policy/evaluate?tool=' + encodeURIComponent(tool), {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Policy evaluation failed');
+      const allowed = data.decision === 'allow';
+      root.className = 'policy-result ' + (allowed ? 'is-allow' : 'is-deny');
+      root.replaceChildren(
+        node('span', '', data.decision.toUpperCase()),
+        node('small', '', data.reason.replaceAll('-', ' ') + (data.matchedRule ? ' · ' + data.matchedRule : ' · no matching rule')),
+      );
+    } catch (error) {
+      root.className = 'policy-result is-error';
+      root.replaceChildren(node('span', '', 'UNAVAILABLE'), node('small', '', error instanceof Error ? error.message : 'Could not evaluate policy'));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function renderVerification(verification) {
     const status = el('verification-status');
     if (!verification) {
@@ -278,6 +313,7 @@
       el('last-refresh').textContent = 'SYNCED ' + new Date(data.generatedAt).toLocaleTimeString();
       renderPolicy(data.policy, data.configuration || {});
       renderVerification(data.verification);
+      await evaluatePolicy();
       renderChecks(data.readiness.checks);
       renderToolchains(data.toolchains || []);
       renderGit(data.git || { available: false, branch: 'Unknown', dirty: false });
@@ -299,6 +335,10 @@
   el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
   el('preview-plan').addEventListener('click', previewPlan);
   el('plan-profile').addEventListener('change', previewPlan);
+  el('policy-evaluate').addEventListener('click', evaluatePolicy);
+  el('policy-tool').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') evaluatePolicy();
+  });
   el('copy-plan').addEventListener('click', () => {
     const text = latestPlan.map((step) => [step.command, ...step.args].join(' ')).join('\n');
     copyText(text, 'Verification plan copied');
