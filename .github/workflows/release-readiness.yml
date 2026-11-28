@@ -8,6 +8,10 @@ on:
         description: 'Expected package version to validate (must match package.json)'
         required: false
         type: string
+      release_tag:
+        description: 'Optional v-prefixed annotated tag to verify with the pinned signing key'
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -20,6 +24,7 @@ jobs:
     timeout-minutes: 20
     env:
       FORGE_CANDIDATE_VERSION: ${{ github.event.inputs.candidate_version }}
+      FORGE_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -32,6 +37,25 @@ jobs:
         run: npm run check
       - name: Audit the locked dependency tree
         run: npm audit --audit-level=high
+      - name: Verify optional signed annotated release tag
+        if: ${{ env.FORGE_RELEASE_TAG != '' }}
+        env:
+          FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$FORGE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Release tag must be a v-prefixed semantic version." >&2
+            exit 1
+          fi
+          test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" || { echo "::error::Set FORGE_RELEASE_SIGNING_PUBLIC_KEY repository variable." >&2; exit 1; }
+          test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT" || { echo "::error::Set FORGE_RELEASE_SIGNING_FINGERPRINT repository variable." >&2; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          git fetch --no-tags origin "refs/tags/$FORGE_RELEASE_TAG:refs/tags/$FORGE_RELEASE_TAG"
+          node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Build package archive without lifecycle scripts
         run: mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
       - name: Generate SPDX software bill of materials
