@@ -49,7 +49,7 @@ forge doctor
 
 Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository checks, package/runtime metadata, local policy counts and recent event records. It serves only fixed GET/HEAD routes and does not execute scripts, mutate files or expose a remote control plane. Press Ctrl+C to stop it. See [GUI documentation](GUI.md).
 
-`forge doctor` also probes optional Python, Go, Rust and Docker toolchains. Missing optional runtimes are reported as `missing` but do not make a valid Node.js installation fail; use the JSON result to decide which adapters are available on the current machine.
+`forge doctor` probes optional Python, Go, Rust, Java JDK, TypeScript, Ruby, PHP, C/C++, Swift, Kotlin and Docker toolchains. It recognises Maven, Gradle, TypeScript, Composer, Swift Package Manager, CMake, Make and Zig project manifests. Missing optional toolchains are reported as `missing` but do not make a valid Node.js installation fail; use the JSON result to decide which adapters are available on the current machine.
 
 ## Repository inspection
 
