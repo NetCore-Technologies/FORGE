@@ -507,7 +507,7 @@ export function inspectReleaseFreezeWorkflows({
     || freezeIndex < 0
     || buildIndex < 0
     || freezeIndex > buildIndex
-    || !container.includes('if: github.ref_type == \\'tag\\'')
+    || !container.includes("if: github.ref_type == 'tag'")
     || !container.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')) {
     errors.push('Versioned container publication must check release freezes before the image build/push action.');
   }
