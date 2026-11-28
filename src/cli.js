@@ -354,14 +354,14 @@ function listTraces(projectRoot, flags, io) {
     });
   } else if (format === 'csv') {
     const columns = ['timestamp', 'id', 'correlationId', 'type', 'status', 'tool', 'action', 'reason'];
-    io.stdout.write(columns.join(',') + '\\n');
-    for (const event of selected) io.stdout.write(columns.map((column) => csvCell(event[column])).join(',') + '\\n');
+    io.stdout.write(columns.join(',') + '\n');
+    for (const event of selected) io.stdout.write(columns.map((column) => csvCell(event[column])).join(',') + '\n');
   } else if (!selected.length) {
-    io.stdout.write('No execution evidence matches these filters.\\n');
+    io.stdout.write('No execution evidence matches these filters.\n');
   } else {
-    io.stdout.write(`Recent FORGE events · ${selected.length} of ${filtered.length} matches\\n`);
+    io.stdout.write(`Recent FORGE events · ${selected.length} of ${filtered.length} matches\n`);
     for (const event of selected) {
-      io.stdout.write(`${event.timestamp}  ${String(event.status || 'info').padEnd(8)} ${event.type}  ${event.id}  [${event.correlationId || 'unlinked'}]\\n`);
+      io.stdout.write(`${event.timestamp}  ${String(event.status || 'info').padEnd(8)} ${event.type}  ${event.id}  [${event.correlationId || 'unlinked'}]\n`);
     }
   }
   return 0;
