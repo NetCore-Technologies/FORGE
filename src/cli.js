@@ -36,6 +36,7 @@ Core commands:
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
   config show                  Display local FORGE configuration
+  config set KEY VALUE         Update a validated configuration setting
   config migrate [--json]      Upgrade local configuration schema
   inspect [directory] [--json] Audit repository readiness without running project code
   gui [directory] [--port N]   Start the read-only local Control Center
@@ -243,7 +244,40 @@ function runConfig(projectRoot, positionals, flags, io) {
     writeJson(io, config);
     return 0;
   }
-  if (action !== 'migrate') throw new Error('usage: forge config <show|migrate>');
+  if (action === 'set') {
+    const key = positionals.shift();
+    const value = positionals.shift();
+    if (positionals.length || typeof key !== 'string' || typeof value !== 'string') {
+      throw new Error('usage: forge config set <verification.profile|retention.maxEvents> <value>');
+    }
+    if (config.version !== 2) throw new Error('configuration must be schema version 2; run forge config migrate first');
+    if (!config.verification || typeof config.verification !== 'object' || !config.retention || typeof config.retention !== 'object') {
+      throw new Error('configuration schema is invalid; run forge config migrate to repair legacy defaults');
+    }
+    let normalized;
+    if (key === 'verification.profile') {
+      if (!['quick', 'standard', 'release'].includes(value)) {
+        throw new Error('verification.profile must be quick, standard or release');
+      }
+      config.verification.profile = value;
+      normalized = value;
+    } else if (key === 'retention.maxEvents') {
+      const count = Number(value);
+      if (!Number.isSafeInteger(count) || count < 100 || count > 50000) {
+        throw new Error('retention.maxEvents must be an integer between 100 and 50000');
+      }
+      config.retention.maxEvents = count;
+      normalized = count;
+    } else {
+      throw new Error('unsupported configuration key; supported keys: verification.profile, retention.maxEvents');
+    }
+    writeJsonAtomic(file, config);
+    const result = { command: 'config set', key, value: normalized, status: 'updated' };
+    if (flags.json) writeJson(io, result);
+    else io.stdout.write(`Updated ${key} = ${normalized}\n`);
+    return 0;
+  }
+  if (action !== 'migrate') throw new Error('usage: forge config <show|set|migrate>');
   if (config.version === 2) {
     const result = { command: 'config migrate', status: 'current', version: 2 };
     if (flags.json) writeJson(io, result);
@@ -321,7 +355,25 @@ function runInit(projectRoot, flags, io) {
 }
 
 function runVerify(projectRoot, flags, io, env = process.env) {
-  const plan = createVerificationPlan(projectRoot, { profile: flags.profile || 'standard' });
+  const configFile = path.join(projectRoot, '.forge', 'config.json');
+  const config = existsSync(configFile) ? readJson(configFile, '.forge/config.json') : {};
+  const configuredProfile = config.version === 2 && config.verification && typeof config.verification.profile === 'string'
+    ? config.verification.profile
+    : 'standard';
+  const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
+  if (flags['dry-run']) {
+    const result = {
+      command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
+      checks: plan.steps.map(({ adapter, name, command, args }) => ({ adapter, name, command, args })),
+    };
+    if (flags.json) writeJson(io, result);
+    else {
+      io.stdout.write(`FORGE verification plan · ${plan.profile}\n`);
+      for (const step of result.checks) io.stdout.write(`  ${step.name.padEnd(18)} ${step.command} ${step.args.join(' ')}\n`);
+      io.stdout.write('Dry run only: no project commands were started.\n');
+    }
+    return 0;
+  }
   const correlationId = randomUUID();
   const started = Date.now();
   const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json), env });
