@@ -35,7 +35,7 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | Command | What it does | Status |
 | --- | --- | --- |
 | `forge init` | Creates `.forge/config.json`, a default-deny policy and local JSONL event log. | Available in source |
-| `forge doctor` | Checks Node.js, Git, project manifests and FORGE config/policy validity. | Available in source |
+| `forge doctor` | Checks Node.js, Git, Python, Go, Rust, Docker and FORGE config/policy validity. | Available in source |
 | `forge config migrate` / `config set` | Migrates settings and configures verification profiles and evidence retention. | Available in source |
 | `forge inspect . --deep` | Audits repository readiness, CI permissions, immutable action pins and container security posture without executing code or making network calls. | Available in source |
 | `forge gui` | Starts the read-only local Control Center on loopback with project health, policy metadata and local activity. | Available in source |
