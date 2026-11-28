@@ -22,8 +22,9 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge doctor [--json]` | Inspect Node.js, Git and local FORGE configuration |
 | `forge inspect [directory] [--json]` | Audit repository readiness without executing project code |
 | `forge gui [directory] [--port N]` | Start the local read-only Control Center |
-| `forge verify [directory] [--json]` | Run supported project checks that exist |
-| `forge guard check --tool NAME` | Evaluate a tool against policy |
+| `forge verify [directory] [--profile quick|standard|release] [--json]` | Run language-aware project checks that exist |
+| `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
+| `forge guard explain --tool NAME` | Explain the matching rule that determined the decision |
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
 | `forge guard policy show` | Show policy |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
@@ -39,11 +40,11 @@ Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository check
 
 ## Project verification
 
-`forge verify` discovers the project's package manager and runs supported scripts in this order: `lint`, `typecheck`, `test`, `build`. It does not install dependencies or invent missing checks. Project scripts run with the invoking user's privileges; inspect them first.
+`forge verify` creates a deterministic plan from project manifests. Node.js projects run declared scripts for the selected profile; Python projects receive an AST syntax pass and, when tests are present, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, `cargo fmt --check` and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. Commands run with the invoking user's privileges, so inspect them first.
 
 ## Policy behaviour
 
-The policy evaluator defaults to deny. Explicit deny rules take precedence over allow rules. It reports a decision but does not intercept tools or enforce process isolation.
+The policy evaluator accepts version 1 exact-match files and normalises them in memory to version 2. Version 2 supports constrained `*` and `?` wildcard rules; matching is anchored to the entire tool identifier, and any matching deny rule overrides allow rules. `forge guard explain --tool NAME` reports the winning rule. Policy evaluation reports a decision but does not intercept tools or enforce process isolation.
 
 ## Webhook verification
 
