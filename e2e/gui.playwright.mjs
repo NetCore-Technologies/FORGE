@@ -55,16 +55,22 @@ try {
   assert.match(toolchains, /Node\.js/);
   assert.match(toolchains, /Python/);
   await page.locator('#plan-summary').waitFor();
-  assert.match(await page.locator('#plan-summary').textContent(), /standard profile · dry-run only/);
+  assert.match(await page.locator('#plan-summary').textContent(), /standard profile · no commands executed/);
   assert.match(await page.locator('#plan-steps').innerText(), /node:test/);
   await page.locator('#plan-profile').selectOption('release');
   await page.locator('#plan-steps').getByText('node:audit').waitFor();
-  assert.match(await page.locator('#plan-summary').textContent(), /release profile · dry-run only/);
-  assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 events');
+  assert.match(await page.locator('#plan-summary').textContent(), /release profile · no commands executed/);
+  assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 recent events');
   await page.locator('#activity-filter').selectOption('guard-decision');
   assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 events');
   await page.locator('#activity-search').fill('network.fetch');
   assert.match(await page.locator('#activity-list').innerText(), /network\.fetch/);
+  await page.locator('[data-nav="planner"]').click();
+  await page.locator('[data-nav="planner"].active').waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-nav="activity"]').waitFor({ state: 'visible' });
+  await page.locator('[data-nav="activity"]').click();
+  await page.locator('[data-nav="activity"].active').waitFor();
   assert.deepEqual(failures, []);
   process.stdout.write('Playwright Control Center E2E passed.\n');
 } finally {
