@@ -2,12 +2,10 @@ name: Deploy website
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
-      - 'Website'
-      - '*.html'
-      - 'styles.css'
-      - 'assets/**'
+      - 'Website/**'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -17,24 +15,34 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: github-pages
   cancel-in-progress: true
 
 jobs:
   deploy:
+    runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Validate website structure
+        run: |
+          test -s Website/index.html
+          test -s Website/styles.css
+          test -s Website/assets/forge-mark.svg
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload website
-        uses: actions/upload-pages-artifact@v3
+
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: Website
+          name: github-pages
+
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
