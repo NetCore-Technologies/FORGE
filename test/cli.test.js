@@ -91,6 +91,39 @@ test('configuration settings validate values and control the default verificatio
 });
 
 
+
+test('verify can select named planned checks without executing unrelated checks', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'selected-check-fixture',
+      scripts: { lint: 'node -e "process.exit(9)"', test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--only', 'node:test', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.deepEqual(plan.selectedChecks, ['node:test']);
+    assert.deepEqual(plan.checks.map((check) => check.name), ['node:test']);
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--only', 'node:test'], { cwd: f.cwd, ...f.io }), 0);
+    assert.match(f.out.value, /1\/1 checks passed/);
+    assert.equal(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8').includes('"name":"node:lint"'), false);
+  } finally { f.cleanup(); }
+});
+
+test('verify rejects unknown and empty selected check names', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'selected-check-invalid-fixture', scripts: { test: 'node --test' },
+    }));
+    assert.equal(await main(['verify', '.', '--only', 'python:tests'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /unknown check/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--only', ','], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /empty check name/);
+  } finally { f.cleanup(); }
+});
+
 test('verify timeout limits are range-checked and shown in dry-run plans', async () => {
   const f = fixture();
   try {
