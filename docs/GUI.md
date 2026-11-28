@@ -9,7 +9,7 @@ The first GUI release displays:
 - repository-readiness file checks;
 - local policy default and explicit allow/deny counts;
 - recent metadata from `.forge/events.jsonl`;
-- detected Node.js, Python, Go, Rust, Java and Ruby manifests;
+- detected Node.js, Python, Go, Rust, Java/Maven, Java/Gradle, Ruby and PHP manifests plus a bounded inventory of source file types;
 - local Git branch and working-tree state;
 - searchable activity history with event-type filtering;
 - quick, standard and release verification-plan previews, including individual and whole-plan command copying;
@@ -18,6 +18,8 @@ The first GUI release displays:
 - a read-only policy playground that evaluates a tool identifier and shows the matching rule and decision;
 - active section navigation, responsive mobile navigation, live refresh status and reduced-motion support;
 - copyable CLI examples.
+
+The language inventory walks at most 3,000 directory entries and five directory levels, skips dependency/build/cache directories and does not follow symbolic links. It recognises TypeScript, JavaScript, Python, Java, Rust, Go, C/C++, C#/.NET, PHP, Ruby, Swift, Kotlin, Scala, SQL, CSS, HTML and shell scripts; unfamiliar source extensions are grouped as Other.
 
 The GUI is read-only. It does not execute project scripts, edit project files, change policy, manage credentials, intercept tools or claim to sandbox processes. Verification preview calls the same planner as `forge verify --dry-run`; the UI shows each declared command and a copyable terminal invocation, but never starts the command. The policy playground calls the same local policy evaluator as the CLI and never mutates policy or writes an event. The verification planner also lets you preview a custom timeout (1–1800 seconds) and an optional comma-separated selection of named checks. Invalid timeouts and names are rejected by the local read-only API; the generated terminal command mirrors the chosen profile, timeout and selection.
 
