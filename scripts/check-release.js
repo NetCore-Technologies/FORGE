@@ -158,7 +158,7 @@ export function inspectPackageBudget(packlist, limits = PACKAGE_BUDGET) {
 export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }) {
   const errors = [];
   const specifications = [
-    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance' },
+    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance' },
     { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
   ];
   for (const specification of specifications) {
@@ -319,9 +319,21 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
     errors.push('npm publishing must configure Node.js 24 and the official registry without package-manager caching.');
   }
   const oidcStepIndex = job.indexOf('npm run verify:oidc');
-  const publishStepIndex = job.indexOf('npm publish dist/*.tgz');
-  if (oidcStepIndex === -1 || publishStepIndex === -1 || oidcStepIndex > publishStepIndex) {
+  const stageStepIndex = job.indexOf('npm stage publish ./dist/*.tgz');
+  if (oidcStepIndex === -1 || stageStepIndex === -1 || oidcStepIndex > stageStepIndex) {
     errors.push('npm publishing must validate the GitHub OIDC audience and exact workflow identity before publication.');
+  }
+  if (job.includes('npm publish dist/*.tgz') || job.includes('npm stage approve') || job.includes('npm stage reject')) {
+    errors.push('npm automation must stage the signed tarball only; direct publishing and interactive stage approval or rejection are forbidden in CI.');
+  }
+  if (!job.includes('npm stage publish ./dist/*.tgz --access public --tag')
+    || !job.includes('--provenance')) {
+    errors.push('npm publishing must stage the prebuilt tarball with provenance and the verified release dist-tag.');
+  }
+  const summaryStepIndex = job.indexOf('awaiting maintainer approval in npm Staged Packages');
+  if (summaryStepIndex < stageStepIndex || !job.includes('npm 2FA')
+    || !job.includes('will not approve or publish it directly')) {
+    errors.push('npm staged publishing must explain that final registry promotion requires human npm 2FA approval.');
   }
   if (!job.includes('FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org')
     || !job.includes('FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml')) {
@@ -330,9 +342,8 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
   if (!job.includes('npm install --global npm@latest')) {
     errors.push('npm publishing must install an npm CLI version with trusted-publisher support.');
   }
-  if (!job.includes('npm publish dist/*.tgz --access public --tag')
-    || !job.includes('--provenance')) {
-    errors.push('npm publishing must publish the prebuilt archive with provenance and the verified release dist-tag.');
+  if (!job.includes('npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance')) {
+    errors.push('npm publishing must stage the exact prebuilt tarball with provenance and the verified release dist-tag.');
   }
   const forbiddenCredentials = [
     { pattern: /secrets\.(?:NPM_TOKEN|NODE_AUTH_TOKEN|NPM_AUTOMATION_TOKEN)/i, label: 'repository npm token secrets' },
@@ -395,7 +406,7 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
       errors.push(environmentName + ' workflow must make its minimum independent approval threshold explicit.');
     }
   };
-  inspectPublisher(npmPublish, 'publish', 'npm', 'npm publish dist/*.tgz');
+  inspectPublisher(npmPublish, 'publish', 'npm', 'npm stage publish ./dist/*.tgz');
   inspectPublisher(releaseAssets, 'release', 'release', 'uses: softprops/action-gh-release@');
   const inspectAuthorizationJob = (source, jobName, environmentName, publisherJob, publisherEnvironmentOrder) => {
     const authorizationJob = extractNamedJob(source, jobName);

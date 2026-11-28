@@ -5,7 +5,7 @@
 Formal publishing is **disabled by default**. Both tag-triggered publishing workflows require the repository variable `FORGE_RELEASE_ENABLED` to equal the exact string `true`:
 
 - **Build and publish GitHub release assets** creates a GitHub Release only when the switch is enabled.
-- **Publish npm package** publishes to npm only when the switch is enabled and the protected `npm` environment and npm trusted publisher allow it.
+- **Stage npm package for maintainer approval** publishes to npm only when the switch is enabled and the protected `npm` environment and npm trusted publisher allow it.
 
 When the variable is absent or any other value, the tag workflow records a clear skipped job and performs no release creation or registry publishing. Do not enable this variable until the package, trusted publisher, release notes, version, checksums and approval requirements have been reviewed.
 
@@ -36,11 +36,11 @@ npm run verify:artifacts -- dist
 1. Create or join the npm organisation that owns the `@netcore-technologies` scope. A GitHub organisation does not automatically create an npm organisation.
 2. The initial package must exist before the trusted publisher can be configured. Bootstrap one reviewed version using an authorised maintainer account with 2FA.
 3. Open the package on npmjs.com → Settings → Trusted publishing → GitHub Actions.
-4. Configure owner `NetCore-Technologies`, repository `FORGE`, workflow filename `npm-publish.yml`, and environment `npm`. Allow direct `npm publish`.
+4. Configure owner `NetCore-Technologies`, repository `FORGE`, workflow filename `npm-publish.yml`, and environment `npm`. Do not grant direct `npm publish` permission; CI uses the stage-only `npm stage publish` path and a maintainer performs the later 2FA approval.
 5. Create the GitHub `npm` environment. Add required reviewers if releases need approval.
-6. The workflow uses Node.js 24, current npm, `id-token: write`, GitHub-hosted runners and no long-lived npm write token.
+6. The workflow uses Node.js 24, current npm, `id-token: write`, GitHub-hosted runners and no long-lived npm write token. It stages the exact prebuilt and attested tarball with `npm stage publish` rather than calling `npm publish` directly. Keep direct-publish permission disabled in the npm trusted-publisher settings; staged publishing is supported by the trusted publisher. A separate maintainer approval with npm 2FA is required before the staged version becomes public.
 
-npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's trusted publisher documentation](https://docs.npmjs.com/trusted-publishers/).
+npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. The staged-publishing command requires npm CLI 11.15.0+; the workflow installs the current npm CLI before staging. See [npm's trusted publisher documentation](https://docs.npmjs.com/trusted-publishers/).
 
 ## Create a release (only after explicit approval)
 
@@ -49,7 +49,7 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 3. Commit the version change and merge it into `main`. Release-tag verification fetches `refs/remotes/origin/main` and rejects a signed tag unless its target commit is already an ancestor of that stable branch.
 4. Obtain the required maintainer approvals, then set the repository variable `FORGE_RELEASE_ENABLED=true`.
 5. Create and push the exact matching tag, for example: `git tag v0.1.1 && git push origin v0.1.1`.
-6. Confirm **Build and publish GitHub release assets** and **Publish npm package** both pass.
+6. Confirm **Build and publish GitHub release assets** passes and **Stage npm package for maintainer approval** reports that the exact tarball was staged. Open npmjs.com → the `@netcore-technologies/forge` package → **Staged Packages**, inspect the package/version/tarball and computed dist-tag, then approve the stage with npm 2FA only after review. Until that separate approval, the staged version is not available to public installs.
 7. Confirm each publishing job verifies GitHub SLSA provenance for every archive, SBOM, checksum and detached signature, with the signer workflow and source tag pinned. Check the GitHub Release assets and verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
@@ -270,3 +270,17 @@ The record uses canonical JSON and a SHA-256 content digest/record ID. Verificat
 ### Canary channel
 
 A signed annotated tag such as `v0.2.0-canary.1` is classified as the `canary` channel. The exact verified tag output selects npm dist-tag `canary` and OCI tag `canary`; GitHub marks the release as a prerelease and does not move the stable `latest` release pointer. Canary tags still have to be newer than every version already merged into `main`, match `package.json`, pass the artifact/SBOM/checksum/signature/provenance gates, and receive distinct approval from the protected `release` and `npm` environments. The job-level `FORGE_RELEASE_ENABLED` switch remains the master off-by-default control for canary, prerelease and stable publication alike. Adding the channel does not create a tag, enable the switch, or publish a package.
+
+## Staged npm registry promotion
+
+The npm publishing job is intentionally stage-only. After the signed annotated tag, both protected GitHub Environments, full checks, archive verification, detached signatures, build provenance and OIDC identity checks pass, CI submits the exact already-built tarball with:
+
+```bash
+npm stage publish ./dist/*.tgz --access public --tag <verified-channel> --provenance
+```
+
+The channel is derived from the signed tag and is fixed on the staged package: for example, `canary` remains `canary`, `beta` remains `beta`, `rc` remains `rc`, and a stable tag uses `latest`. If the wrong channel was selected, reject the stage in the npm UI and submit a corrected release; do not silently move the channel after staging.
+
+A maintainer must inspect the staged version in npmjs.com → **Staged Packages** and approve it with npm 2FA. This is the final registry promotion from the private staging queue to the public npm registry. The GitHub workflow does not run `npm stage approve`, because npm requires an interactive 2FA proof for approval; it also never falls back to direct `npm publish`. The workflow summary records the tag, channel and required manual step. A successful GitHub workflow therefore means **staged**, not yet publicly published.
+
+See [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and [npm trusted publishers](https://docs.npmjs.com/trusted-publishers/) for the registry-side review and OIDC requirements.
