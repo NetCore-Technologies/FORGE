@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -31,6 +32,26 @@ function readPackage(projectRoot) {
   } catch {
     return {};
   }
+}
+
+function detectToolchains(projectRoot) {
+  const manifests = [
+    ['package.json', 'Node.js'], ['pyproject.toml', 'Python'], ['setup.py', 'Python'],
+    ['go.mod', 'Go'], ['Cargo.toml', 'Rust'], ['pom.xml', 'Java / Maven'],
+    ['build.gradle', 'Java / Gradle'], ['Gemfile', 'Ruby'],
+  ];
+  const result = new Set();
+  for (const [file, label] of manifests) {
+    try { if (statSync(path.join(projectRoot, file)).isFile()) result.add(label); } catch { /* Expected when a manifest is absent. */ }
+  }
+  return [...result];
+}
+
+function readGitContext(projectRoot) {
+  const branch = spawnSync('git', ['branch', '--show-current'], { cwd: projectRoot, encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
+  if (branch.status !== 0) return { available: false, branch: 'Not a Git repository', dirty: false };
+  const status = spawnSync('git', ['status', '--short'], { cwd: projectRoot, encoding: 'utf8', stdio: 'pipe', timeout: 5000 });
+  return { available: true, branch: branch.stdout.trim() || 'Detached HEAD', dirty: status.status === 0 && Boolean(status.stdout.trim()) };
 }
 
 function readEvents(projectRoot) {
@@ -74,7 +95,7 @@ export function getGuiOverview(projectRoot) {
     const file = path.join(projectRoot, '.forge', 'policy.json');
     if (existsSync(file) && statSync(file).size <= 64 * 1024) {
       const data = JSON.parse(readFileSync(file, 'utf8'));
-      if (data.version === 1 && ['allow', 'deny'].includes(data.default)
+      if ([1, 2].includes(data.version) && ['allow', 'deny'].includes(data.default)
         && Array.isArray(data.allow) && Array.isArray(data.deny)) {
         policy = { status: 'configured', default: data.default, allowCount: data.allow.length, denyCount: data.deny.length };
       } else {
@@ -96,6 +117,8 @@ export function getGuiOverview(projectRoot) {
     readiness: { checks, pass, warn: checks.length - pass, total: checks.length },
     policy,
     activity: readEvents(projectRoot),
+    toolchains: detectToolchains(projectRoot),
+    git: readGitContext(projectRoot),
     capabilities: {
       scriptCount: manifest.scripts && typeof manifest.scripts === 'object' ? Object.keys(manifest.scripts).length : 0,
       runtimeDependencies: manifest.dependencies && typeof manifest.dependencies === 'object' ? Object.keys(manifest.dependencies).length : 0,
