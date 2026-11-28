@@ -574,7 +574,7 @@ export function inspectScheduledReleasePreparationWorkflow(source) {
   if (!source.includes('name: forge-release-preflight-${{ steps.candidate-source.outputs.sha }}')
     || !source.includes('retention-days: 14')
     || !source.includes('if-no-files-found: error')) {
-    errors.push('Release preparation must preserve its source-pinned review artifact with fail-closed 14-day retention.');
+    errors.push('Release preparation must name its review artifact with the exact prepared source commit SHA and enforce fail-closed 14-day retention.');
   }
   if (!source.includes('if: always()')
     || !source.includes('GITHUB_STEP_SUMMARY')

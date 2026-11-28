@@ -230,7 +230,7 @@ test('artifact retention parser recognises named GitHub Actions steps with uses 
     '      - name: Preserve candidate for review',
     '        uses: actions/upload-artifact@v6',
     '        with:',
-    '          name: forge-release-preflight-${{ github.sha }}',
+    '          name: forge-release-preflight-${{ steps.candidate-source.outputs.sha }}',
     '          path: |',
     '            dist/*.tgz',
     '          if-no-files-found: error',
@@ -459,7 +459,7 @@ test('scheduled release preparation targets current development source and never
     'forge-release-preflight-${{ github.sha }}',
   );
   assert.ok(inspectScheduledReleasePreparationWorkflow(wrongArtifactSource)
-    .some((message) => message.includes('exact prepared source commit')));
+    .some((message) => message.includes('name its review artifact with the exact prepared source commit')));
 
   const publishing = workflow + '\n      - run: npm publish dist/*.tgz\n';
   assert.ok(inspectScheduledReleasePreparationWorkflow(publishing)
