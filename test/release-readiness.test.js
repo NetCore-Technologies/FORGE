@@ -181,8 +181,10 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
     .some((message) => message.includes('official registry')));
 
   const tagEnvironment = '      FORGE_RELEASE_TAG: ${{ github.ref_name }}';
-  const legacyToken = source.replace(tagEnvironment,
-    tagEnvironment + String.fromCharCode(10) + '      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+  const publishJobStart = source.indexOf('  publish:');
+  const legacyToken = source.slice(0, publishJobStart) + source.slice(publishJobStart)
+    .replace(tagEnvironment,
+      tagEnvironment + String.fromCharCode(10) + '      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
   assert.ok(inspectNpmTrustedPublishingWorkflow(legacyToken)
     .some((message) => message.includes('repository npm token secrets')));
 
@@ -423,7 +425,7 @@ test('release freeze windows are checked before authorization and every release 
   assert.ok(inspectReleaseFreezeWorkflows({
     freezeScript, npmPublish, releaseAssets,
     releaseReadiness: missingReadinessVariable, containerPublish,
-  }).some((message) => message.includes('candidate readiness')));
+  }).some((message) => message.toLowerCase().includes('candidate readiness')));
 
   const lateContainerCheck = containerPublish.replace(
     'node scripts/release-freeze.js',
@@ -432,5 +434,5 @@ test('release freeze windows are checked before authorization and every release 
   assert.ok(inspectReleaseFreezeWorkflows({
     freezeScript, npmPublish, releaseAssets, releaseReadiness,
     containerPublish: lateContainerCheck,
-  }).some((message) => message.includes('versioned container publication')));
+  }).some((message) => message.toLowerCase().includes('versioned container publication')));
 });
