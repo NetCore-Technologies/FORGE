@@ -247,7 +247,7 @@ function runConfig(projectRoot, positionals, flags, io) {
   if (config.version === 2) {
     const result = { command: 'config migrate', status: 'current', version: 2 };
     if (flags.json) writeJson(io, result);
-    else io.stdout.write('FORGE configuration is already at version 2.\\n');
+    else io.stdout.write('FORGE configuration is already at version 2.\n');
     return 0;
   }
   if (config.version !== 1) throw new Error('unsupported FORGE configuration version; refusing to rewrite it');
@@ -264,7 +264,7 @@ function runConfig(projectRoot, positionals, flags, io) {
   writeJsonAtomic(file, migrated);
   const result = { command: 'config migrate', status: 'migrated', fromVersion: 1, version: 2 };
   if (flags.json) writeJson(io, result);
-  else io.stdout.write('Migrated FORGE configuration from version 1 to version 2.\\n');
+  else io.stdout.write('Migrated FORGE configuration from version 1 to version 2.\n');
   return 0;
 }
 
