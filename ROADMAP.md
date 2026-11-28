@@ -56,7 +56,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0035 —** Release rollback manifest
 - [x] **F0036 —** Previous-version restoration guide
 - [x] **F0037 —** Deprecation notice generation
-- [ ] **F0038 —** Support-window metadata
+- [x] **F0038 —** Support-window metadata
 - [ ] **F0039 —** Release compatibility matrix
 - [ ] **F0040 —** Cross-platform archive verification
 - [ ] **F0041 —** Container digest promotion
