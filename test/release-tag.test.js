@@ -58,7 +58,7 @@ test('tag verification requires ancestry to the pinned stable base without invok
   assert.equal(result.latestPreviousTag, 'v0.1.0-rc.1');
   assert.equal(result.versionMonotonicityPassed, true);
   assert.deepEqual(calls.map((call) => call.args[0]), ['cat-file', 'verify-tag', 'rev-parse', 'rev-parse', 'merge-base', 'tag']);
-  assert.deepEqual(calls.at(-1).args, ['merge-base', '--is-ancestor', 'a'.repeat(40), 'b'.repeat(40)]);
+  assert.deepEqual(calls.at(-2).args, ['merge-base', '--is-ancestor', 'a'.repeat(40), 'b'.repeat(40)]);
   assert.ok(calls.every((call) => call.command === 'git' && call.options.shell === false));
 });
 
