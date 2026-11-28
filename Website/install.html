@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1112">
+<meta name="description" content="Install FORGE on Linux, macOS, Windows, or prepare a signed Debian APT repository candidate.">
+<meta property="og:title" content="Install FORGE · Developer Workbench">
+<meta property="og:description" content="Development installers and a fail-closed signed APT repository path.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://netcore-technologies.github.io/FORGE/assets/social-card.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Install FORGE">
+<meta name="twitter:description" content="Development installers and signed package distribution.">
+<title>Install FORGE · Developer Workbench</title>
+<link rel="icon" type="image/svg+xml" href="assets/forge-mark.svg">
+<link rel="stylesheet" href="styles.css"><script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a><div class="ambient" aria-hidden="true"></div><canvas id="forge-canvas" aria-hidden="true"></canvas>
+<header class="header"><nav class="nav" aria-label="Primary navigation">
+<a class="brand" href="index.html" aria-label="FORGE home"><img src="assets/forge-mark.svg" alt=""><span>FORGE<small>DEVELOPER WORKBENCH</small></span></a>
+<div class="navlinks"><a href="index.html">Home</a><a href="platform.html">Platform</a><a href="cli.html">CLI</a><a href="install.html" aria-current="page">Install</a><a href="integrations.html">Integrations</a><a href="security.html">Security</a><a href="docs.html">Docs</a><a href="roadmap.html">Roadmap</a><a href="community.html">Community</a></div>
+<a class="nav-cta" href="https://github.com/NetCore-Technologies/FORGE">GitHub ↗</a>
+<button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+</nav></header>
+<main id="main">
+<section class="page-hero"><div class="eyebrow">INSTALL / 07</div><h1>Get FORGE<br><span class="gradient-text">into your workflow.</span></h1><p>Choose a development installer or build a package candidate. Every path requires Node.js 22.14 or later. The npm stable package and public APT repository are not published yet.</p><div class="tag-row"><span class="tag live">NODE.JS 22.14+</span><span class="tag">LOCAL-FIRST</span><span class="tag">PRE-RELEASE DEVELOPMENT</span></div></section>
+<section class="section">
+<div class="section-head"><div class="eyebrow">01 / SOURCE INSTALLERS</div><h2>Start from source.<br><span class="gradient-text">Stay in control.</span></h2><p>Installers download the script as a file first, so you can inspect it before execution. They clone the development branch and use a user-owned npm prefix.</p></div>
+<div class="command-list">
+<article><code>Linux · macOS</code><div><h3>POSIX / Bash installer</h3><p>Installs under ~/.local by default; no root privileges are required.</p><div class="terminal-window"><pre>curl --fail --location --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/scripts/install.sh --output forge-install.sh
+less forge-install.sh
+bash forge-install.sh</pre></div></div></article>
+<article><code>Windows</code><div><h3>PowerShell installer</h3><p>Installs under the current user's LocalAppData Programs directory and adds it to the user PATH.</p><div class="terminal-window"><pre>Invoke-WebRequest -Uri https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/scripts/install.ps1 -OutFile .\forge-install.ps1
+Get-Content .\forge-install.ps1
+.\forge-install.ps1</pre></div></div></article>
+</div>
+<p class="fine-print">Both source installers intentionally target latest/development. They do not represent a stable version, and they do not create or publish a release.</p>
+</section>
+<section class="band compact"><div><div class="eyebrow">02 / DEBIAN PACKAGING</div><h2>Build a .deb<br><span class="gradient-text">candidate.</span></h2><p>The Debian package installs the FORGE CLI and declares the Node.js 22.14+ runtime dependency. Use the candidate workflow to generate a review artifact.</p></div><div class="terminal-window"><pre>sudo apt-get install --yes dpkg-dev apt-utils gnupg
+bash scripts/build-deb.sh dist
+
+# Output: dist/forge_VERSION_all.deb</pre></div></section>
+<section class="section">
+<div class="section-head"><div class="eyebrow">03 / SIGNED APT REPOSITORY</div><h2>Trust the key.<br><span class="gradient-text">Then trust the repo.</span></h2><p>The signed repository builder produces Packages indexes plus OpenPGP-signed InRelease and Release.gpg metadata. The manual APT candidate workflow stores those files as a short-lived artifact only.</p></div>
+<div class="principle-grid"><article class="feature-card"><span class="feature-index">KEY PIN 01</span><h3>SHA-256 verification</h3><p>The installer rejects an archive key that does not match the published 64-character digest.</p></article><article class="feature-card"><span class="feature-index">KEY PIN 02</span><h3>OpenPGP fingerprint</h3><p>The full public-key fingerprint is checked before installing a keyring or adding an apt source.</p></article><article class="feature-card"><span class="feature-index">APT 03</span><h3>Repository-scoped trust</h3><p>The source uses signed-by=/usr/share/keyrings/forge-archive-keyring.gpg, never global apt-key trust.</p></article></div>
+<p class="fine-print"><strong>Not active yet.</strong> No public archive key or signed repository has been published to GitHub Pages. Do not add an APT source or run the APT installer until the official key checksum and fingerprint are published. Missing pins cause the installer to stop.</p>
+<div class="terminal-window wide"><pre>bash scripts/build-deb.sh dist
+bash scripts/build-apt-repo.sh dist dist/apt
+
+# Candidate artifacts only. No Pages deployment or release is performed.</pre></div>
+</section>
+<section class="section">
+<div class="section-head"><div class="eyebrow">04 / PACKAGE STATUS</div><h2>Release when<br><span class="gradient-text">it's ready.</span></h2><p>FORGE is still in active development. Stable npm installation, public APT sources, signed update metadata and production channels remain gated by a separate review.</p></div>
+<div class="command-list">
+<article><code>Available now</code><div><h3>Source and candidate workflows</h3><p>Unix and Windows development installers, Debian package building, signed repository candidate generation and release-candidate preflight artifacts.</p></div></article>
+<article><code>Not published</code><div><h3>Stable distribution channels</h3><p>No npm release, version tag, GitHub Release or production APT repository is being created by these steps.</p></div></article>
+</div>
+<a class="button secondary" href="https://github.com/NetCore-Technologies/FORGE/tree/latest/development/docs/INSTALLATION.md">Read the full installation guide ↗</a>
+</section>
+</main>
+<footer class="footer"><div class="footer-inner"><a class="footer-brand" href="index.html">FORGE<span> / NetCore Technologies</span></a><span>Open source · Local-first · Built in public</span><span><a href="https://github.com/NetCore-Technologies/FORGE">GitHub</a> · <a href="security.html">Security</a> · <a href="docs.html">Docs</a></span></div></footer>
+</body></html>
