@@ -329,13 +329,7 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
     checks,
     ok: nodeOk && !checks.some((check) => check.status === 'invalid'),
   };
-  if (flags['stream-json']) {
-    io.stdout.write(JSON.stringify({
-      type: 'verification.completed', correlationId, status: result.status,
-      durationMs: result.durationMs, profile: result.profile, checks: result.checks,
-      junitReport: result.junitReport || null,
-    }) + String.fromCharCode(10));
-  } else if (flags.json) writeJson(io, result);
+  if (flags.json) writeJson(io, result);
   else {
     io.stdout.write(`FORGE doctor · ${projectRoot}\n`);
     for (const check of checks) io.stdout.write(`  ${check.status.padEnd(16)} ${check.name} — ${check.detail}\n`);
@@ -577,7 +571,13 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     writeTextAtomic(reportFile, renderJUnitReport(checks, plan.profile, started));
     result.junitReport = path.relative(projectRoot, reportFile) || path.basename(reportFile);
   }
-  if (flags.json) writeJson(io, result);
+  if (flags['stream-json']) {
+    io.stdout.write(JSON.stringify({
+      type: 'verification.completed', correlationId, status: result.status,
+      durationMs: result.durationMs, profile: result.profile, checks: result.checks,
+      junitReport: result.junitReport || null,
+    }) + String.fromCharCode(10));
+  } else if (flags.json) writeJson(io, result);
   else {
     io.stdout.write('\n' + (passed ? '✓' : '✗') + ' Verification ' + result.status + ' · '
       + checks.filter((check) => check.status === 'passed').length + '/' + checks.length
