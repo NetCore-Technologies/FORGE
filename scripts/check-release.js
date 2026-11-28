@@ -425,6 +425,11 @@ function run() {
   report.errors.push(...inspectAptCandidateWorkflow(
     readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
   ));
+  report.errors.push(...inspectArtifactRetentionPolicy({
+    releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+    packagingValidation: readFileSync(path.join(root, '.github/workflows/packaging-validation.yml'), 'utf8'),
+    aptCandidate: readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
+  }));
   report.ok = report.errors.length === 0;
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
