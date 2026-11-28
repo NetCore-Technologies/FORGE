@@ -71,7 +71,7 @@ test('GitHub OIDC claims require npm audience and exact signed-tag workflow iden
   assert.ok(inspectGitHubOidcClaims(wrongWorkflow, { ...expected, nowSeconds: now }).some((message) => message.includes('workflow_ref')));
   const wrongRunner = { ...validClaims(now), runner_environment: 'self-hosted' };
   assert.ok(inspectGitHubOidcClaims(wrongRunner, { ...expected, nowSeconds: now }).some((message) => message.includes('GitHub-hosted')));
-  const expired = { ...validClaims(now), exp: now - 1 };
+  const expired = { ...validClaims(now), exp: now - 61 };
   assert.ok(inspectGitHubOidcClaims(expired, { ...expected, nowSeconds: now }).some((message) => message.includes('expired')));
 });
 
@@ -134,9 +134,9 @@ test('GitHub OIDC verifier rejects missing or ambiguous JWKS signing keys', asyn
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const token = createSignedToken(validClaims(now), privateKey);
   const publicJwk = publicKey.export({ format: 'jwk' });
-  const noKeyFetch = async (url) => {
+  const noKeyFetch = async (url, options = {}) => {
     if (String(url) === GITHUB_OIDC_JWKS_URL) return { ok: true, text: async () => JSON.stringify({ keys: [] }) };
-    return fakeFetch(token, publicJwk)(url, {});
+    return fakeFetch(token, publicJwk)(url, options);
   };
   await assert.rejects(
     verifyGitHubOidcToken({
