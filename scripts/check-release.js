@@ -682,6 +682,46 @@ export function inspectReleaseRollbackWorkflow({
   return errors;
 }
 
+export function inspectPreviousVersionRestorationGuide(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) {
+    return ['Previous-version restoration runbook is missing or empty.'];
+  }
+  const required = [
+    'operator-confirmation-required',
+    'no-prior-release-in-channel',
+    'gpg --status-fd=1 --verify',
+    'VALIDSIG',
+    'npm run release:rollback -- verify release-rollback-manifest.json',
+    'Staged Packages',
+    'npm dist-tag add @netcore-technologies/forge@PREVIOUS_VERSION CHANNEL',
+    'docker buildx imagetools create',
+    'ghcr.io/netcore-technologies/forge@sha256:PREVIOUS_MANIFEST_DIGEST',
+    "--format '{{json .Manifest}}'",
+    'docker pull ghcr.io/netcore-technologies/forge@sha256:PREVIOUS_MANIFEST_DIGEST',
+    '--package=@netcore-technologies/forge@PREVIOUS_VERSION',
+    'never executes registry changes automatically',
+  ];
+  for (const marker of required) {
+    if (!source.includes(marker)) errors.push('Previous-version restoration runbook is missing required evidence or operator procedure: ' + marker + '.');
+  }
+  const fence = String.fromCharCode(96).repeat(3);
+  const fences = source.split(/\r?\n/).filter((line) => line.trim().startsWith(fence)).length;
+  if (fences === 0 || fences % 2 !== 0) {
+    errors.push('Previous-version restoration runbook contains unbalanced shell or inspection code blocks.');
+  }
+  if (/\bnpm\s+unpublish\b/i.test(source)
+    || /\bnpm\s+stage\s+approve\b/i.test(source)) {
+    errors.push('Previous-version restoration runbook must not unpublish packages or automatically approve npm stages.');
+  }
+  if (!source.includes('Stop and escalate rather than improvising')
+    || !source.includes('independent approver')
+    || !source.includes('post-rollback smoke/provenance checks')) {
+    errors.push('Previous-version restoration runbook must include explicit stop conditions, independent approval and post-rollback verification.');
+  }
+  return errors;
+}
+
 export function inspectScheduledReleasePreparationWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) {
@@ -894,6 +934,9 @@ function run() {
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
     packageScripts: manifest.scripts,
   }));
+  report.errors.push(...inspectPreviousVersionRestorationGuide(
+    readFileSync(path.join(root, 'docs/ROLLBACK.md'), 'utf8'),
+  ));
   report.errors.push(...inspectScheduledReleasePreparationWorkflow(
     readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
   ));

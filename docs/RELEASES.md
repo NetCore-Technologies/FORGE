@@ -287,6 +287,8 @@ See [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and [npm 
 
 ## Signed release rollback manifests
 
+For incident operators, follow the complete [previous-version restoration runbook](ROLLBACK.md). It covers signature validation, staged-package handling, npm dist-tag restoration, immutable GHCR digest restoration, smoke tests and stop conditions.
+
 The protected GitHub Release workflow builds a `release-rollback-manifest.json` for each verified release and attaches both the manifest and its detached `.asc` signature to the GitHub Release. The generator verifies the current annotated tag and pinned signer, selects the newest earlier release in the same SemVer channel, verifies that previous annotated tag with the same pinned signer and checks its historical `package.json` identity.
 
 Before recording a recovery target it queries the public npm registry for the previous package's SHA-512 integrity and queries GHCR for the previous immutable version tag's OCI manifest digest. The generated canonical-JSON record includes the repository, current and previous source commits, channel-to-dist-tag mapping, previous npm integrity, previous OCI digest/media type, the exact full `v`-prefixed immutable OCI version tag, current signer fingerprint, five operator confirmations and a content-addressed record ID. The manifest is signed with the pinned release key and its signature is verified before the GitHub Release is created.

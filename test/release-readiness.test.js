@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -547,4 +547,37 @@ test('signed rollback manifest is registry-verified and attached to GitHub Relea
   assert.ok(inspectReleaseRollbackWorkflow({
     rollbackScript, releaseAssets: accidentalExecution, packageScripts: packageManifest.scripts,
   }).some((message) => message.includes('must never execute recovery')));
+});
+
+
+test('previous-version restoration runbook requires signed evidence, npm channel and immutable OCI recovery', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const guide = readFileSync(path.join(root, 'docs/ROLLBACK.md'), 'utf8');
+  assert.deepEqual(inspectPreviousVersionRestorationGuide(guide), []);
+
+  const missingSignature = guide.replace('gpg --status-fd=1 --verify', 'gpg --verify');
+  assert.ok(inspectPreviousVersionRestorationGuide(missingSignature)
+    .some((message) => message.includes('gpg --status-fd=1 --verify')));
+
+  const missingDigest = guide.replaceAll(
+    'ghcr.io/netcore-technologies/forge@sha256:PREVIOUS_MANIFEST_DIGEST',
+    'ghcr.io/netcore-technologies/forge:latest',
+  );
+  assert.ok(inspectPreviousVersionRestorationGuide(missingDigest)
+    .some((message) => message.includes('ghcr.io/netcore-technologies/forge@sha256:PREVIOUS_MANIFEST_DIGEST')));
+
+  const noStageWarning = guide.replace('Staged Packages', 'Pending uploads');
+  assert.ok(inspectPreviousVersionRestorationGuide(noStageWarning)
+    .some((message) => message.includes('Staged Packages')));
+
+  const noStopConditions = guide.replace('Stop and escalate rather than improvising', 'Continue cautiously');
+  assert.ok(inspectPreviousVersionRestorationGuide(noStopConditions)
+    .some((message) => message.includes('explicit stop conditions')));
+
+  const unbalancedFences = guide + '\n```bash\n';
+  assert.ok(inspectPreviousVersionRestorationGuide(unbalancedFences)
+    .some((message) => message.includes('unbalanced shell or inspection code blocks')));
+  const automaticUnpublish = guide + '\nRun npm unpublish @netcore-technologies/forge@1.2.3 immediately.\n';
+  assert.ok(inspectPreviousVersionRestorationGuide(automaticUnpublish)
+    .some((message) => message.includes('must not unpublish packages')));
 });
