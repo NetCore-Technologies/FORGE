@@ -140,6 +140,10 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!publishing.includes(specification.publishLine)) {
       errors.push(specification.name + ' job is missing its expected publishing action.');
     }
+    if (!publishing.includes('FORGE_RELEASE_BASE_REF: refs/remotes/origin/main')
+      || !publishing.includes('git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main')) {
+      errors.push(specification.name + ' must fetch main and pin it as the release ancestry base.');
+    }
     if (!publishing.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
       errors.push(specification.name + ' must verify an annotated signed release tag before publishing.');
     }
@@ -172,7 +176,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!job.includes("if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')")) {
       errors.push('Versioned container publishing must be disabled unless the explicit release switch is true.');
     }
-    if (!job.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')
+    if (!job.includes('FORGE_RELEASE_BASE_REF: refs/remotes/origin/main')
+      || !job.includes('git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main')
+      || !job.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')
       || !job.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
       || !job.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
       errors.push('Versioned container publishing must verify the annotated signed tag against the pinned release key.');

@@ -46,7 +46,7 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 
 1. Run the non-publishing release-candidate preflight and inspect its archive, SBOM and checksums.
 2. Update `version` in `package.json` and `package-lock.json`, and add a matching `## [VERSION]` entry to `CHANGELOG.md` with at least two populated sections and three substantive bullets. Run `npm ci`, `npm run check` and `npm pack --ignore-scripts --dry-run`.
-3. Commit the version change and merge it to the approved release branch.
+3. Commit the version change and merge it into `main`. Release-tag verification fetches `refs/remotes/origin/main` and rejects a signed tag unless its target commit is already an ancestor of that stable branch.
 4. Obtain the required maintainer approvals, then set the repository variable `FORGE_RELEASE_ENABLED=true`.
 5. Create and push the exact matching tag, for example: `git tag v0.1.1 && git push origin v0.1.1`.
 6. Confirm **Build and publish GitHub release assets** and **Publish npm package** both pass.
@@ -97,7 +97,7 @@ npm run sign:artifacts -- dist
 FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
 ```
 
-Do not tag a version until the npm scope and trusted publisher match the workflow. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
+Do not tag a version until the npm scope and trusted publisher match the workflow. Every publishing workflow pins `refs/remotes/origin/main` and uses `git merge-base --is-ancestor` before continuing. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
 
 ## PyPI
 

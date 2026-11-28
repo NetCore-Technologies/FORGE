@@ -33,6 +33,7 @@ jobs:
           FORGE_RELEASE_TAG: ${{ github.ref_name }}
           FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+          FORGE_RELEASE_BASE_REF: refs/remotes/origin/main
         shell: bash
         run: |
           set -euo pipefail
@@ -41,6 +42,7 @@ jobs:
           export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Configure QEMU
         uses: docker/setup-qemu-action@v4.4.0
