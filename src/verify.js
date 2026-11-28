@@ -137,11 +137,15 @@ export function runVerificationPlan(steps, projectRoot, {
   };
 
   return steps.map((step) => {
+    const retryBudget = step.retryBudget === undefined ? retries : step.retryBudget;
+    if (!Number.isSafeInteger(retryBudget) || retryBudget < 0 || retryBudget > 5) {
+      throw new RangeError('step retryBudget must be an integer between 0 and 5');
+    }
     const started = Date.now();
     let result;
     emit({ type: 'verification.check.started', name: step.name, attempt: 1 });
     let attempts = 0;
-    while (attempts <= retries) {
+    while (attempts <= retryBudget) {
       attempts += 1;
       result = spawn(step.command, step.args, {
         cwd: projectRoot,
@@ -153,7 +157,7 @@ export function runVerificationPlan(steps, projectRoot, {
         shell: step.shell,
       });
       const transientSpawnFailure = result.error && TRANSIENT_SPAWN_ERRORS.has(result.error.code);
-      if (!transientSpawnFailure || attempts > retries) break;
+      if (!transientSpawnFailure || attempts > retryBudget) break;
       emit({ type: 'verification.check.retrying', name: step.name, attempt: attempts, reason: result.error.code });
       const exponentialDelay = Math.min(1000, retryDelayMs * (2 ** (attempts - 1)));
       const jitter = exponentialDelay > 0 ? Math.floor(Math.random() * Math.max(1, exponentialDelay / 2)) : 0;

@@ -183,3 +183,41 @@ test('verification emits ordered structured events for checks and transient retr
     assert.equal(events[2].retryCount, 1);
   } finally { f.cleanup(); }
 });
+
+test('verification honours per-step retry budgets over the global default', () => {
+  const f = fixture();
+  try {
+    const calls = { one: 0, two: 0 };
+    const result = runVerificationPlan([
+      { name: 'node:one', command: process.execPath, args: ['one'], retryBudget: 2 },
+      { name: 'node:two', command: process.execPath, args: ['two'], retryBudget: 0 },
+    ], f.root, {
+      retries: 1,
+      retryDelayMs: 0,
+      spawn: (_command, args) => {
+        const key = args[0];
+        calls[key] += 1;
+        if ((key === 'one' && calls[key] <= 2) || key === 'two') {
+          const error = new Error('temporary process resource pressure');
+          error.code = 'EAGAIN';
+          return { error, status: null, signal: null, stdout: '', stderr: '' };
+        }
+        return { error: undefined, status: 0, signal: null, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result.length, 2);
+    assert.equal(result[0].status, 'passed');
+    assert.equal(result[0].attempts, 3);
+    assert.equal(result[0].retryCount, 2);
+    assert.equal(result[1].status, 'error');
+    assert.equal(result[1].attempts, 1);
+    assert.equal(result[1].retryCount, 0);
+  } finally { f.cleanup(); }
+});
+
+test('verification rejects invalid per-step retry budgets', () => {
+  const f = fixture();
+  try {
+    assert.throws(() => runVerificationPlan([{ name: 'bad', retryBudget: 6 }], f.root), /step retryBudget/);
+  } finally { f.cleanup(); }
+});

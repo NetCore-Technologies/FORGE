@@ -198,6 +198,29 @@ test('verify streams structured JSON Lines without leaking child output', async 
   } finally { f.cleanup(); }
 });
 
+
+test('verify supports per-check retry budgets with strict name and range validation', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'per-check-retry-fixture',
+      scripts: { lint: 'node -e "process.exit(0)"', test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--retries', '1', '--retry-budget', 'node:lint=3,node:test=0', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.deepEqual(plan.checks.map((check) => [check.name, check.retryBudget]), [['node:lint', 3], ['node:test', 0]]);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retry-budget', 'node:missing=1', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /unknown check/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retry-budget', 'node:test=4', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /CHECK=0..3 syntax/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retry-budget', 'node:test=1,node:test=2', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /duplicate check/);
+  } finally { f.cleanup(); }
+});
+
 test('verify exposes a bounded retry budget in dry-run plans', async () => {
   const f = fixture();
   try {
