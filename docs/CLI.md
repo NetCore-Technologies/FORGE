@@ -20,6 +20,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge --version` | Show version |
 | `forge init [directory]` | Initialise local configuration and event history |
 | `forge doctor [--json]` | Inspect Node.js, Git and local FORGE configuration |
+| `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge inspect [directory] [--json]` | Audit repository readiness without executing project code |
 | `forge gui [directory] [--port N]` | Start the local read-only Control Center |
 | `forge verify [directory] [--profile quick|standard|release] [--json]` | Run language-aware project checks that exist |
@@ -29,6 +30,16 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge guard policy show` | Show policy |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
 | `forge trace list [options]` | Filter local evidence and export table, JSON or CSV |
+
+## Configuration
+
+New workspaces use configuration schema version 2. Version 1 files remain readable; use `forge config migrate` to add the standard verification profile and bounded event-retention defaults without discarding existing project metadata. Migration is idempotent. Inspect the current configuration with `forge config show`.
+
+```bash
+forge config show
+forge config migrate --json
+forge doctor
+```
 
 ## Local Control Center
 
