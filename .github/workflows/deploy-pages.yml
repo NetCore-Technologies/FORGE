@@ -10,7 +10,7 @@ on:
       - 'SECURITY.md'
       - 'CODE_OF_CONDUCT.md'
       - 'ACCESSIBILITY.md'
-      - 'scripts/check-website.js'
+      - 'Website/check-website.js'
       - 'package.json'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
