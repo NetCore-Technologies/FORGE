@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 36,
+  "completedFeatures": 37,
   "domains": [
     {
       "number": 1,
@@ -119,7 +119,7 @@
         },
         {
           "id": 23,
-          "complete": false,
+          "complete": true,
           "title": "Artifact mirror and replication"
         },
         {

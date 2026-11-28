@@ -51,7 +51,7 @@ test('artifact mirror replicates a verified bundle to multiple independent direc
   try {
     const report = mirrorArtifactBundle(options(f));
     assert.equal(report.ok, true);
-    assert.equal(report.files, undefined);
+    assert.equal(report.files.length, 3);
     assert.equal(report.destinations.length, 2);
     for (const destination of [f.first, f.second]) {
       assert.deepEqual(readdirSync(destination).sort(), [f.archiveName, 'SHA256SUMS', f.sbomName].sort());
