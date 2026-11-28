@@ -355,55 +355,40 @@ export function inspectArtifactRetentionPolicy({
       errors.push(specification.label + ' workflow is missing for artifact retention validation.');
       continue;
     }
-    const lines = source.split(/\r?\n/);
-    const uploadSteps = [];
+    const lines = source.split(String.fromCharCode(10));
+    const uploadStarts = [];
     for (let position = 0; position < lines.length; position += 1) {
-      const usesLine = lines[position];
-      if (!/^\s+uses:\s*actions\/upload-artifact@/.test(usesLine)) continue;
-      const usesIndent = usesLine.length - usesLine.trimStart().length;
-      let stepStart = -1;
-      for (let previous = position - 1; previous >= 0; previous -= 1) {
-        const candidate = lines[previous];
-        if (!candidate.trim()) continue;
-        const indent = candidate.length - candidate.trimStart().length;
-        if (indent < usesIndent && candidate.trimStart().startsWith('- ')) {
-          stepStart = previous;
-          break;
-        }
-        if (indent < usesIndent - 2) break;
+      const current = lines[position].trimStart();
+      if (!current.startsWith('uses: actions/upload-artifact@')
+        && !current.startsWith('- uses: actions/upload-artifact@')) continue;
+      let start = position;
+      if (current.startsWith('uses:')) {
+        start = position - 1;
+        while (start >= 0 && !lines[start].trimStart().startsWith('- ')) start -= 1;
       }
-      if (stepStart === -1) continue;
-      const stepIndent = lines[stepStart].length - lines[stepStart].trimStart().length;
-      let stepEnd = lines.length;
-      for (let next = stepStart + 1; next < lines.length; next += 1) {
-        const candidate = lines[next];
-        if (!candidate.trim()) continue;
-        const indent = candidate.length - candidate.trimStart().length;
-        if (indent === stepIndent && candidate.trimStart().startsWith('- ')) {
-          stepEnd = next;
-          break;
-        }
-      }
-      uploadSteps.push(lines.slice(stepStart, stepEnd));
+      if (start < 0) continue;
+      uploadStarts.push(start);
     }
-    if (uploadSteps.length !== 1) {
+    if (uploadStarts.length !== 1) {
       errors.push(specification.label + ' workflow must contain exactly one actions/upload-artifact step.');
       continue;
     }
-    const block = uploadSteps[0];
-    const withIndex = block.findIndex((line) => line.trim() === 'with:');
-    if (withIndex === -1) {
-      errors.push(specification.label + ' artifact upload must declare a with: block.');
-      continue;
+    const start = uploadStarts[0];
+    const indent = lines[start].length - lines[start].trimStart().length;
+    let end = lines.length;
+    for (let position = start + 1; position < lines.length; position += 1) {
+      const line = lines[position];
+      if (!line.trim()) continue;
+      const lineIndent = line.length - line.trimStart().length;
+      if (lineIndent <= indent && line.trimStart().startsWith('- ')) {
+        end = position;
+        break;
+      }
     }
-    const withIndent = block[withIndex].length - block[withIndex].trimStart().length;
-    const withLines = block.slice(withIndex + 1).filter((line) => {
-      if (!line.trim()) return false;
-      return line.length - line.trimStart().length > withIndent;
-    });
+    const block = lines.slice(start, end);
     const field = (name) => {
       const prefix = name + ':';
-      const values = withLines
+      const values = block
         .map((line) => line.trim())
         .filter((line) => line.startsWith(prefix))
         .map((line) => line.slice(prefix.length).trim());
