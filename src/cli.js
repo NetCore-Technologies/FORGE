@@ -604,7 +604,9 @@ function runDeepInspect(projectRoot, add) {
 
   const dockerfile = readBoundedText(path.join(projectRoot, 'Dockerfile'));
   if (dockerfile !== null) {
-    const nonRoot = /^\s*USER\s+(?!root(?:\s|$)|0(?:\s|$))[^\r\n]+/mi.test(dockerfile);
+    const userMatch = /^\s*USER\s+([^\s]+)/mi.exec(dockerfile);
+    const runtimeUser = userMatch ? userMatch[1].split(':')[0].toLowerCase() : '';
+    const nonRoot = Boolean(runtimeUser) && runtimeUser !== 'root' && runtimeUser !== '0';
     add('Container non-root execution', nonRoot ? 'pass' : 'warn',
       nonRoot ? 'Dockerfile declares a non-root runtime user' : 'Dockerfile does not declare a non-root runtime user',
       'Dockerfile');
