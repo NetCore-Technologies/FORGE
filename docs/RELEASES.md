@@ -301,3 +301,18 @@ npm run release:rollback -- verify release-rollback-manifest.json
 ```
 
 A rollback target is **not** selected from a mutable `latest`, `beta` or `canary` alias. The generated npm command restores the previous verified package version to the channel dist-tag; for OCI, the verifier resolves the full `v`-prefixed immutable tag produced by the container workflow, records Buildx's registry-reported manifest digest, and generates a retag command that uses that immutable `sha256:` digest. The script only creates and verifies instructions. It does not run `npm dist-tag add`, retag a container, delete a GitHub Release, or execute a rollback. An absent previous release in the same channel is recorded explicitly, with no invented fallback target. Operator approval and post-rollback smoke/provenance checks remain mandatory.
+
+
+## Deprecation notices
+
+The deprecation registry is maintained in `deprecations/registry.json`. Add a validated record before announcing a deprecation; do not publish notices for behaviour that has not actually been scheduled for change. Supported lifecycle states are `announced`, `deprecated`, `scheduled-for-removal` and `removed`. Each record includes the affected component, introduction/announcement/deprecation/removal versions and dates, impact notice, replacement link and actionable migration guidance.
+
+Preview the rendered page, then write it after review:
+
+```bash
+npm run deprecations
+npm run deprecations -- --write
+npm run check:deprecations
+```
+
+`npm run check` runs the drift check in CI. The generated `docs/DEPRECATIONS.md` is a read-only public index; edit the JSON registry, not the generated page. Version/date ordering, state transitions, duplicate identifiers, unsafe links, placeholder copy and file boundaries fail validation. No deprecation is currently registered; the empty registry is intentional and prevents an invented deprecation notice from being published.
