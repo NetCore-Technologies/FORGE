@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,19 @@ const FILES = new Map([
   ['/assets/forge-mark.svg', ['forge-mark.svg', 'image/svg+xml']],
 ]);
 
+function readBoundedFile(file, maxBytes) {
+  let descriptor;
+  try {
+    descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+    const info = fstatSync(descriptor);
+    if (!info.isFile()) throw new Error('input must be a regular file');
+    if (info.size > maxBytes) throw new Error('input exceeds the configured read limit');
+    return readFileSync(descriptor, 'utf8');
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
 function status(projectRoot, name, relativePath, directory = false) {
   try {
     const info = statSync(path.join(projectRoot, relativePath));
@@ -25,10 +38,8 @@ function status(projectRoot, name, relativePath, directory = false) {
 }
 
 function readPackage(projectRoot) {
-  const file = path.join(projectRoot, 'package.json');
   try {
-    if (!existsSync(file) || statSync(file).size > 256 * 1024) return {};
-    return JSON.parse(readFileSync(file, 'utf8'));
+    return JSON.parse(readBoundedFile(path.join(projectRoot, 'package.json'), 256 * 1024));
   } catch {
     return {};
   }
@@ -55,23 +66,21 @@ function readGitContext(projectRoot) {
 }
 
 function readEvents(projectRoot) {
-  const file = path.join(projectRoot, '.forge', 'events.jsonl');
   try {
-    const info = statSync(file);
-    if (!info.isFile() || info.size > 2 * 1024 * 1024) return [];
-    return readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-12).reverse().flatMap((line) => {
-      try {
-        const event = JSON.parse(line);
-        return [{
-          timestamp: typeof event.timestamp === 'string' ? event.timestamp : '',
-          type: typeof event.type === 'string' ? event.type : 'event',
-          status: typeof event.status === 'string' ? event.status : 'recorded',
-          detail: typeof event.tool === 'string' ? event.tool : (typeof event.action === 'string' ? event.action : ''),
-        }];
-      } catch {
-        return [];
-      }
-    });
+    return readBoundedFile(path.join(projectRoot, '.forge', 'events.jsonl'), 2 * 1024 * 1024)
+      .split(/\r?\n/).filter(Boolean).slice(-12).reverse().flatMap((line) => {
+        try {
+          const event = JSON.parse(line);
+          return [{
+            timestamp: typeof event.timestamp === 'string' ? event.timestamp : '',
+            type: typeof event.type === 'string' ? event.type : 'event',
+            status: typeof event.status === 'string' ? event.status : 'recorded',
+            detail: typeof event.tool === 'string' ? event.tool : (typeof event.action === 'string' ? event.action : ''),
+          }];
+        } catch {
+          return [];
+        }
+      });
   } catch {
     return [];
   }
@@ -92,18 +101,16 @@ export function getGuiOverview(projectRoot) {
   ];
   let policy = { status: 'default-deny', default: 'deny', allowCount: 0, denyCount: 0 };
   try {
-    const file = path.join(projectRoot, '.forge', 'policy.json');
-    if (existsSync(file) && statSync(file).size <= 64 * 1024) {
-      const data = JSON.parse(readFileSync(file, 'utf8'));
-      if ([1, 2].includes(data.version) && ['allow', 'deny'].includes(data.default)
-        && Array.isArray(data.allow) && Array.isArray(data.deny)) {
-        policy = { status: 'configured', default: data.default, allowCount: data.allow.length, denyCount: data.deny.length };
-      } else {
-        policy.status = 'invalid';
-      }
+    const raw = readBoundedFile(path.join(projectRoot, '.forge', 'policy.json'), 64 * 1024);
+    const data = JSON.parse(raw);
+    if ([1, 2].includes(data.version) && ['allow', 'deny'].includes(data.default)
+      && Array.isArray(data.allow) && Array.isArray(data.deny)) {
+      policy = { status: 'configured', default: data.default, allowCount: data.allow.length, denyCount: data.deny.length };
+    } else {
+      policy.status = 'invalid';
     }
-  } catch {
-    policy.status = 'invalid';
+  } catch (cause) {
+    if (cause && cause.code !== 'ENOENT') policy.status = 'invalid';
   }
   const pass = checks.filter((item) => item.status === 'ready').length;
   return {
