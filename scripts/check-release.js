@@ -397,6 +397,32 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
   };
   inspectPublisher(npmPublish, 'publish', 'npm', 'npm publish dist/*.tgz');
   inspectPublisher(releaseAssets, 'release', 'release', 'uses: softprops/action-gh-release@');
+  const inspectAuthorizationJob = (source, jobName, environmentName, publisherJob, publisherEnvironmentOrder) => {
+    const authorizationJob = extractNamedJob(source, jobName);
+    const finalJob = extractNamedJob(source, publisherJob);
+    if (!authorizationJob || !finalJob) {
+      errors.push(environmentName + ' two-person authorization job is missing.');
+      return;
+    }
+    if (!authorizationJob.includes('FORGE_RELEASE_ENABLED ==')) {
+      errors.push(environmentName + ' first authorization job must remain behind the release-enabled switch.');
+    }
+    if (!authorizationJob.includes('environment:\\n      name: ' + environmentName)
+      || !authorizationJob.includes('actions: read')
+      || !authorizationJob.includes('FORGE_RELEASE_ENVIRONMENT: ' + environmentName)
+      || !authorizationJob.includes('npm run verify:environment')
+      || !authorizationJob.includes('npm run verify:approvals')) {
+      errors.push(environmentName + ' first authorization job must pass its own protected environment and verify its reviewer approval.');
+    }
+    if (!finalJob.includes('needs: ' + jobName)) {
+      errors.push(publisherJob + ' must depend on the first protected environment approval job.');
+    }
+    if (!finalJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: ' + publisherEnvironmentOrder)) {
+      errors.push(publisherJob + ' must require distinct approvals in both npm and release environments.');
+    }
+  };
+  inspectAuthorizationJob(npmPublish, 'authorize-release', 'release', 'publish', 'npm,release');
+  inspectAuthorizationJob(releaseAssets, 'authorize-npm', 'npm', 'release', 'release,npm');
   if (typeof manualAudit !== 'string' || !manualAudit.includes('  workflow_dispatch:')
     || manualAudit.includes('\n  push:') || manualAudit.includes('\n  schedule:')) {
     errors.push('Manual environment audit must be workflow_dispatch-only.');

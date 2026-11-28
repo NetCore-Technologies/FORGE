@@ -339,6 +339,16 @@ test('protected release workflows require the matching environment audit and a m
   assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
   const missingAudit = npmPublish.replace('npm run verify:environment', 'echo skipped');
   const missingApprovalEvidenceStep = npmPublish.replace('npm run verify:approvals', 'echo skipped-approval-check');
+  const missingTwoPersonAuthorizationJob = npmPublish.replace('  authorize-release:', '  authorize-release-disabled:');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingTwoPersonAuthorizationJob, releaseAssets, manualAudit })
+    .some((message) => message.includes('two-person authorization job is missing')));
+  const singleEnvironmentApproval = npmPublish.replace('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release', 'FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: singleEnvironmentApproval, releaseAssets, manualAudit })
+    .some((message) => message.includes('distinct approvals in both')));
+  const missingDependency = releaseAssets.replace('    needs: authorize-npm\n', '');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: missingDependency, manualAudit })
+    .some((message) => message.includes('must depend on the first protected environment')));
+
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingApprovalEvidenceStep, releaseAssets, manualAudit })
     .some((message) => message.includes('approved reviewer evidence')));
 

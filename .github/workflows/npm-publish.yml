@@ -15,7 +15,37 @@ jobs:
     steps:
       - name: Keep registry publishing disabled
         run: echo "npm publishing skipped; set repository variable FORGE_RELEASE_ENABLED=true only after an approved release review."
+  authorize-release:
+    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+    permissions:
+      contents: read
+      actions: read
+    env:
+      FORGE_RELEASE_TAG: ${{ github.ref_name }}
+      FORGE_RELEASE_ENVIRONMENT: release
+      FORGE_MINIMUM_RELEASE_APPROVALS: 1
+      FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Audit the independent release authorization environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run verify:environment
+      - name: Record first-person release approval evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run verify:approvals
   publish:
+    needs: authorize-release
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     environment:

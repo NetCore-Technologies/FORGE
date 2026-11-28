@@ -198,3 +198,8 @@ To configure the environments, open repository **Settings → Environments** and
 ## Workflow-run approval evidence
 
 After a gated job passes its GitHub Environment protection, it reads the current workflow run's review history through `GET /repos/{owner}/{repo}/actions/runs/{run_id}/approvals`. The verifier requires an `approved` record for the exact `npm` or `release` environment, a valid reviewer user ID/login, and a reviewer ID distinct from the actor who pushed the release tag. It deduplicates reviewer IDs, ignores approval comments, and requires the configured minimum number of independent reviewers. The action uses only job-scoped `actions: read` permission; it does not approve, reject or otherwise mutate deployments, and it does not log or persist the access token.
+
+
+## Two-person release authorization
+
+Each publishing path passes through two separate protected GitHub Environments in sequence. The npm workflow first requires an independent reviewer for the `release` environment, then a different reviewer for `npm`. The GitHub Release workflow uses the reverse order. Before publishing, the current workflow-run approval-history verifier requires an approved record for both environments and rejects any reviewer ID reused across the two approvals or matching the release-tag pusher. This is enforced from the GitHub API approval history, not merely by checking that reviewers are configured. Configure disjoint reviewer groups for the `npm` and `release` environments in repository Settings → Environments.

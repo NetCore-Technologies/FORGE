@@ -96,3 +96,61 @@ test('release approval evidence client fails closed on malformed responses and i
     fetchImpl: async () => ({ ok: false, status: 403, text: async () => '' }),
   }), /HTTP 403/);
 });
+
+
+test('two-person release authorization requires approvals in both environments from different users', () => {
+  const history = [
+    approval(102, 'release-reviewer', 'approved', 'release'),
+    approval(103, 'npm-reviewer', 'approved', 'npm'),
+  ];
+  assert.deepEqual(inspectReleaseApprovalHistory(history, {
+    environmentNames: ['release', 'npm'],
+    actorId: 101,
+  }), []);
+  const sameReviewer = [
+    approval(102, 'same-reviewer', 'approved', 'release'),
+    approval(102, 'same-reviewer', 'approved', 'npm'),
+  ];
+  assert.ok(inspectReleaseApprovalHistory(sameReviewer, {
+    environmentNames: ['release', 'npm'],
+    actorId: 101,
+  }).some((message) => message.includes('different reviewers')));
+  assert.ok(inspectReleaseApprovalHistory([history[0]], {
+    environmentNames: ['release', 'npm'],
+    actorId: 101,
+  }).some((message) => message.includes('no approved review record for the npm')));
+  assert.ok(inspectReleaseApprovalHistory([
+    approval(101, 'tag-pusher', 'approved', 'release'),
+    history[1],
+  ], {
+    environmentNames: ['release', 'npm'],
+    actorId: 101,
+  }).some((message) => message.includes('triggering actor')));
+});
+
+test('two-person HTTP report returns separate environment approvals without exposing its token', async () => {
+  const requests = [];
+  const report = await fetchReleaseApprovalEvidence({
+    repository: 'NetCore-Technologies/FORGE',
+    runId: 998877,
+    environmentName: 'npm',
+    environmentNames: ['release', 'npm'],
+    actorId: 101,
+    token: 'private-token',
+    fetchImpl: async (url, options) => {
+      requests.push({ url: String(url), options });
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify([
+          approval(102, 'release-reviewer', 'approved', 'release'),
+          approval(103, 'npm-reviewer', 'approved', 'npm'),
+        ]),
+      };
+    },
+  });
+  assert.deepEqual(report.approvalsByEnvironment.release, [{ id: 102, login: 'release-reviewer' }]);
+  assert.deepEqual(report.approvalsByEnvironment.npm, [{ id: 103, login: 'npm-reviewer' }]);
+  assert.equal(requests.length, 1);
+  assert.equal(JSON.stringify(report).includes('private-token'), false);
+});
