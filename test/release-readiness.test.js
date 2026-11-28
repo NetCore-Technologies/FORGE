@@ -91,6 +91,9 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets })
     .some((message) => message.includes('must be gated at job level')));
+  const unsigned = npmPublish.replace('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets })
+    .some((message) => message.includes('must verify an annotated signed release tag')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {
