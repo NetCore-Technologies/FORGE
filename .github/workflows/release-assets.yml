@@ -54,6 +54,8 @@ jobs:
           cd dist
           sha256sum *.tgz *.spdx.json > SHA256SUMS
           sha256sum --check SHA256SUMS
+      - name: Independently verify the release artifact bundle
+        run: node scripts/verify-release-artifacts.js dist
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:

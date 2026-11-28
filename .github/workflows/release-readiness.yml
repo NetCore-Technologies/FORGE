@@ -65,6 +65,8 @@ jobs:
           cd dist
           sha256sum *.tgz *.spdx.json > SHA256SUMS
           sha256sum --check SHA256SUMS
+      - name: Independently verify the candidate artifact bundle
+        run: node scripts/verify-release-artifacts.js dist
       - name: Preserve candidate artifacts for review (not a release)
         uses: actions/upload-artifact@v6.0.0
         with:

@@ -11,7 +11,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Default-deny policy evaluation with wildcard allow/deny rules, explicit explanations and a read-only policy playground.
 - Timestamped webhook signature validation, replay protection and bounded local execution evidence.
 - A 1,000-item roadmap with stable feature identifiers and an automated 20-domain integrity check.
-- Non-publishing release-candidate preflight with package inspection, SPDX SBOM generation and SHA-256 checksums.
+- Non-publishing release-candidate preflight with package inspection, SPDX SBOM generation, SHA-256 checksums and independent offline artifact-bundle verification.
 
 ### Changed
 - The Control Center now previews selected checks and timeout settings and generates a matching CLI command without executing project scripts.

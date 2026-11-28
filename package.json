@@ -24,7 +24,8 @@
     "check:release": "node scripts/check-release.js",
     "check": "npm run lint && npm run check:docs && npm run check:website && npm run check:roadmap && npm run check:release && npm test",
     "prepack": "npm run check",
-    "check:docs": "node scripts/check-docs.js"
+    "check:docs": "node scripts/check-docs.js",
+    "verify:artifacts": "node scripts/verify-release-artifacts.js"
   },
   "keywords": [
     "developer-tools",
