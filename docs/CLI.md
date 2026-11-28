@@ -21,6 +21,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge init [directory]` | Initialise local configuration and event history |
 | `forge doctor [--json]` | Inspect Node.js, Git and local FORGE configuration |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
+| `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--json]` | Audit repository readiness without executing project code |
 | `forge gui [directory] [--port N]` | Start the local read-only Control Center |
 | `forge verify [directory] [--profile quick|standard|release] [--json]` | Run language-aware project checks that exist |
@@ -30,6 +31,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge guard policy show` | Show policy |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
 | `forge trace list [options]` | Filter local evidence and export table, JSON or CSV |
+| `forge trace prune [--keep N]` | Safely retain the newest N event records |
 
 ## Configuration
 
@@ -67,6 +69,18 @@ forge trace list --since 2026-01-01T00:00:00Z --format csv
 forge verify . --json
 forge trace list --correlation-id <id-from-verification> --format json
 ```
+
+## Evidence retention
+
+Event history is stored as JSON Lines in `.forge/events.jsonl`. Appends and pruning use a lock file, opened file descriptors and an atomic replacement file. Symbolic-link event files are rejected where the operating system provides `O_NOFOLLOW`. Reads are bounded to 10 MiB; the default retention is 5,000 events and can be configured up to 50,000.
+
+```bash
+forge config set retention.maxEvents 10000
+forge trace prune
+forge trace prune --keep 1000 --json
+```
+
+When automatic retention is exceeded, FORGE keeps the newest configured records. A concurrent writer receives a retryable error instead of rewriting another process's history.
 
 ## Policy behaviour
 
