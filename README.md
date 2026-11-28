@@ -8,7 +8,7 @@
 
 A local-first developer workbench for project verification, automation guardrails, webhook signature validation and execution evidence.
 
-[Website](https://netcore-technologies.github.io/FORGE/) · [CLI reference](docs/CLI.md) · [Security model](docs/SECURITY_MODEL.md) · [Roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html) · [Community](https://github.com/NetCore-Technologies/FORGE/discussions)
+[Website](https://netcore-technologies.github.io/FORGE/) · [Install FORGE](https://netcore-technologies.github.io/FORGE/install.html) · [CLI reference](docs/CLI.md) · [Security model](docs/SECURITY_MODEL.md) · [Roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html) · [Community](https://github.com/NetCore-Technologies/FORGE/discussions)
 
 [![CI](https://github.com/NetCore-Technologies/FORGE/actions/workflows/ci.yml/badge.svg)](https://github.com/NetCore-Technologies/FORGE/actions/workflows/ci.yml)
 [![GitHub stars](https://img.shields.io/github/stars/NetCore-Technologies/FORGE?style=flat-square&color=ff9248)](https://github.com/NetCore-Technologies/FORGE/stargazers)
@@ -39,7 +39,7 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | `forge config migrate` / `config set` | Migrates settings and configures verification profiles and evidence retention. | Available in source |
 | `forge inspect . --deep` | Audits repository readiness, CI permissions, immutable action pins and container security posture without executing code or making network calls. | Available in source |
 | `forge gui` | Starts the read-only local Control Center with readiness, Git state, searchable evidence, dry-run verification planning and a read-only policy playground. | Available in source |
-| `forge verify . --profile standard` | Runs language-aware quality plans for Node.js, Python, Go and Rust projects. | Available in source |
+| `forge verify . --profile standard` | Runs language-aware quality plans for Node.js, TypeScript, Python, Java/Maven, Java/Gradle, Go and Rust projects; optional CSS, HTML and shell linters can be bound through declared package scripts. | Available in source |
 | `forge guard explain --tool NAME` | Explains the matching policy rule and decision without mutating policy. | Available in source |
 | `forge guard check --tool NAME` | Evaluates a tool name against explicit allow/deny lists; deny takes precedence. | Available in source |
 | `forge hooks verify FILE` | Verifies raw HMAC signatures or timestamped, replay-protected webhook deliveries. | Available in source |
@@ -51,7 +51,9 @@ The CLI is intentionally dependency-free at runtime. It requires Node.js 22.14 o
 
 The package metadata and npm release workflow are configured. The public npm release is not yet published; use the repository source until a release is announced.
 
-Maintainers can run the **Release candidate readiness (no publish)** workflow to validate the package manifest, lockfile and version-matched `CHANGELOG.md`, inspect the npm archive contents, run the dependency audit, and preserve an SBOM plus verified checksums as a review artifact. This workflow does not publish. Tag-based GitHub Release and npm publishing remain disabled unless the repository variable `FORGE_RELEASE_ENABLED` is explicitly set to `true` after approval.
+Use the source installers in [docs/INSTALLATION.md](docs/INSTALLATION.md) for development builds on Unix-like systems and Windows. The Debian package and signed APT metadata can be built as review candidates, but the public APT repository is not active until its key is published and pinned.
+
+Maintainers can run the **Release candidate readiness (no publish)** workflow to validate the package manifest, lockfile and version-matched `CHANGELOG.md`, inspect the npm archive contents, run the dependency audit, and preserve an SBOM plus verified checksums as a review artifact. This workflow does not publish. An optional release tag is accepted only after verification as an annotated tag signed by the pinned release fingerprint. A separate manual **Signed APT repository candidate (no publish)** workflow also produces a review artifact only. Tag-based GitHub Release and npm publishing remain disabled unless the repository variable `FORGE_RELEASE_ENABLED` is explicitly set to `true` after approval.
 
 ```bash
 git clone https://github.com/NetCore-Technologies/FORGE.git
@@ -144,7 +146,7 @@ npm run check
 npm pack --dry-run
 ```
 
-The check suite validates JavaScript syntax, website page/link consistency and CLI behaviour. Pull requests should include tests and documentation for user-facing changes. See [CONTRIBUTING.md](CONTRIBUTING.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and the [FORGE growth playbook](docs/GROWTH_PLAYBOOK.md).
+The check suite validates JavaScript syntax, website page/link consistency and CLI behaviour. Pull requests should include tests and documentation for user-facing changes. See [installation instructions](docs/INSTALLATION.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and the [FORGE growth playbook](docs/GROWTH_PLAYBOOK.md).
 
 ## Architecture and direction
 
