@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseWorkflowGuards } from '../scripts/check-release.js';
+import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -12,7 +12,7 @@ function manifest() {
     engines: { node: '>=22.14.0' },
     publishConfig: { access: 'public' },
     bin: { forge: './bin/forge.js' },
-    files: ['bin/', 'src/', 'README.md', 'LICENSE'],
+    files: ['bin/', 'src/', 'README.md', 'LICENSE', 'CHANGELOG.md'],
     scripts: { prepack: 'npm run check' },
   };
 }
@@ -22,7 +22,7 @@ function lockfile() {
 function packageFiles() {
   return [
     'package.json', 'README.md', 'LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
-    'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js',
+    'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'CHANGELOG.md',
     'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
   ].map((file) => ({ path: file, size: 100 }));
 }
@@ -30,7 +30,7 @@ function packageFiles() {
 test('release preflight accepts matching package metadata and runtime files', () => {
   const report = inspectReleaseCandidate({
     manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles() },
-    candidateVersion: '0.1.0', releaseTag: 'v0.1.0',
+    candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: `${changelogFixture}`,
   });
   assert.equal(report.ok, true);
   assert.deepEqual(report.errors, []);
@@ -75,4 +75,35 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets })
     .some((message) => message.includes('must be gated at job level')));
+});
+
+test('release notes require a matching version and substantive populated sections', () => {
+  const notes = `# Changelog
+
+## [0.1.0] - Unreleased
+
+### Added
+- Feature one with meaningful implementation.
+- Feature two with tested integration.
+
+### Security
+- Security boundary is verified by automated tests.
+`;
+  assert.deepEqual(inspectReleaseNotes(notes, '0.1.0'), []);
+  assert.ok(inspectReleaseNotes(notes, '0.2.0').some((message) => message.includes('version-matched')));
+  assert.ok(inspectReleaseNotes(notes.replace('- Feature two with tested integration.', '- TODO: placeholder'), '0.1.0')
+    .some((message) => message.includes('placeholder')));
+  assert.ok(inspectReleaseNotes('## [0.1.0] - Unreleased\n\n### Added\n- one bullet only.\n', '0.1.0')
+    .some((message) => message.includes('two populated sections')));
+});
+
+test('release candidate is blocked when versioned release notes are omitted', () => {
+  const report = inspectReleaseCandidate({
+    manifest: manifest(),
+    lockfile: lockfile(),
+    packlist: { files: packageFiles() },
+    changelog: '# Changelog\n\n## [0.2.0] - Unreleased\n\n### Added\n- Different version notes.\n',
+  });
+  assert.equal(report.ok, false);
+  assert.ok(report.errors.some((message) => message.includes('version-matched')));
 });

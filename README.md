@@ -51,7 +51,7 @@ The CLI is intentionally dependency-free at runtime. It requires Node.js 22.14 o
 
 The package metadata and npm release workflow are configured. The public npm release is not yet published; use the repository source until a release is announced.
 
-Maintainers can run the **Release candidate readiness (no publish)** workflow to validate the package manifest and lockfile, inspect the npm archive contents, run the dependency audit, and preserve an SBOM plus verified checksums as a review artifact. This workflow does not publish. Tag-based GitHub Release and npm publishing remain disabled unless the repository variable `FORGE_RELEASE_ENABLED` is explicitly set to `true` after approval.
+Maintainers can run the **Release candidate readiness (no publish)** workflow to validate the package manifest, lockfile and version-matched `CHANGELOG.md`, inspect the npm archive contents, run the dependency audit, and preserve an SBOM plus verified checksums as a review artifact. This workflow does not publish. Tag-based GitHub Release and npm publishing remain disabled unless the repository variable `FORGE_RELEASE_ENABLED` is explicitly set to `true` after approval.
 
 ```bash
 git clone https://github.com/NetCore-Technologies/FORGE.git

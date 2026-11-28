@@ -13,9 +13,9 @@ The repository also runs CI, dedicated documentation validation, dependency revi
 
 ## Non-publishing release candidate preflight
 
-Run the **Release candidate readiness (no publish)** GitHub Actions workflow from the Actions tab, optionally supplying the exact candidate version. It runs the full project checks, validates package and lockfile metadata, inspects the npm archive allowlist and runtime files, audits dependencies, builds the archive and SPDX SBOM, verifies SHA-256 checksums and stores the outputs as a short-lived workflow artifact.
+Run the **Release candidate readiness (no publish)** GitHub Actions workflow from the Actions tab, optionally supplying the exact candidate version. It runs the full project checks, validates package, lockfile and version-matched changelog metadata, inspects the npm archive allowlist and runtime files, audits dependencies, builds the archive and SPDX SBOM, verifies SHA-256 checksums and stores the outputs as a short-lived workflow artifact.
 
-This workflow has read-only repository permissions. It does not push a tag, create a GitHub Release, publish to npm or change the package version. It also runs automatically on relevant release-readiness changes to `latest/development`.
+This workflow has read-only repository permissions. It does not push a tag, create a GitHub Release, publish to npm or change the package version. It runs automatically on every push to `latest/development`.
 
 Run the same checks locally:
 
@@ -40,7 +40,7 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 ## Create a release (only after explicit approval)
 
 1. Run the non-publishing release-candidate preflight and inspect its archive, SBOM and checksums.
-2. Update `version` in `package.json` and `package-lock.json`; run `npm ci`, `npm run check` and `npm pack --ignore-scripts --dry-run`.
+2. Update `version` in `package.json` and `package-lock.json`, and add a matching `## [VERSION]` entry to `CHANGELOG.md` with at least two populated sections and three substantive bullets. Run `npm ci`, `npm run check` and `npm pack --ignore-scripts --dry-run`.
 3. Commit the version change and merge it to the approved release branch.
 4. Obtain the required maintainer approvals, then set the repository variable `FORGE_RELEASE_ENABLED=true`.
 5. Create and push the exact matching tag, for example: `git tag v0.1.1 && git push origin v0.1.1`.

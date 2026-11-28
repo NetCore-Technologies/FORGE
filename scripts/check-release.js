@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 const PACKAGE_NAME = '@netcore-technologies/forge';
 const REQUIRED_FILES = [
   'package.json', 'README.md', 'LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
-  'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js',
+  'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'CHANGELOG.md',
   'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
 ];
 const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -39,6 +39,41 @@ export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = 
     const versionFromTag = releaseTag.startsWith('v') ? releaseTag.slice(1) : releaseTag;
     if (!VERSION_PATTERN.test(versionFromTag)) errors.push('The release tag is not a valid v-prefixed semantic version.');
     else if (versionFromTag !== manifest.version) errors.push('The release tag does not match package.json.');
+  }
+  return errors;
+}
+
+export function inspectReleaseNotes(changelog, version) {
+  const errors = [];
+  if (typeof changelog !== 'string' || !changelog.trim()) return ['CHANGELOG.md is missing or empty.'];
+  if (typeof version !== 'string' || !VERSION_PATTERN.test(version)) return ['A valid package version is required to inspect release notes.'];
+  const expectedHeading = '## [' + version + ']';
+  const lines = changelog.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim() === expectedHeading || line.trim().startsWith(expectedHeading + ' '));
+  if (start === -1) return ['CHANGELOG.md must contain a version-matched ' + expectedHeading + ' entry.'];
+  const end = lines.findIndex((line, index) => index > start && /^## \[[^\]]+\]/.test(line.trim()));
+  const entry = lines.slice(start + 1, end === -1 ? lines.length : end);
+  const sections = [];
+  let activeSection = null;
+  for (const line of entry) {
+    const heading = line.match(/^### (.+)$/);
+    if (heading) {
+      activeSection = { title: heading[1], bullets: [] };
+      sections.push(activeSection);
+      continue;
+    }
+    if (activeSection && /^-\s+\S/.test(line)) activeSection.bullets.push(line.slice(1).trim());
+  }
+  const populatedSections = sections.filter((section) => section.bullets.length > 0);
+  const bulletCount = populatedSections.reduce((total, section) => total + section.bullets.length, 0);
+  if (populatedSections.length < 2 || bulletCount < 3) {
+    errors.push('The ' + version + ' release notes must contain at least two populated sections and three substantive bullet points.');
+  }
+  if (/\b(?:TODO|TBD|placeholder|coming soon)\b/i.test(entry.join('\n'))) {
+    errors.push('The ' + version + ' release notes contain unfinished placeholder text.');
+  }
+  for (const section of sections) {
+    if (!section.bullets.length) errors.push('The release notes section "' + section.title + '" must contain at least one bullet point.');
   }
   return errors;
 }
@@ -114,10 +149,11 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
   }
   return errors;
 }
-export function inspectReleaseCandidate({ manifest, lockfile, packlist, candidateVersion = '', releaseTag = '' }) {
+export function inspectReleaseCandidate({ manifest, lockfile, packlist, changelog, candidateVersion = '', releaseTag = '' }) {
   const errors = [
     ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),
     ...inspectPackageFiles(packlist?.files),
+    ...inspectReleaseNotes(changelog, manifest?.version),
   ];
   return { ok: errors.length === 0, errors };
 }
@@ -135,6 +171,7 @@ function run() {
   const root = process.cwd();
   const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
   const lockfile = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+  const changelog = readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const packed = spawnSync(npm, ['pack', '--dry-run', '--ignore-scripts', '--json', '--loglevel=error'], {
     cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 2 * 1024 * 1024, windowsHide: true, shell: process.platform === 'win32',
@@ -143,7 +180,7 @@ function run() {
   if (packed.status !== 0) throw new Error((packed.stderr || packed.stdout || 'npm pack preflight failed').trim());
   const packlist = parsePackOutput(packed.stdout || '');
   const report = inspectReleaseCandidate({
-    manifest, lockfile, packlist,
+    manifest, lockfile, packlist, changelog,
     candidateVersion: process.env.FORGE_CANDIDATE_VERSION || '',
     releaseTag: process.env.FORGE_RELEASE_TAG || '',
   });
