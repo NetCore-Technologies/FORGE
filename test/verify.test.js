@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createVerificationPlan, runVerificationPlan } from '../src/verify.js';
@@ -252,6 +252,28 @@ test('Java Maven and Gradle projects use local wrappers when present', () => {
     assert.deepEqual(gradlePlan.steps.map((step) => step.name), ['java:gradle']);
     assert.equal(gradlePlan.steps[0].command, path.join(gradle.root, 'gradlew'));
     assert.deepEqual(gradlePlan.steps[0].args, ['check']);
+  } finally { maven.cleanup(); gradle.cleanup(); }
+});
+
+test('Java wrapper adapters execute the declared Maven and Gradle checks', (context) => {
+  if (process.platform === 'win32') return context.skip('POSIX executable wrapper fixture is used');
+  const maven = fixture(), gradle = fixture();
+  try {
+    writeFileSync(path.join(maven.root, 'pom.xml'), '<project/>');
+    const mavenWrapper = path.join(maven.root, 'mvnw');
+    writeFileSync(mavenWrapper, '#!/usr/bin/env node\\nif (process.argv[2] !== "-B" || process.argv[3] !== "verify") process.exit(9);\\nprocess.stdout.write("maven adapter ok");\\n');
+    chmodSync(mavenWrapper, 0o755);
+    const mavenResult = runVerificationPlan(createVerificationPlan(maven.root).steps, maven.root, { capture: true });
+    assert.equal(mavenResult[0].status, 'passed');
+    assert.match(mavenResult[0].output, /maven adapter ok/);
+
+    writeFileSync(path.join(gradle.root, 'build.gradle.kts'), 'plugins {}');
+    const gradleWrapper = path.join(gradle.root, 'gradlew');
+    writeFileSync(gradleWrapper, '#!/usr/bin/env node\\nif (process.argv[2] !== "check") process.exit(9);\\nprocess.stdout.write("gradle adapter ok");\\n');
+    chmodSync(gradleWrapper, 0o755);
+    const gradleResult = runVerificationPlan(createVerificationPlan(gradle.root).steps, gradle.root, { capture: true });
+    assert.equal(gradleResult[0].status, 'passed');
+    assert.match(gradleResult[0].output, /gradle adapter ok/);
   } finally { maven.cleanup(); gradle.cleanup(); }
 });
 
