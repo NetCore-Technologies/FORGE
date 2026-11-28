@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a reproducible problem in FORGE.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Please do not include credentials, private data or vulnerability details. Use private vulnerability reporting for security issues."
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal, numbered steps and a small safe example where possible.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FORGE version / commit
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (OS and Node.js version)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: Redact secrets, tokens and private information before sharing.

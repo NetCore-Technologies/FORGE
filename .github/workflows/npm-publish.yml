@@ -1,0 +1,44 @@
+name: Publish npm package
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@netcore-technologies/forge
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: Update npm for OIDC trusted publishing
+        run: npm install --global npm@latest
+      - name: Install dependencies
+        run: npm ci
+      - name: Run release checks
+        run: npm run check
+      - name: Verify tag matches package version
+        run: node -e 'if (`v${require("./package.json").version}` !== process.env.GITHUB_REF_NAME) process.exit(1)'
+      - name: Inspect package contents
+        run: npm pack --dry-run
+      - name: Publish with npm trusted publishing and provenance
+        run: npm publish --access public --provenance

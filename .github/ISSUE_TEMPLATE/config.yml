@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability reporting
+    url: https://github.com/NetCore-Technologies/FORGE/security/advisories/new
+    about: Privately report security vulnerabilities. Do not use public issues.
+  - name: Questions and design discussions
+    url: https://github.com/NetCore-Technologies/FORGE/discussions
+    about: Ask questions and discuss architecture or proposed workflows.

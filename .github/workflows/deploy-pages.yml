@@ -2,10 +2,11 @@ name: Deploy website
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'Website/**'
+      - 'scripts/check-website.js'
+      - 'package.json'
       - '.github/workflows/deploy-pages.yml'
   workflow_dispatch:
 
@@ -27,28 +28,19 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Validate website structure
-        run: |
-          test -s Website/index.html
-          test -s Website/styles.css
-          test -s Website/assets/forge-mark.svg
-          test -s Website/app.js
-          for page in index platform cli integrations security docs roadmap community; do
-            test -s "Website/${page}.html"
-            grep -q 'href="styles.css"' "Website/${page}.html"
-            grep -q 'src="app.js"' "Website/${page}.html"
-          done
-
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate website pages and internal links
+        run: node scripts/check-website.js
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-
       - name: Upload website artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: Website
           name: github-pages
-
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4

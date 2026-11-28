@@ -1,1 +1,106 @@
-(()=>{'use strict';const canvas=document.getElementById('constellation');if(!canvas)return;const ctx=canvas.getContext('2d',{alpha:true});if(!ctx)return;const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;let width=0,height=0,points=[],frame=0,last=0;const spacing=155;function resize(){const dpr=Math.min(window.devicePixelRatio||1,2);width=window.innerWidth;height=window.innerHeight;canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);canvas.style.width=width+'px';canvas.style.height=height+'px';ctx.setTransform(dpr,0,0,dpr,0,0);const count=Math.min(115,Math.max(32,Math.round(width*height/12500)));points=Array.from({length:count},()=>({x:Math.random()*width,y:Math.random()*height,vx:(Math.random()-.5)*.24,vy:(Math.random()-.5)*.24,r:.65+Math.random()*1.35,phase:Math.random()*6.28}));draw(0);}function draw(time){ctx.clearRect(0,0,width,height);for(let i=0;i<points.length;i++){const p=points[i];if(!reduce){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>width)p.vx*=-1;if(p.y<0||p.y>height)p.vy*=-1;}for(let j=i+1;j<points.length;j++){const q=points[j],dx=p.x-q.x,dy=p.y-q.y,dist=Math.hypot(dx,dy);if(dist<spacing){ctx.strokeStyle='rgba(104,105,255,'+((1-dist/spacing)*.24)+')';ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();}}const pulse=reduce?1:.72+Math.sin(time*.001+p.phase)*.22;ctx.fillStyle='rgba(105,216,255,'+pulse+')';ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();}}function tick(time){if(time-last>32){draw(time);last=time;}if(!reduce)frame=requestAnimationFrame(tick);}const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('visible');observer.unobserve(entry.target);}}),{threshold:.12});document.querySelectorAll('.reveal,.card,.section-head,.cta').forEach(el=>{el.classList.add('reveal');observer.observe(el);});const words=['Developer tools','AI agent infrastructure','Automation & integrations','Local-first workflows'];let index=0;const rotating=document.querySelector('[data-rotate]');if(rotating&&!reduce){window.setInterval(()=>{index=(index+1)%words.length;rotating.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(-5px)'},{opacity:1,transform:'translateY(0)'}],{duration:420});rotating.textContent=words[index];},2700);}resize();if(!reduce)frame=requestAnimationFrame(tick);window.addEventListener('resize',resize,{passive:true});window.addEventListener('pagehide',()=>cancelAnimationFrame(frame),{once:true});})();
+(() => {
+  'use strict';
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canvas = document.getElementById('forge-canvas');
+  if (canvas && !reduceMotion) {
+    const context = canvas.getContext('2d', { alpha: true });
+    if (context) {
+      let width = 0;
+      let height = 0;
+      let points = [];
+      let raf = 0;
+      let lastFrame = 0;
+      const maxDistance = 145;
+      const resize = () => {
+        const ratio = Math.min(window.devicePixelRatio || 1, 1.6);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        const count = Math.min(66, Math.max(22, Math.round((width * height) / 22000)));
+        points = Array.from({ length: count }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 0.28,
+          vy: (Math.random() - 0.5) * 0.28,
+          radius: 0.7 + Math.random() * 1.1,
+        }));
+      };
+      const draw = (time) => {
+        context.clearRect(0, 0, width, height);
+        for (let i = 0; i < points.length; i += 1) {
+          const point = points[i];
+          point.x += point.vx;
+          point.y += point.vy;
+          if (point.x < -5 || point.x > width + 5) point.vx *= -1;
+          if (point.y < -5 || point.y > height + 5) point.vy *= -1;
+          for (let j = i + 1; j < points.length; j += 1) {
+            const other = points[j];
+            const distance = Math.hypot(point.x - other.x, point.y - other.y);
+            if (distance < maxDistance) {
+              const alpha = (1 - distance / maxDistance) * 0.16;
+              context.strokeStyle = 'rgba(238, 153, 91, ' + alpha.toFixed(3) + ')';
+              context.lineWidth = 0.7;
+              context.beginPath();
+              context.moveTo(point.x, point.y);
+              context.lineTo(other.x, other.y);
+              context.stroke();
+            }
+          }
+          context.fillStyle = 'rgba(129, 220, 186, ' + (0.45 + Math.sin(time / 900 + i) * 0.16) + ')';
+          context.beginPath();
+          context.arc(point.x, point.y, point.radius, 0, Math.PI * 2);
+          context.fill();
+        }
+      };
+      const animate = (time) => {
+        if (time - lastFrame > 32) {
+          draw(time);
+          lastFrame = time;
+        }
+        raf = window.requestAnimationFrame(animate);
+      };
+      resize();
+      raf = window.requestAnimationFrame(animate);
+      window.addEventListener('resize', resize, { passive: true });
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) window.cancelAnimationFrame(raf);
+        else raf = window.requestAnimationFrame(animate);
+      });
+      window.addEventListener('pagehide', () => window.cancelAnimationFrame(raf), { once: true });
+    }
+  }
+
+  const observer = 'IntersectionObserver' in window && !reduceMotion
+    ? new IntersectionObserver((entries, current) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+            current.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12 })
+    : null;
+  document.querySelectorAll('.feature-card, .principle-grid article, .band, .roadmap-item, .closing').forEach((element) => {
+    element.classList.add('reveal');
+    if (observer) observer.observe(element);
+    else element.classList.add('visible');
+  });
+
+  const toggle = document.querySelector('.menu-toggle');
+  const navigation = document.querySelector('.navlinks');
+  if (toggle && navigation) {
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(open));
+      navigation.classList.toggle('open', open);
+    });
+    navigation.addEventListener('click', (event) => {
+      if (event.target.closest('a')) {
+        toggle.setAttribute('aria-expanded', 'false');
+        navigation.classList.remove('open');
+      }
+    });
+  }
+})();
