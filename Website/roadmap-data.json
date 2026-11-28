@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 47,
+  "completedFeatures": 48,
   "domains": [
     {
       "number": 1,
@@ -184,7 +184,7 @@
         },
         {
           "id": 36,
-          "complete": false,
+          "complete": true,
           "title": "Previous-version restoration guide"
         },
         {
