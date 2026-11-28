@@ -151,10 +151,10 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   if (typeof containerPublish !== 'string' || !containerPublish.trim()) {
     errors.push('Container publishing workflow is missing.');
   } else {
-    const publishJob = containerPublish.split(/\\r?\\n/);
+    const publishJob = containerPublish.split(/\r?\n/);
     const start = publishJob.findIndex((line) => line === '  publish:');
     const end = publishJob.findIndex((line, index) => index > start && /^  [A-Za-z0-9_-]+:\\s*$/.test(line));
-    const job = publishJob.slice(start, end === -1 ? publishJob.length : end).join('\\n');
+    const job = publishJob.slice(start, end === -1 ? publishJob.length : end).join('\n');
     if (!job.includes("if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')")) {
       errors.push('Versioned container publishing must be disabled unless the explicit release switch is true.');
     }
