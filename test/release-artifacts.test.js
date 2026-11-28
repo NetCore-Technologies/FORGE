@@ -18,7 +18,7 @@ function fixture() {
     name: 'FORGE release candidate SBOM',
     documentNamespace: 'https://example.invalid/spdx/forge-fixture',
     creationInfo: { creators: ['Tool: npm'] },
-    packages: [{ name: '@netcore-technologies/forge', SPDXID: 'SPDXRef-Package' }],
+    packages: [{ name: '@netcore-technologies/forge', versionInfo: '0.1.0', SPDXID: 'SPDXRef-Package' }],
   }));
   const archiveName = 'netcore-technologies-forge-0.1.0.tgz';
   const sbomName = 'forge.spdx.json';
@@ -36,7 +36,7 @@ function fixture() {
 test('artifact verifier accepts a complete package, SPDX SBOM and matching checksums', () => {
   const f = fixture();
   try {
-    const report = inspectArtifactBundle(f.directory);
+    const report = inspectArtifactBundle(f.directory, { expectedName: '@netcore-technologies/forge', expectedVersion: '0.1.0' });
     assert.equal(report.ok, true);
     assert.deepEqual(report.errors, []);
     assert.equal(report.archive, f.archiveName);
@@ -84,5 +84,17 @@ test('artifact verifier rejects directories and symlinked artifact roots', () =>
     symlinkSync(f.directory, link, 'dir');
     assert.equal(inspectArtifactBundle(link).ok, false);
     assert.equal(inspectArtifactBundle(path.join(f.root, 'missing')).ok, false);
+  } finally { f.cleanup(); }
+});
+
+test('artifact verifier rejects an SPDX document for another package version', () => {
+  const f = fixture();
+  try {
+    const report = inspectArtifactBundle(f.directory, {
+      expectedName: '@netcore-technologies/forge',
+      expectedVersion: '9.9.9',
+    });
+    assert.equal(report.ok, false);
+    assert.ok(report.errors.some((message) => message.includes('does not describe the expected package')));
   } finally { f.cleanup(); }
 });
