@@ -1,0 +1,184 @@
+import { createServer } from 'node:http';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gui');
+const FILES = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/assets/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
+  ['/assets/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
+]);
+
+function status(projectRoot, name, relativePath, directory = false) {
+  try {
+    const info = statSync(path.join(projectRoot, relativePath));
+    const ok = directory ? info.isDirectory() : info.isFile();
+    return { name, path: relativePath, status: ok ? 'ready' : 'missing', detail: ok ? 'Available' : 'Missing' };
+  } catch {
+    return { name, path: relativePath, status: 'missing', detail: 'Missing' };
+  }
+}
+
+function readPackage(projectRoot) {
+  const file = path.join(projectRoot, 'package.json');
+  try {
+    if (!existsSync(file) || statSync(file).size > 256 * 1024) return {};
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+function readEvents(projectRoot) {
+  const file = path.join(projectRoot, '.forge', 'events.jsonl');
+  try {
+    const info = statSync(file);
+    if (!info.isFile() || info.size > 2 * 1024 * 1024) return [];
+    return readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean).slice(-12).reverse().flatMap((line) => {
+      try {
+        const event = JSON.parse(line);
+        return [{
+          timestamp: typeof event.timestamp === 'string' ? event.timestamp : '',
+          type: typeof event.type === 'string' ? event.type : 'event',
+          status: typeof event.status === 'string' ? event.status : 'recorded',
+          detail: typeof event.tool === 'string' ? event.tool : (typeof event.action === 'string' ? event.action : ''),
+        }];
+      } catch {
+        return [];
+      }
+    });
+  } catch {
+    return [];
+  }
+}
+
+export function getGuiOverview(projectRoot) {
+  const manifest = readPackage(projectRoot);
+  const checks = [
+    status(projectRoot, 'Project README', 'README.md'),
+    status(projectRoot, 'Open-source licence', 'LICENSE'),
+    status(projectRoot, 'Security policy', 'SECURITY.md'),
+    status(projectRoot, 'Contribution guide', 'CONTRIBUTING.md'),
+    status(projectRoot, 'Code of Conduct', 'CODE_OF_CONDUCT.md'),
+    status(projectRoot, 'Documentation', 'docs', true),
+    status(projectRoot, 'GitHub workflows', '.github/workflows', true),
+    status(projectRoot, 'CLI test suite', 'test/cli.test.js'),
+    status(projectRoot, 'Package lockfile', 'package-lock.json'),
+  ];
+  let policy = { status: 'default-deny', default: 'deny', allowCount: 0, denyCount: 0 };
+  try {
+    const file = path.join(projectRoot, '.forge', 'policy.json');
+    if (existsSync(file) && statSync(file).size <= 64 * 1024) {
+      const data = JSON.parse(readFileSync(file, 'utf8'));
+      if (data.version === 1 && ['allow', 'deny'].includes(data.default)
+        && Array.isArray(data.allow) && Array.isArray(data.deny)) {
+        policy = { status: 'configured', default: data.default, allowCount: data.allow.length, denyCount: data.deny.length };
+      } else {
+        policy.status = 'invalid';
+      }
+    }
+  } catch {
+    policy.status = 'invalid';
+  }
+  const pass = checks.filter((item) => item.status === 'ready').length;
+  return {
+    generatedAt: new Date().toISOString(),
+    project: {
+      name: typeof manifest.name === 'string' ? manifest.name : path.basename(projectRoot),
+      version: typeof manifest.version === 'string' ? manifest.version : 'unversioned',
+      root: projectRoot,
+    },
+    runtime: { node: process.versions.node, platform: os.platform(), architecture: os.arch() },
+    readiness: { checks, pass, warn: checks.length - pass, total: checks.length },
+    policy,
+    activity: readEvents(projectRoot),
+    capabilities: {
+      scriptCount: manifest.scripts && typeof manifest.scripts === 'object' ? Object.keys(manifest.scripts).length : 0,
+      runtimeDependencies: manifest.dependencies && typeof manifest.dependencies === 'object' ? Object.keys(manifest.dependencies).length : 0,
+    },
+  };
+}
+
+function send(response, method, code, type, payload) {
+  response.statusCode = code;
+  response.setHeader('Content-Type', type);
+  response.setHeader('Content-Length', Buffer.byteLength(payload));
+  response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Referrer-Policy', 'no-referrer');
+  response.setHeader('X-Frame-Options', 'DENY');
+  response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+  if (method === 'HEAD') response.end();
+  else response.end(payload);
+}
+
+export function createGuiServer(projectRoot) {
+  const root = path.resolve(projectRoot || process.cwd());
+  return createServer((request, response) => {
+    const method = request.method || 'GET';
+    if (method !== 'GET' && method !== 'HEAD') {
+      response.setHeader('Allow', 'GET, HEAD');
+      send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
+      return;
+    }
+    const expectedHost = '127.0.0.1:' + request.socket.localPort;
+    if (String(request.headers.host || '').toLowerCase() !== expectedHost) {
+      send(response, method, 421, 'text/plain; charset=utf-8', 'Use the local FORGE address printed in the terminal.');
+      return;
+    }
+    if (request.headers.origin) {
+      try {
+        const origin = new URL(request.headers.origin);
+        if (origin.hostname !== '127.0.0.1' || origin.port !== String(request.socket.localPort)) {
+          send(response, method, 403, 'text/plain; charset=utf-8', 'Cross-origin requests are not allowed.');
+          return;
+        }
+      } catch {
+        send(response, method, 403, 'text/plain; charset=utf-8', 'Invalid request origin.');
+        return;
+      }
+    }
+    let pathname;
+    try {
+      pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
+    } catch {
+      send(response, method, 400, 'text/plain; charset=utf-8', 'Invalid request path.');
+      return;
+    }
+    if (pathname === '/api/overview') {
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
+      return;
+    }
+    const file = FILES.get(pathname);
+    if (!file) {
+      send(response, method, 404, 'text/plain; charset=utf-8', 'Not found');
+      return;
+    }
+    try {
+      send(response, method, 200, file[1], readFileSync(path.join(GUI_ROOT, file[0])));
+    } catch {
+      send(response, method, 500, 'text/plain; charset=utf-8', 'FORGE dashboard assets are unavailable.');
+    }
+  });
+}
+
+export async function startGui({ projectRoot, port = 4820, stdout = process.stdout } = {}) {
+  const selectedPort = port === undefined || port === true ? 4820 : Number(port);
+  if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535) {
+    throw new Error('--port must be an integer from 0 to 65535');
+  }
+  const server = createGuiServer(projectRoot);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(selectedPort, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  const url = 'http://127.0.0.1:' + address.port + '/';
+  stdout.write('FORGE Control Center: ' + url + '\n');
+  stdout.write('Read-only local dashboard · bound to 127.0.0.1 · press Ctrl+C to stop\n');
+  return { server, url, port: address.port };
+}
