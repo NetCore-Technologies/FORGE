@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 46,
+  "completedFeatures": 47,
   "domains": [
     {
       "number": 1,
@@ -179,7 +179,7 @@
         },
         {
           "id": 35,
-          "complete": false,
+          "complete": true,
           "title": "Release rollback manifest"
         },
         {
