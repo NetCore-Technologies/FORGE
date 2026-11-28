@@ -1,0 +1,126 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const PROFILES = {
+  quick: ['lint', 'typecheck', 'test'],
+  standard: ['lint', 'typecheck', 'test', 'build'],
+  release: ['lint', 'typecheck', 'test', 'build', 'audit', 'check:docs', 'check:website'],
+};
+const PYTHON_SYNTAX_CHECK = [
+  'import ast',
+  'from pathlib import Path',
+  "excluded = {'.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages'}",
+  "files = [item for item in Path('.').rglob('*.py') if not excluded.intersection(item.parts)]",
+  "for item in files: ast.parse(item.read_text(encoding='utf-8'), filename=str(item))",
+  "print(f'Parsed {len(files)} Python source file(s).')",
+].join('\n');
+
+function packageManager(projectRoot, manifest) {
+  const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : null;
+  if (declared && ['npm', 'pnpm', 'yarn', 'bun'].includes(declared)) return declared;
+  if (existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (existsSync(path.join(projectRoot, 'yarn.lock'))) return 'yarn';
+  if (existsSync(path.join(projectRoot, 'bun.lock')) || existsSync(path.join(projectRoot, 'bun.lockb'))) return 'bun';
+  return 'npm';
+}
+
+function hasPythonTests(root) {
+  const ignored = new Set(['.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages']);
+  const pending = [{ directory: root, depth: 0 }];
+  while (pending.length) {
+    const current = pending.pop();
+    let entries = [];
+    try { entries = readdirSync(current.directory, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      if (entry.isDirectory() && current.depth < 5 && !ignored.has(entry.name)) {
+        pending.push({ directory: path.join(current.directory, entry.name), depth: current.depth + 1 });
+      } else if (entry.isFile() && entry.name.endsWith('.py')
+        && (/^test_.*\.py$/.test(entry.name) || /.*_test\.py$/.test(entry.name))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function pythonExecutable(root) {
+  const candidates = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
+  for (const candidate of candidates) {
+    const result = spawnSync(candidate, ['--version'], { cwd: root, stdio: 'ignore', timeout: 5000 });
+    if (result.status === 0) return candidate;
+  }
+  return candidates[0];
+}
+
+export function createVerificationPlan(projectRoot, { profile = 'standard' } = {}) {
+  if (!Object.hasOwn(PROFILES, profile)) {
+    throw new Error('--profile must be one of: quick, standard, release');
+  }
+  const steps = [];
+  const add = (adapter, check, command, args, shell = false) => {
+    steps.push({ adapter, name: `${adapter}:${check}`, command, args, shell });
+  };
+
+  const packageFile = path.join(projectRoot, 'package.json');
+  if (existsSync(packageFile)) {
+    let manifest;
+    try { manifest = JSON.parse(readFileSync(packageFile, 'utf8')); }
+    catch (cause) { throw new Error(`package.json is not valid JSON (${cause.message})`); }
+    const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
+    const manager = packageManager(projectRoot, manifest);
+    const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
+    for (const check of PROFILES[profile]) {
+      if (typeof scripts[check] === 'string' && scripts[check].trim()) {
+        add('node', check, command, ['run', check], process.platform === 'win32');
+      }
+    }
+  }
+
+  const hasPython = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt']
+    .some((file) => existsSync(path.join(projectRoot, file)));
+  if (hasPython) {
+    const python = pythonExecutable(projectRoot);
+    add('python', 'syntax', python, ['-c', PYTHON_SYNTAX_CHECK]);
+    if (profile !== 'quick' && hasPythonTests(projectRoot)) add('python', 'tests', python, ['-m', 'pytest', '-q']);
+    if (profile === 'release' && existsSync(path.join(projectRoot, 'pyproject.toml'))) {
+      const pyproject = readFileSync(path.join(projectRoot, 'pyproject.toml'), 'utf8');
+      if (/\[tool\.ruff\]/.test(pyproject)) add('python', 'ruff', python, ['-m', 'ruff', 'check', '.']);
+      if (/\[tool\.mypy\]/.test(pyproject)) add('python', 'mypy', python, ['-m', 'mypy', '.']);
+    }
+  }
+
+  if (existsSync(path.join(projectRoot, 'go.mod'))) {
+    add('go', 'tests', 'go', ['test', ...(profile === 'release' ? ['-race'] : []), './...']);
+    if (profile !== 'quick') add('go', 'vet', 'go', ['vet', './...']);
+  }
+  if (existsSync(path.join(projectRoot, 'Cargo.toml'))) {
+    add('rust', 'tests', 'cargo', ['test', '--all-targets']);
+    if (profile !== 'quick') add('rust', 'format', 'cargo', ['fmt', '--all', '--', '--check']);
+    if (profile === 'release') add('rust', 'clippy', 'cargo', ['clippy', '--all-targets', '--', '-D', 'warnings']);
+  }
+  if (!steps.length) {
+    throw new Error('no supported project checks found; add package.json, pyproject.toml, setup.py, go.mod or Cargo.toml');
+  }
+  return { profile, steps };
+}
+
+export function runVerificationPlan(steps, projectRoot, { capture = false, env = process.env } = {}) {
+  return steps.map((step) => {
+    const started = Date.now();
+    const result = spawnSync(step.command, step.args, {
+      cwd: projectRoot, env, encoding: 'utf8',
+      stdio: capture ? 'pipe' : 'inherit',
+      timeout: 120_000, maxBuffer: 2 * 1024 * 1024, shell: step.shell,
+    });
+    return {
+      name: step.name,
+      status: result.error ? 'error' : result.status === 0 ? 'passed' : 'failed',
+      exitCode: typeof result.status === 'number' ? result.status : null,
+      signal: result.signal || null,
+      durationMs: Date.now() - started,
+      error: result.error?.message,
+      output: capture ? `${result.stdout || ''}${result.stderr || ''}`.slice(-4000) : undefined,
+    };
+  });
+}
