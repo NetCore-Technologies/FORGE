@@ -17,3 +17,8 @@ FORGE is a local developer-workbench CLI, not a sandbox, remote control plane or
 
 ## Limitations
 Webhook timestamp validation and replay protection are not implemented. Policy evaluation is not process isolation. Do not treat event history as cryptographic proof of execution.
+
+
+## Code scanning configuration
+
+This repository uses GitHub CodeQL **default setup**. Do not run a separate advanced CodeQL init/analyze workflow alongside it: GitHub rejects SARIF analyses from advanced configurations while default setup is enabled. Keep the built-in setup active and use the repository Security → Code scanning page for results.
