@@ -605,7 +605,7 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
     type: 'webhook-signature',
     status: valid ? 'valid' : reason === 'replay' ? 'replay' : 'invalid',
     payloadBytes: payload.length,
-    ...(timestamped ? { timestamp: new Date(timestampMs).toISOString(), replayProtected: true } : { replayProtected: false }),
+    ...(timestamped ? { webhookTimestamp: new Date(timestampMs).toISOString(), replayProtected: true } : { replayProtected: false }),
     reason,
   });
   const result = {
