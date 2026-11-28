@@ -71,6 +71,7 @@ test('configuration settings validate values and control the default verificatio
   const f = fixture();
   try {
     await main(['init'], { cwd: f.cwd, ...f.io });
+    f.out.value = '';
     assert.equal(await main(['config', 'set', 'verification.profile', 'release', '--json'], { cwd: f.cwd, ...f.io }), 0);
     assert.deepEqual(JSON.parse(f.out.value.trim()), {
       command: 'config set', key: 'verification.profile', value: 'release', status: 'updated',
