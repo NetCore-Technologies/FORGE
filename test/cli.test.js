@@ -619,6 +619,15 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     assert.deepEqual(selectedPlan.checks.map((check) => check.name), ['node:test']);
     assert.equal(selectedPlan.checks[0].timeoutMs, 60000);
     assert.match(selectedPlan.executeCommand, /--timeout 60 --only node:test/);
+    const retryPlanResponse = await fetch(baseUrl + '/api/plan?profile=quick&retries=2');
+    assert.equal(retryPlanResponse.status, 200);
+    const retryPlan = await retryPlanResponse.json();
+    assert.equal(retryPlan.retries, 2);
+    assert.equal(retryPlan.checks[0].retryBudget, 2);
+    assert.match(retryPlan.executeCommand, /--retries 2/);
+    const invalidRetryPlan = await fetch(baseUrl + '/api/plan?retries=4');
+    assert.equal(invalidRetryPlan.status, 400);
+    assert.match((await invalidRetryPlan.json()).error, /retries must be an integer/);
     const invalidTimeoutPlan = await fetch(baseUrl + '/api/plan?timeout=0');
     assert.equal(invalidTimeoutPlan.status, 400);
     assert.match((await invalidTimeoutPlan.json()).error, /timeout must be an integer/);
