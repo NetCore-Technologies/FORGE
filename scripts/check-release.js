@@ -613,6 +613,75 @@ export function inspectCandidatePromotionWorkflow({
   }
   return errors;
 }
+export function inspectReleaseRollbackWorkflow({
+  rollbackScript,
+  releaseAssets,
+  packageScripts,
+} = {}) {
+  const errors = [];
+  if (typeof rollbackScript !== 'string'
+    || !rollbackScript.includes('createReleaseRollbackManifest')
+    || !rollbackScript.includes('inspectReleaseRollbackManifest')
+    || !rollbackScript.includes('verifyReleaseRollbackManifest')
+    || !rollbackScript.includes('verifyPreviousRegistryEvidence')
+    || !rollbackScript.includes('automaticExecution: false')
+    || !rollbackScript.includes('npmIntegrity')
+    || !rollbackScript.includes('ociDigest')) {
+    errors.push('Release rollback manifest must bind verified package integrity, immutable OCI digest and manual-only instructions.');
+  }
+  if (!packageScripts || packageScripts['release:rollback'] !== 'node scripts/release-rollback.js') {
+    errors.push('Release rollback manifest must be exposed through the release:rollback npm script.');
+  }
+  const release = extractNamedJob(releaseAssets, 'release');
+  if (!release) return [...errors, 'Protected GitHub Release job is missing for rollback manifest creation.'];
+  if (!release.includes('packages: read')
+    || !release.includes('docker/login-action@v4.6.0')
+    || !release.includes('registry: ghcr.io')
+    || !release.includes('docker/setup-buildx-action@v4.4.1')) {
+    errors.push('Release rollback workflow must use scoped read-only GHCR access to inspect previous immutable image digests.');
+  }
+  const provenance = release.indexOf('npm run verify:provenance -- dist');
+  const create = release.indexOf('npm run release:rollback -- create release-rollback-manifest.json');
+  const verify = release.indexOf('npm run release:rollback -- verify release-rollback-manifest.json');
+  const createStepStart = release.indexOf('      - name: Create a rollback manifest from the previous verified release');
+  const verifyStepStart = release.indexOf('      - name: Independently verify manifest and live npm and OCI registry evidence', createStepStart);
+  const signStepStart = release.indexOf('      - name: Sign rollback manifest with the pinned release key', verifyStepStart);
+  const createStep = createStepStart >= 0 && verifyStepStart > createStepStart
+    ? release.slice(createStepStart, verifyStepStart) : '';
+  const verifyStep = verifyStepStart >= 0 && signStepStart > verifyStepStart
+    ? release.slice(verifyStepStart, signStepStart) : '';
+  if (!createStep.includes('GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg')
+    || !verifyStep.includes('GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg')) {
+    errors.push('Rollback tag-signature verification must use the same isolated GPG home containing the pinned release public key.');
+  }
+  const sign = release.indexOf('--armor --detach-sign --output release-rollback-manifest.json.asc');
+  const signatureVerify = release.indexOf('gpg --batch --status-fd=1 --verify release-rollback-manifest.json.asc release-rollback-manifest.json');
+  const publish = release.indexOf('uses: softprops/action-gh-release@v3.0.4');
+  if (provenance < 0 || create < 0 || verify < 0 || sign < 0 || signatureVerify < 0 || publish < 0
+    || provenance > create || create > verify || verify > sign || sign > signatureVerify || signatureVerify > publish) {
+    errors.push('Rollback manifest must be generated and registry-verified after build provenance, signed, and verified before GitHub Release publication.');
+  }
+  if (!release.includes('FORGE_RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_RELEASE_SIGNING_PRIVATE_KEY }}')
+    || !release.includes('FORGE_RELEASE_SIGNING_PASSPHRASE: ${{ secrets.FORGE_RELEASE_SIGNING_PASSPHRASE }}')
+    || !release.includes('FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}')
+    || !release.includes('FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}')
+    || !release.includes('[GNUPG:] VALIDSIG $expected_fingerprint')) {
+    errors.push('Rollback manifest signature must use and verify the pinned release signing key.');
+  }
+  const filesIndex = release.indexOf('          files: |');
+  const files = filesIndex >= 0 ? release.slice(filesIndex) : '';
+  if (!files.includes('            release-rollback-manifest.json\n')
+    || !files.includes('            release-rollback-manifest.json.asc')) {
+    errors.push('GitHub Release assets must include the rollback manifest and its detached signature.');
+  }
+  if (release.includes('npm run release:rollback -- execute')
+    || release.includes('npm dist-tag add')
+    || release.includes('docker buildx imagetools create')) {
+    errors.push('Release rollback workflow must never execute recovery or registry mutation commands.');
+  }
+  return errors;
+}
+
 export function inspectScheduledReleasePreparationWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) {
@@ -818,6 +887,11 @@ function run() {
   report.errors.push(...inspectCandidatePromotionWorkflow({
     promotionScript: readFileSync(path.join(root, 'scripts/release-promotion.js'), 'utf8'),
     workflow: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+    packageScripts: manifest.scripts,
+  }));
+  report.errors.push(...inspectReleaseRollbackWorkflow({
+    rollbackScript: readFileSync(path.join(root, 'scripts/release-rollback.js'), 'utf8'),
+    releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
     packageScripts: manifest.scripts,
   }));
   report.errors.push(...inspectScheduledReleasePreparationWorkflow(
