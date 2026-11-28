@@ -107,7 +107,7 @@ test('doctor rejects Node.js versions below the supported minimum', async () => 
     assert.equal(await main(['doctor', '--json'], { cwd: f.cwd, nodeVersion: '20.11.0', ...f.io }), 1);
     const report = JSON.parse(f.out.value.trim());
     assert.equal(report.ok, false);
-    assert.match(report.checks[0].detail, /requires >=22\\.14\\.0/);
+    assert.match(report.checks[0].detail, /requires >=22[.]14[.]0/);
   } finally { f.cleanup(); }
 });
 
