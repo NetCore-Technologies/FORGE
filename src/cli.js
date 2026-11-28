@@ -193,6 +193,32 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
   const git = spawnSync(managerCommand('git'), ['--version'], { cwd: projectRoot, encoding: 'utf8', stdio: 'pipe', shell: process.platform === 'win32' });
   checks.push({ name: 'Git', status: git.status === 0 ? 'ok' : 'missing', detail: git.status === 0 ? git.stdout.trim() : 'Git was not found on PATH' });
 
+  const toolchains = [];
+  const probes = [
+    { name: 'Python', commands: process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'], args: ['--version'] },
+    { name: 'Go', commands: ['go'], args: ['version'] },
+    { name: 'Rust', commands: ['cargo'], args: ['--version'] },
+    { name: 'Docker', commands: ['docker'], args: ['--version'] },
+  ];
+  for (const probe of probes) {
+    let detail = 'Not found on PATH';
+    let available = false;
+    for (const command of probe.commands) {
+      const detected = spawnSync(command, probe.args, {
+        cwd: projectRoot, encoding: 'utf8', stdio: 'pipe', timeout: 3000,
+        shell: process.platform === 'win32',
+      });
+      if (detected.status === 0) {
+        available = true;
+        detail = `${command}: ${(detected.stdout || detected.stderr || '').trim()}`;
+        break;
+      }
+    }
+    const result = { name: probe.name, status: available ? 'ok' : 'missing', detail };
+    toolchains.push(result);
+    checks.push(result);
+  }
+
   const projectTypes = [];
   for (const [file, label] of [
     ['package.json', 'Node.js'], ['pyproject.toml', 'Python'], ['go.mod', 'Go'],
@@ -229,6 +255,7 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
     command: 'doctor',
     version: VERSION,
     runtime: { node: nodeVersion, platform: process.platform, architecture: process.arch },
+    toolchains,
     project: projectRoot,
     checks,
     ok: nodeOk && !checks.some((check) => check.status === 'invalid'),
