@@ -346,18 +346,41 @@ test('trace limit is validated', async () => {
   } finally { f.cleanup(); }
 });
 
-test('GUI overview reports repository state without writing project files', () => {
+test('GUI overview reports project, policy rules, configuration and latest verification without writes', () => {
   const f = fixture();
   try {
     writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
       name: 'gui-fixture', version: '0.2.0', scripts: { test: 'node --test' },
     }));
+    mkdirSync(path.join(f.cwd, '.forge'), { recursive: true });
+    writeFileSync(path.join(f.cwd, '.forge', 'policy.json'), JSON.stringify({
+      version: 2, default: 'deny', allow: ['filesystem.read', 'network.lookup'], deny: ['filesystem.secret*'],
+    }));
+    writeFileSync(path.join(f.cwd, '.forge', 'config.json'), JSON.stringify({
+      version: 2, verification: { profile: 'release' }, retention: { maxEvents: 1200 },
+    }));
+    writeFileSync(path.join(f.cwd, '.forge', 'events.jsonl'), JSON.stringify({
+      id: 'verification-1',
+      correlationId: 'correlation-1',
+      timestamp: '2026-11-28T00:00:00.000Z',
+      type: 'verification',
+      status: 'passed',
+      profile: 'release',
+      checks: [{ name: 'node:test', status: 'passed' }, { name: 'node:lint', status: 'passed' }],
+    }) + '\n');
     const overview = getGuiOverview(f.cwd);
     assert.equal(overview.project.name, 'gui-fixture');
     assert.equal(overview.project.version, '0.2.0');
     assert.equal(overview.policy.default, 'deny');
+    assert.deepEqual(overview.policy.allow, ['filesystem.read', 'network.lookup']);
+    assert.deepEqual(overview.policy.deny, ['filesystem.secret*']);
+    assert.equal(overview.configuration.verificationProfile, 'release');
+    assert.equal(overview.configuration.maxEvents, 1200);
+    assert.equal(overview.verification.status, 'passed');
+    assert.equal(overview.verification.total, 2);
+    assert.equal(overview.verification.passed, 2);
+    assert.equal(overview.activity[0].correlationId, 'correlation-1');
     assert.equal(overview.capabilities.scriptCount, 1);
-    assert.equal(overview.activity.length, 0);
     assert.equal(overview.readiness.pass + overview.readiness.warn, overview.readiness.total);
   } finally { f.cleanup(); }
 });
