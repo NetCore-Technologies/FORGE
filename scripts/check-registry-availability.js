@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
+import { setTimeout as sleepDelay } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +61,43 @@ export function inspectRegistryMetadata({ packageName, version, status, metadata
   return { ok: true, available: true, packageExists: true, version, errors: [] };
 }
 
+async function readBoundedMetadata(response) {
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const item = await reader.read();
+        if (item.done) break;
+        const chunk = Buffer.from(item.value);
+        total += chunk.length;
+        if (total > MAX_METADATA_BYTES) {
+          await reader.cancel();
+          throw new Error('npm registry metadata exceeds the 5 MiB response limit.');
+        }
+        chunks.push(chunk);
+      }
+    } catch (cause) {
+      try { await reader.cancel(); } catch { /* preserve the original stream failure */ }
+      throw cause;
+    }
+    return JSON.parse(Buffer.concat(chunks, total).toString('utf8'));
+  }
+  if (typeof response.arrayBuffer === 'function') {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length > MAX_METADATA_BYTES) throw new Error('npm registry metadata exceeds the 5 MiB response limit.');
+    return JSON.parse(bytes.toString('utf8'));
+  }
+  if (typeof response.json === 'function') {
+    const metadata = await response.json();
+    const bytes = Buffer.byteLength(JSON.stringify(metadata), 'utf8');
+    if (bytes > MAX_METADATA_BYTES) throw new Error('npm registry metadata exceeds the 5 MiB response limit.');
+    return metadata;
+  }
+  throw new Error('npm registry response has no readable body.');
+}
+
 export async function checkNpmRegistryAvailability({
   packageName = PACKAGE_NAME,
   version,
@@ -67,7 +106,7 @@ export async function checkNpmRegistryAvailability({
   timeoutMs = 8000,
   retries = 2,
   retryDelayMs = 250,
-  sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  sleep = sleepDelay,
 } = {}) {
   if (packageName !== PACKAGE_NAME) throw new Error('Registry preflight only supports ' + PACKAGE_NAME + '.');
   if (typeof version !== 'string' || !VERSION_PATTERN.test(version)) throw new Error('A valid semantic candidate version is required.');
@@ -96,7 +135,7 @@ export async function checkNpmRegistryAvailability({
       response = await fetchImpl(url, {
         method: 'GET',
         headers: { accept: 'application/vnd.npm.install-v1+json' },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: globalThis.AbortSignal.timeout(timeoutMs),
         redirect: 'error',
       });
     } catch (cause) {
@@ -127,14 +166,14 @@ export async function checkNpmRegistryAvailability({
     }
     let metadata;
     try {
-      metadata = await response.json();
+      metadata = await readBoundedMetadata(response);
     } catch (cause) {
       return {
         ok: false,
         available: false,
         packageExists: true,
         version,
-        errors: ['npm registry returned invalid JSON: ' + cause.message],
+        errors: [cause.message.startsWith('npm registry metadata exceeds') ? cause.message : 'npm registry returned invalid JSON: ' + cause.message],
       };
     }
     return inspectRegistryMetadata({ packageName, version, status: response.status, metadata });

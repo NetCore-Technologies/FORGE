@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
+import { ReadableStream } from 'node:stream/web';
 import {
   checkNpmRegistryAvailability,
   inspectRegistryMetadata,
@@ -89,4 +91,24 @@ test('registry client retries transient network failures and rejects invalid reg
 test('registry client rejects invalid retry and timeout limits', async () => {
   await assert.rejects(() => checkNpmRegistryAvailability({ version: VERSION, retries: 6 }), /between 0 and 5/);
   await assert.rejects(() => checkNpmRegistryAvailability({ version: VERSION, timeoutMs: 100 }), /between 500 and 30000/);
+});
+
+test('registry client enforces the metadata byte limit while streaming the response', async () => {
+  const oversized = Buffer.alloc(5 * 1024 * 1024 + 1, 0x20);
+  const report = await checkNpmRegistryAvailability({
+    version: VERSION,
+    fetchImpl: async () => ({
+      status: 200,
+      headers: { get: () => null },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(oversized);
+          controller.close();
+        },
+      }),
+    }),
+  });
+  assert.equal(report.ok, false);
+  assert.equal(report.available, false);
+  assert.ok(report.errors.some((message) => message.includes('exceeds the 5 MiB response limit')));
 });
