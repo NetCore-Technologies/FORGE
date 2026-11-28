@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 21,
+  "completedFeatures": 26,
   "domains": [
     {
       "number": 1,
@@ -49,22 +49,22 @@
         },
         {
           "id": 9,
-          "complete": false,
+          "complete": true,
           "title": "Version monotonicity checks"
         },
         {
           "id": 10,
-          "complete": false,
+          "complete": true,
           "title": "Prerelease channel classification"
         },
         {
           "id": 11,
-          "complete": false,
+          "complete": true,
           "title": "Stable versus prerelease policy"
         },
         {
           "id": 12,
-          "complete": false,
+          "complete": true,
           "title": "Release notes completeness gate"
         },
         {
@@ -94,7 +94,7 @@
         },
         {
           "id": 18,
-          "complete": false,
+          "complete": true,
           "title": "Artifact digest manifest format"
         },
         {
