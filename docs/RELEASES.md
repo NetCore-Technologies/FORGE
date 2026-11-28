@@ -148,3 +148,15 @@ npm run release:notes -- --version 0.2.0 --date 2026-11-28
 ```
 
 After reviewing the generated output, explicitly add `--write` to insert it at the top of `CHANGELOG.md`. The generator refuses duplicate versions; CI validation never edits changelog history.
+
+## Candidate artifact retention
+
+The review-artifact retention policy is enforced by `npm run check:release`:
+
+| Workflow | Artifact | Retention |
+|---|---|---:|
+| Release candidate readiness | `forge-release-preflight-<commit>` | 14 days |
+| Packaging validation | `forge-deb-apt-validation-<commit>` | 7 days |
+| Signed APT candidate | `forge-apt-repository-candidate-<commit>` | 14 days |
+
+Every upload must declare its artifact name, explicit paths and `if-no-files-found: error`. The release checker rejects retention extensions beyond the reviewed values, missing upload steps, renamed artifacts or uploads that silently tolerate missing files. Formal GitHub Release assets remain attached to the versioned Release; this policy applies to temporary Actions review artifacts.

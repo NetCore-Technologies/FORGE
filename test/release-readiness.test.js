@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -164,6 +164,29 @@ test('release candidate is blocked when versioned release notes are omitted', ()
   });
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((message) => message.includes('version-matched')));
+});
+
+
+test('release artifact retention policy pins names, durations and fail-closed missing-file handling', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const load = (name) => readFileSync(path.join(root, '.github/workflows', name), 'utf8');
+  const sources = {
+    releaseReadiness: load('release-readiness.yml'),
+    packagingValidation: load('packaging-validation.yml'),
+    aptCandidate: load('apt-repository-candidate.yml'),
+  };
+  assert.deepEqual(inspectArtifactRetentionPolicy(sources), []);
+  const excessiveRetention = sources.releaseReadiness.replace('retention-days: 14', 'retention-days: 90');
+  assert.ok(inspectArtifactRetentionPolicy({ ...sources, releaseReadiness: excessiveRetention })
+    .some((message) => message.includes('exactly 14 days')));
+  const silentMissing = sources.packagingValidation.replace('if-no-files-found: error', 'if-no-files-found: warn');
+  assert.ok(inspectArtifactRetentionPolicy({ ...sources, packagingValidation: silentMissing })
+    .some((message) => message.includes('must fail when its artifact files are missing')));
+  const renamed = sources.aptCandidate.replace('forge-apt-repository-candidate-', 'forge-apt-candidate-');
+  assert.ok(inspectArtifactRetentionPolicy({ ...sources, aptCandidate: renamed })
+    .some((message) => message.includes('artifact name must be exactly')));
+  assert.ok(inspectArtifactRetentionPolicy({ ...sources, aptCandidate: '' })
+    .some((message) => message.includes('workflow is missing')));
 });
 
 test('APT repository candidate workflow is manual, read-only and artifact-only', () => {

@@ -28,3 +28,5 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - SLSA build provenance is independently verified for each signed release subject against its source tag and publishing workflow.
 - Package size regression budgets and independent byte-for-byte npm archive reproducibility checks.
 - Structured release-note fragments, deterministic changelog aggregation and migration requirements for declared breaking changes.
+
+- Bounded release-artifact retention policy with fail-closed workflow validation.

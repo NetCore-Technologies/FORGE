@@ -171,3 +171,5 @@ Formal publishing also verifies the signed SLSA provenance of every archive, SBO
 Release checks enforce compressed/unpacked package size ceilings and compare two independent `npm pack --ignore-scripts` archives byte-for-byte before candidate or publishing workflows can pass.
 
 Release-note fragments live in `changes/unreleased/`. Use `npm run release:notes -- --version 0.2.0 --date YYYY-MM-DD` to preview a versioned changelog entry; `--write` is explicit and required to modify `CHANGELOG.md`.
+
+The release preflight also checks a bounded Actions-artifact retention policy (14 days for release candidates, 7 for packaging validation, and 14 for signed APT candidates).
