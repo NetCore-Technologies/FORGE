@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+
+const project = await mkdtemp(path.join(os.tmpdir(), 'forge-browser-e2e-'));
+await mkdir(path.join(project, '.forge'));
+await writeFile(path.join(project, 'package.json'), JSON.stringify({
+  name: 'forge-browser-fixture',
+  version: '1.2.3',
+  scripts: { test: 'node --test' },
+  dependencies: { example: '^1.0.0' },
+}));
+await writeFile(path.join(project, 'pyproject.toml'), '[project]\nname = "fixture"\n');
+await writeFile(path.join(project, '.forge', 'policy.json'), JSON.stringify({
+  version: 2, default: 'deny', allow: ['filesystem.read'], deny: [],
+}));
+await writeFile(path.join(project, '.forge', 'events.jsonl'), [
+  JSON.stringify({ timestamp: new Date().toISOString(), type: 'verification', status: 'passed', checks: [{ name: 'node:test' }] }),
+  JSON.stringify({ timestamp: new Date().toISOString(), type: 'guard-decision', status: 'deny', tool: 'network.fetch' }),
+].join('\n') + '\n');
+
+const child = spawn(process.execPath, [path.resolve('bin/forge.js'), 'gui', project, '--port', '0'], {
+  cwd: process.cwd(),
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let stdout = '';
+let stderr = '';
+child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+let browser;
+try {
+  let url;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const match = stdout.match(/http:\/\/127\.0\.0\.1:\d+\//);
+    if (match) { url = match[0]; break; }
+    if (child.exitCode !== null) throw new Error(`FORGE GUI exited early: ${stderr}`);
+    await delay(250);
+  }
+  assert.ok(url, `FORGE GUI did not start: ${stderr}`);
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  const failures = [];
+  page.on('pageerror', (error) => failures.push(error.message));
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.locator('.brand').waitFor();
+  await page.locator('#project-name').waitFor();
+  assert.equal(await page.locator('#project-name').textContent(), 'forge-browser-fixture');
+  assert.equal(await page.locator('#ready-count').textContent(), '0/9');
+  assert.equal(await page.locator('#git-state').textContent(), 'GIT UNAVAILABLE');
+  const toolchains = await page.locator('#toolchains').innerText();
+  assert.match(toolchains, /Node\.js/);
+  assert.match(toolchains, /Python/);
+  assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 events');
+  await page.locator('#activity-filter').selectOption('guard-decision');
+  assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 events');
+  await page.locator('#activity-search').fill('network.fetch');
+  assert.match(await page.locator('#activity-list').innerText(), /network\.fetch/);
+  assert.deepEqual(failures, []);
+  process.stdout.write('Playwright Control Center E2E passed.\n');
+} finally {
+  if (browser) await browser.close();
+  if (child.exitCode === null) {
+    child.kill('SIGTERM');
+    await new Promise((resolve) => child.once('exit', resolve));
+  }
+  await rm(project, { recursive: true, force: true });
+}
