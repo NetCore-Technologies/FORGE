@@ -125,3 +125,26 @@ Run the reproducibility check locally with:
 ```bash
 npm run check:package-reproducible
 ```
+
+## Release note fragments
+
+Place one Markdown file per change in `changes/unreleased/`. Each file starts with a strict metadata block:
+
+```yaml
+---
+type: Added
+summary: Add an auditable package verification report.
+breaking: false
+---
+Optional implementation detail for the release note.
+```
+
+Allowed types are Added, Changed, Fixed, Security, Removed, Deprecated and Breaking. Breaking changes must use `type: Breaking`, set `breaking: true`, and include actionable `migration:` guidance. The parser rejects symlinks, unsupported metadata keys, duplicate fragment names, placeholders and oversized files.
+
+Run `npm run check:release-fragments` as part of normal validation. Preview a versioned entry without changing the changelog:
+
+```bash
+npm run release:notes -- --version 0.2.0 --date 2026-11-28
+```
+
+After reviewing the generated output, explicitly add `--write` to insert it at the top of `CHANGELOG.md`. The generator refuses duplicate versions; CI validation never edits changelog history.

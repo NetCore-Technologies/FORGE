@@ -169,3 +169,5 @@ Use `forge verify --retry-budget node:lint=2,node:test=1` for per-check transien
 Formal publishing also verifies the signed SLSA provenance of every archive, SBOM, checksum and detached signature against the repository, release tag and exact publishing workflow before it publishes.
 
 Release checks enforce compressed/unpacked package size ceilings and compare two independent `npm pack --ignore-scripts` archives byte-for-byte before candidate or publishing workflows can pass.
+
+Release-note fragments live in `changes/unreleased/`. Use `npm run release:notes -- --version 0.2.0 --date YYYY-MM-DD` to preview a versioned changelog entry; `--write` is explicit and required to modify `CHANGELOG.md`.
