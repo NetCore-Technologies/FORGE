@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 44,
+  "completedFeatures": 45,
   "domains": [
     {
       "number": 1,
@@ -169,7 +169,7 @@
         },
         {
           "id": 33,
-          "complete": false,
+          "complete": true,
           "title": "Canary package publication mode"
         },
         {

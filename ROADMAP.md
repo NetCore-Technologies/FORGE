@@ -51,7 +51,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0030 —** Release freeze windows
 - [x] **F0031 —** Scheduled release preparation
 - [x] **F0032 —** Release candidate promotion records
-- [ ] **F0033 —** Canary package publication mode
+- [x] **F0033 —** Canary package publication mode
 - [ ] **F0034 —** Staged registry promotion
 - [ ] **F0035 —** Release rollback manifest
 - [ ] **F0036 —** Previous-version restoration guide
