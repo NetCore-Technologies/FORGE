@@ -383,9 +383,16 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
       errors.push(environmentName + ' publishing job must pass its exact environment name to the audit.');
     }
     const auditIndex = job.indexOf('npm run verify:environment');
+    const approvalIndex = job.indexOf('npm run verify:approvals');
     const publishIndex = job.indexOf(publishMarker);
     if (auditIndex < 0 || publishIndex < 0 || auditIndex > publishIndex) {
       errors.push(environmentName + ' environment audit must run before its publishing action.');
+    }
+    if (approvalIndex < 0 || approvalIndex < auditIndex || approvalIndex > publishIndex) {
+      errors.push(environmentName + ' workflow must verify this run\'s approved reviewer evidence after the environment audit and before publishing.');
+    }
+    if (!job.includes('FORGE_MINIMUM_RELEASE_APPROVALS: 1')) {
+      errors.push(environmentName + ' workflow must make its minimum independent approval threshold explicit.');
     }
   };
   inspectPublisher(npmPublish, 'publish', 'npm', 'npm publish dist/*.tgz');

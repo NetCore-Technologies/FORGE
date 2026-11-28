@@ -35,7 +35,8 @@
     "mirror:artifacts": "node scripts/mirror-release-artifacts.js",
     "verify:mirror": "node scripts/verify-artifact-mirror.js",
     "verify:oidc": "node scripts/verify-github-oidc.js",
-    "verify:environment": "node scripts/verify-release-environment.js"
+    "verify:environment": "node scripts/verify-release-environment.js",
+    "verify:approvals": "node scripts/verify-release-approvals.js"
   },
   "keywords": [
     "developer-tools",

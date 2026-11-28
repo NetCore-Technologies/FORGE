@@ -197,3 +197,5 @@ The npm release job validates its GitHub OIDC JWT signature, npm:registry.npmjs.
 ### Verify release environment protection
 
 The `npm` and `release` workflows validate reviewer/self-review protections and the `v*.*.*` deployment pattern with a read-only GitHub Actions API call before publishing. Configure both environments in repository Settings → Environments, then use the manual **Release environment audit** workflow to check them before any release tag is created. No repository settings are modified by this audit.
+
+The gated npm and GitHub Release jobs also inspect the current workflow run's reviewer-approval history and require an approved reviewer distinct from the release-tag pusher before publication.

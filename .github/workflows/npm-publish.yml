@@ -29,6 +29,7 @@ jobs:
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
       FORGE_RELEASE_ENVIRONMENT: npm
+      FORGE_MINIMUM_RELEASE_APPROVALS: 1
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -64,6 +65,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run verify:environment
+      - name: Verify this run's approved npm reviewer evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run verify:approvals
       - name: Run release checks and verify the tag, version and archive
         run: npm run check
       - name: Build the exact npm archive to publish and its SBOM

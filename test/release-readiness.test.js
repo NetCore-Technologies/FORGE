@@ -338,6 +338,10 @@ test('protected release workflows require the matching environment audit and a m
   const manualAudit = readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8');
   assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
   const missingAudit = npmPublish.replace('npm run verify:environment', 'echo skipped');
+  const missingApprovalEvidenceStep = npmPublish.replace('npm run verify:approvals', 'echo skipped-approval-check');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingApprovalEvidenceStep, releaseAssets, manualAudit })
+    .some((message) => message.includes('approved reviewer evidence')));
+
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingAudit, releaseAssets, manualAudit })
     .some((message) => message.includes('environment audit must run before its publishing action')));
   const wrongEnvironment = releaseAssets.replace('      name: release', '      name: staging');

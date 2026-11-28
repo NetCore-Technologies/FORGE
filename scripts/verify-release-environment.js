@@ -77,7 +77,7 @@ export function inspectReleaseEnvironment(environment, policyResponse, {
     if (validReviewers.length < requiredReviewerCount) {
       errors.push('Environment must have at least ' + requiredReviewerCount + ' valid required reviewer(s).');
     }
-    if (!reviewerRules.some((rule) => rule.prevent_self_review === true)) {
+    if (!reviewerRules.every((rule) => rule.prevent_self_review === true)) {
       errors.push('Environment required-reviewer protection must prevent self-review.');
     }
   }
