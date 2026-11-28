@@ -232,8 +232,8 @@
   function activateNavigation() {
     const links = [...document.querySelectorAll('[data-nav]')];
     const sections = links.map((link) => el(link.dataset.nav)).filter(Boolean);
-    if (!('IntersectionObserver' in window)) return;
-    const observer = new IntersectionObserver((entries) => {
+    if (typeof window.IntersectionObserver !== 'function') return;
+    const observer = new window.IntersectionObserver((entries) => {
       const visible = entries.filter((entry) => entry.isIntersecting)
         .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
       if (!visible) return;
