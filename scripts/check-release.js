@@ -318,6 +318,15 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
     || !job.includes('package-manager-cache: false')) {
     errors.push('npm publishing must configure Node.js 24 and the official registry without package-manager caching.');
   }
+  const oidcStepIndex = job.indexOf('npm run verify:oidc');
+  const publishStepIndex = job.indexOf('npm publish dist/*.tgz');
+  if (oidcStepIndex === -1 || publishStepIndex === -1 || oidcStepIndex > publishStepIndex) {
+    errors.push('npm publishing must validate the GitHub OIDC audience and exact workflow identity before publication.');
+  }
+  if (!job.includes('FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org')
+    || !job.includes('FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml')) {
+    errors.push('npm publishing must pin the registry OIDC audience and exact trusted-publisher workflow filename.');
+  }
   if (!job.includes('npm install --global npm@latest')) {
     errors.push('npm publishing must install an npm CLI version with trusted-publisher support.');
   }

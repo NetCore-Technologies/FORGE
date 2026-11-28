@@ -190,3 +190,5 @@ npm run verify:mirror -- /mnt/forge-mirror-a
 The command verifies the source bundle first, rejects nested or symlinked directories and unrelated destination files, refuses conflicting overwrites, verifies each replica, and rolls back files it created if any destination fails. Re-running an identical mirror is safe and idempotent. Signed bundles are signature-verified when `FORGE_REQUIRE_ARTIFACT_SIGNATURES=true` and the pinned fingerprint is provided. This currently mirrors to local mounted directories; S3 and other remote storage adapters are separate future work.
 
 Each replica has a deterministic `MIRROR_DIRECTORY.forge-mirror.json` sidecar. Run `npm run verify:mirror -- MIRROR_DIRECTORY` to re-check package identity, the exact file set, sizes, digests and detached signer fingerprints against the live replica.
+
+The npm release job validates its GitHub OIDC JWT signature, npm:registry.npmjs.org audience and exact tagged workflow identity before it requests publication.
