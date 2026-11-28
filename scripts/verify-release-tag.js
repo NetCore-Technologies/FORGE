@@ -31,7 +31,8 @@ export function inspectSignedTagEvidence({
   if (!FINGERPRINT.test(expected)) errors.push('A pinned 40- or 64-character release signing fingerprint is required.');
   if (!FINGERPRINT.test(actual)) errors.push('Git did not report a valid signing-key fingerprint.');
   else if (FINGERPRINT.test(expected) && actual !== expected) errors.push('Release tag was signed by an unexpected key fingerprint.');
-  const hasBaseRef = typeof baseRef === 'string' && baseRef.length > 0;
+  const hasBaseRef = baseRef !== undefined && baseRef !== null;
+  if (hasBaseRef && (typeof baseRef !== 'string' || !baseRef.trim())) errors.push('A stable release base ref is required.');
   if (hasBaseRef && ancestryVerified !== true) {
     errors.push('Release tag target commit is not verified as an ancestor of the stable release base.');
   }
@@ -42,7 +43,7 @@ export function inspectSignedTagEvidence({
     annotated: objectType === 'tag',
     signed: signatureValid === true && FINGERPRINT.test(actual),
     signerFingerprint: FINGERPRINT.test(actual) ? actual : null,
-    baseRef: hasBaseRef ? baseRef : null,
+    baseRef: hasBaseRef && typeof baseRef === 'string' && baseRef.trim() ? baseRef : null,
     ancestryVerified: hasBaseRef ? ancestryVerified === true : null,
     errors,
   };
