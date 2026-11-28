@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards } from '../scripts/check-release.js';
+import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -113,3 +113,14 @@ test('release candidate is blocked when versioned release notes are omitted', ()
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((message) => message.includes('version-matched')));
 });
+
+test('APT repository candidate workflow is manual, read-only and artifact-only', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflow = readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8');
+  assert.deepEqual(inspectAptCandidateWorkflow(workflow), []);
+  assert.ok(inspectAptCandidateWorkflow(workflow.replace('contents: read', 'contents: write'))
+    .some((message) => message.includes('must not publish')));
+  assert.ok(inspectAptCandidateWorkflow(workflow.replace('actions/upload-artifact', 'actions/deploy-pages'))
+    .some((message) => message.includes('must not publish')));
+});
+
