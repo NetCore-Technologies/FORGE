@@ -15,6 +15,10 @@ import {
   writePromotionRecord,
 } from '../scripts/release-promotion.js';
 
+function cloneRecord(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-promotion-'));
   const directory = path.join(root, 'dist');
@@ -123,15 +127,15 @@ test('promotion record rejects edited fields, unsafe artifact names and approval
   const f = fixture();
   try {
     const record = createPromotionRecord(f.metadata);
-    const edited = structuredClone(record);
+    const edited = cloneRecord(record);
     edited.candidate.source.commit = 'b'.repeat(40);
     assert.ok(inspectPromotionRecord(edited).some((message) => message.includes('digest')));
 
-    const unsafe = structuredClone(record);
+    const unsafe = cloneRecord(record);
     unsafe.artifacts[0].name = '../outside.tgz';
     assert.ok(inspectPromotionRecord(unsafe).some((message) => message.includes('invalid artifact entry')));
 
-    const premature = structuredClone(record);
+    const premature = cloneRecord(record);
     premature.promotion.status = 'approved';
     premature.promotion.approvalCount = 2;
     assert.ok(inspectPromotionRecord(premature).some((message) => message.includes('awaiting human review')));
@@ -236,7 +240,7 @@ test('promotion record inspection handles missing source fields without throwing
   const f = fixture();
   try {
     const record = createPromotionRecord(f.metadata);
-    const malformed = structuredClone(record);
+    const malformed = cloneRecord(record);
     delete malformed.candidate.source.commit;
     assert.ok(inspectPromotionRecord(malformed).some((message) => message.includes('full 40- or 64-character')));
   } finally {

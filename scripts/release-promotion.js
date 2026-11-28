@@ -143,7 +143,9 @@ function getArtifactEntries(directory, expectedName, expectedVersion) {
 }
 
 function unsignedRecord(record) {
-  const { recordId, recordDigest, ...unsigned } = record;
+  const unsigned = { ...record };
+  delete unsigned.recordId;
+  delete unsigned.recordDigest;
   return unsigned;
 }
 
