@@ -67,6 +67,46 @@ test('configuration migration upgrades v1 files and is idempotent', async () => 
   } finally { f.cleanup(); }
 });
 
+test('configuration settings validate values and control the default verification profile', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    assert.equal(await main(['config', 'set', 'verification.profile', 'release', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.deepEqual(JSON.parse(f.out.value.trim()), {
+      command: 'config set', key: 'verification.profile', value: 'release', status: 'updated',
+    });
+    f.out.value = '';
+    assert.equal(await main(['config', 'set', 'retention.maxEvents', '250'], { cwd: f.cwd, ...f.io }), 0);
+    const config = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.equal(config.verification.profile, 'release');
+    assert.equal(config.retention.maxEvents, 250);
+    f.err.value = '';
+    assert.equal(await main(['config', 'set', 'retention.maxEvents', '20'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 100 and 50000/);
+    f.err.value = '';
+    assert.equal(await main(['config', 'set', 'unknown.value', 'x'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /unsupported configuration key/);
+  } finally { f.cleanup(); }
+});
+
+test('verify dry-run prints a plan without executing scripts or recording a verification event', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'dry-run-fixture',
+      scripts: { lint: 'node -e "throw new Error(\\'must not execute\\')"', test: 'node --test' },
+    }));
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.dryRun, true);
+    assert.equal(report.profile, 'standard');
+    assert.deepEqual(report.checks.map((check) => check.name), ['node:lint', 'node:test']);
+    assert.equal(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8'), '');
+  } finally { f.cleanup(); }
+});
+
 test('guard is default-deny, supports explicit allow, and explicit deny wins', async () => {
   const f = fixture();
   try {
