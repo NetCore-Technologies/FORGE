@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createVerificationPlan } from './verify.js';
+import { normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gui');
 const FILES = new Map([
@@ -73,10 +74,20 @@ function readEvents(projectRoot) {
         try {
           const event = JSON.parse(line);
           return [{
+            id: typeof event.id === 'string' ? event.id : '',
             timestamp: typeof event.timestamp === 'string' ? event.timestamp : '',
             type: typeof event.type === 'string' ? event.type : 'event',
             status: typeof event.status === 'string' ? event.status : 'recorded',
-            detail: typeof event.tool === 'string' ? event.tool : (typeof event.action === 'string' ? event.action : ''),
+            detail: typeof event.tool === 'string' ? event.tool
+              : typeof event.action === 'string' ? event.action
+                : typeof event.reason === 'string' ? event.reason : '',
+            correlationId: typeof event.correlationId === 'string' ? event.correlationId : '',
+            profile: typeof event.profile === 'string' ? event.profile : '',
+            reason: typeof event.reason === 'string' ? event.reason : '',
+            checks: Array.isArray(event.checks) ? event.checks.slice(0, 50).map((check) => ({
+              name: typeof check.name === 'string' ? check.name : 'check',
+              status: typeof check.status === 'string' ? check.status : 'unknown',
+            })) : [],
           }];
         } catch {
           return [];
@@ -100,19 +111,46 @@ export function getGuiOverview(projectRoot) {
     status(projectRoot, 'CLI test suite', 'test/cli.test.js'),
     status(projectRoot, 'Package lockfile', 'package-lock.json'),
   ];
-  let policy = { status: 'default-deny', default: 'deny', allowCount: 0, denyCount: 0 };
+  let policy = { status: 'default-deny', default: 'deny', allowCount: 0, denyCount: 0, allow: [], deny: [] };
   try {
     const raw = readBoundedFile(path.join(projectRoot, '.forge', 'policy.json'), 64 * 1024);
-    const data = JSON.parse(raw);
-    if ([1, 2].includes(data.version) && ['allow', 'deny'].includes(data.default)
-      && Array.isArray(data.allow) && Array.isArray(data.deny)) {
-      policy = { status: 'configured', default: data.default, allowCount: data.allow.length, denyCount: data.deny.length };
-    } else {
-      policy.status = 'invalid';
-    }
+    const normalized = normalizePolicy(JSON.parse(raw));
+    policy = {
+      status: 'configured',
+      default: normalized.default,
+      allowCount: normalized.allow.length,
+      denyCount: normalized.deny.length,
+      allow: normalized.allow.slice(0, 20),
+      deny: normalized.deny.slice(0, 20),
+    };
   } catch (cause) {
     if (cause && cause.code !== 'ENOENT') policy.status = 'invalid';
   }
+  let configuration = { version: null, verificationProfile: 'standard', maxEvents: 5000 };
+  try {
+    const raw = readBoundedFile(path.join(projectRoot, '.forge', 'config.json'), 64 * 1024);
+    const config = JSON.parse(raw);
+    configuration = {
+      version: Number.isSafeInteger(config.version) ? config.version : null,
+      verificationProfile: config.version === 2 && ['quick', 'standard', 'release'].includes(config.verification?.profile)
+        ? config.verification.profile : 'standard',
+      maxEvents: config.version === 2 && Number.isSafeInteger(config.retention?.maxEvents)
+        ? config.retention.maxEvents : 5000,
+    };
+  } catch (cause) {
+    if (cause && cause.code !== 'ENOENT') configuration.version = 'invalid';
+  }
+  const activity = readEvents(projectRoot);
+  const latestVerification = activity.find((event) => event.type === 'verification') || null;
+  const verification = latestVerification ? {
+    status: latestVerification.status,
+    timestamp: latestVerification.timestamp,
+    profile: latestVerification.profile || 'unknown',
+    correlationId: latestVerification.correlationId,
+    checks: latestVerification.checks,
+    total: latestVerification.checks.length,
+    passed: latestVerification.checks.filter((check) => check.status === 'passed').length,
+  } : null;
   const pass = checks.filter((item) => item.status === 'ready').length;
   return {
     generatedAt: new Date().toISOString(),
@@ -124,7 +162,9 @@ export function getGuiOverview(projectRoot) {
     runtime: { node: process.versions.node, platform: os.platform(), architecture: os.arch() },
     readiness: { checks, pass, warn: checks.length - pass, total: checks.length },
     policy,
-    activity: readEvents(projectRoot),
+    configuration,
+    verification,
+    activity,
     toolchains: detectToolchains(projectRoot),
     git: readGitContext(projectRoot),
     capabilities: {
