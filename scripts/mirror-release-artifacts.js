@@ -110,6 +110,9 @@ export function mirrorArtifactBundle({
 
   const source = normalizeDirectory(sourceDirectory, 'Source artifact directory');
   const destinationPaths = destinations.map((directory, index) => normalizeDirectory(directory, 'Mirror destination ' + (index + 1)));
+  if (new Set(destinationPaths).size !== destinationPaths.length) {
+    throw new Error('Mirror destinations must be unique after path resolution.');
+  }
   const allPaths = [source, ...destinationPaths];
   for (let index = 0; index < allPaths.length; index += 1) {
     for (let other = index + 1; other < allPaths.length; other += 1) {
@@ -118,10 +121,6 @@ export function mirrorArtifactBundle({
       }
     }
   }
-  if (new Set(destinationPaths).size !== destinationPaths.length) {
-    throw new Error('Mirror destinations must be unique after path resolution.');
-  }
-
   const verificationOptions = {
     expectedName,
     expectedVersion,
