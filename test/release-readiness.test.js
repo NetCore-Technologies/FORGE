@@ -142,7 +142,7 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
     'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/other.yml',
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: provenanceNotChecked, releaseAssets, containerPublish })
-    .some((message) => message.includes('create and verify SLSA build provenance')));
+    .some((message) => message.includes('exact workflow identity')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {

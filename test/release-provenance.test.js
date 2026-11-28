@@ -60,7 +60,7 @@ test('provenance verifier fails closed for wrong refs, workflow paths and reposi
   try {
     const invalid = verifyBuildProvenance({
       directory: f.directory,
-      repository: 'attacker/repo',
+      repository: 'attacker',
       sourceRef: 'refs/heads/main',
       signerWorkflow: '../untrusted.yml',
       run: () => { calls += 1; return { status: 0, stdout: '[]' }; },

@@ -83,13 +83,16 @@ export function verifyBuildProvenance({
     return { ok: false, repository, sourceRef, signerWorkflow, verified: [], errors: [cause.message] };
   }
 
-  const verified = [];
   for (const subject of subjects) {
     try { validateArtifact(directory, subject.name, subject.maximumBytes); }
-    catch (cause) {
-      errors.push(cause.message);
-      continue;
-    }
+    catch (cause) { errors.push(cause.message); }
+  }
+  if (errors.length) {
+    return { ok: false, repository, sourceRef, signerWorkflow, verified: [], errors };
+  }
+
+  const verified = [];
+  for (const subject of subjects) {
     const args = [
       'attestation', 'verify', subject.name,
       '--repo', repository,
