@@ -53,7 +53,7 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 7. Check that the GitHub Release contains the tarball, SPDX SBOM and `SHA256SUMS`; verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
-Do not tag a version until the npm scope and trusted publisher match the workflow. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
+Do not tag a version until the npm scope and trusted publisher match the workflow. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
 
 ## PyPI
 

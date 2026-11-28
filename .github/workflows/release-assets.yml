@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
     steps:
@@ -56,6 +58,10 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: Independently verify the release artifact bundle
         run: node scripts/verify-release-artifacts.js dist
+      - name: Generate GitHub build provenance for release artifacts
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: 'dist/*'
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:
