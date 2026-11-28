@@ -1,0 +1,39 @@
+name: Build and publish GitHub release assets
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+permissions:
+  contents: write
+concurrency:
+  group: github-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Run release quality gates
+        run: npm run check
+      - name: Verify tag matches package version
+        run: node -e 'if (`v${require("./package.json").version}` !== process.env.GITHUB_REF_NAME) process.exit(1)'
+      - name: Build npm archive
+        run: npm pack --pack-destination dist
+      - name: Generate SPDX SBOM
+        run: npm sbom --sbom-format spdx > dist/forge.spdx.json
+      - name: Generate SHA-256 checksums
+        run: cd dist && sha256sum * > SHA256SUMS
+      - name: Publish GitHub release assets
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.tgz
+            dist/*.spdx.json
+            dist/SHA256SUMS
