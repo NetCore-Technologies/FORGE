@@ -65,7 +65,7 @@ jobs:
             exit 1
           fi
           cp "$RUNNER_TEMP/forge-good-signature.asc" "$signature"
-          FORGE_REQUIRE_ARTIFACT_SIGNATURES=true node scripts/verify-release-artifacts.js dist/release
+          FORGE_RELEASE_SIGNING_FINGERPRINT="$FORGE_APT_KEY_FINGERPRINT" FORGE_REQUIRE_ARTIFACT_SIGNATURES=true node scripts/verify-release-artifacts.js dist/release
       - name: Build signed APT metadata and verify signatures
         run: |
           set -euo pipefail
