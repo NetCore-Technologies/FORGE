@@ -1,0 +1,5127 @@
+{
+  "schemaVersion": 1,
+  "totalFeatures": 1000,
+  "completedFeatures": 19,
+  "domains": [
+    {
+      "number": 1,
+      "title": "Release engineering and delivery",
+      "features": [
+        {
+          "id": 1,
+          "complete": true,
+          "title": "Default-off release publishing switch"
+        },
+        {
+          "id": 2,
+          "complete": true,
+          "title": "Manual release-candidate preflight workflow"
+        },
+        {
+          "id": 3,
+          "complete": true,
+          "title": "Package manifest and lockfile parity verifier"
+        },
+        {
+          "id": 4,
+          "complete": true,
+          "title": "Published archive allowlist and path-safety inspection"
+        },
+        {
+          "id": 5,
+          "complete": true,
+          "title": "SPDX SBOM and checksum artifact generation"
+        },
+        {
+          "id": 6,
+          "complete": true,
+          "title": "Signed release-tag verification"
+        },
+        {
+          "id": 7,
+          "complete": true,
+          "title": "Annotated tag policy enforcement"
+        },
+        {
+          "id": 8,
+          "complete": false,
+          "title": "Release-branch ancestry validation"
+        },
+        {
+          "id": 9,
+          "complete": false,
+          "title": "Version monotonicity checks"
+        },
+        {
+          "id": 10,
+          "complete": false,
+          "title": "Prerelease channel classification"
+        },
+        {
+          "id": 11,
+          "complete": false,
+          "title": "Stable versus prerelease policy"
+        },
+        {
+          "id": 12,
+          "complete": false,
+          "title": "Release notes completeness gate"
+        },
+        {
+          "id": 13,
+          "complete": false,
+          "title": "Changelog fragment aggregation"
+        },
+        {
+          "id": 14,
+          "complete": false,
+          "title": "Automated changelog generation"
+        },
+        {
+          "id": 15,
+          "complete": false,
+          "title": "Breaking-change declaration checks"
+        },
+        {
+          "id": 16,
+          "complete": false,
+          "title": "Package size regression budget"
+        },
+        {
+          "id": 17,
+          "complete": false,
+          "title": "Archive reproducibility comparison"
+        },
+        {
+          "id": 18,
+          "complete": false,
+          "title": "Artifact digest manifest format"
+        },
+        {
+          "id": 19,
+          "complete": false,
+          "title": "Detached checksum signature generation"
+        },
+        {
+          "id": 20,
+          "complete": false,
+          "title": "Build provenance statement validation"
+        },
+        {
+          "id": 21,
+          "complete": false,
+          "title": "SLSA provenance policy evaluation"
+        },
+        {
+          "id": 22,
+          "complete": false,
+          "title": "Release artifact retention policy"
+        },
+        {
+          "id": 23,
+          "complete": false,
+          "title": "Artifact mirror and replication"
+        },
+        {
+          "id": 24,
+          "complete": false,
+          "title": "Registry availability preflight"
+        },
+        {
+          "id": 25,
+          "complete": false,
+          "title": "npm trusted-publisher configuration audit"
+        },
+        {
+          "id": 26,
+          "complete": false,
+          "title": "OIDC token audience validation"
+        },
+        {
+          "id": 27,
+          "complete": false,
+          "title": "Protected release environment checks"
+        },
+        {
+          "id": 28,
+          "complete": false,
+          "title": "Required reviewer approval evidence"
+        },
+        {
+          "id": 29,
+          "complete": false,
+          "title": "Two-person release authorization"
+        },
+        {
+          "id": 30,
+          "complete": false,
+          "title": "Release freeze windows"
+        },
+        {
+          "id": 31,
+          "complete": false,
+          "title": "Scheduled release preparation"
+        },
+        {
+          "id": 32,
+          "complete": false,
+          "title": "Release candidate promotion records"
+        },
+        {
+          "id": 33,
+          "complete": false,
+          "title": "Canary package publication mode"
+        },
+        {
+          "id": 34,
+          "complete": false,
+          "title": "Staged registry promotion"
+        },
+        {
+          "id": 35,
+          "complete": false,
+          "title": "Release rollback manifest"
+        },
+        {
+          "id": 36,
+          "complete": false,
+          "title": "Previous-version restoration guide"
+        },
+        {
+          "id": 37,
+          "complete": false,
+          "title": "Deprecation notice generation"
+        },
+        {
+          "id": 38,
+          "complete": false,
+          "title": "Support-window metadata"
+        },
+        {
+          "id": 39,
+          "complete": false,
+          "title": "Release compatibility matrix"
+        },
+        {
+          "id": 40,
+          "complete": false,
+          "title": "Cross-platform archive verification"
+        },
+        {
+          "id": 41,
+          "complete": false,
+          "title": "Container digest promotion"
+        },
+        {
+          "id": 42,
+          "complete": false,
+          "title": "Container signature verification"
+        },
+        {
+          "id": 43,
+          "complete": false,
+          "title": "Multi-architecture manifest validation"
+        },
+        {
+          "id": 44,
+          "complete": false,
+          "title": "Release SBOM vulnerability gate"
+        },
+        {
+          "id": 45,
+          "complete": false,
+          "title": "License policy release gate"
+        },
+        {
+          "id": 46,
+          "complete": false,
+          "title": "Artifact malware scan integration"
+        },
+        {
+          "id": 47,
+          "complete": false,
+          "title": "Release attestation download verifier"
+        },
+        {
+          "id": 48,
+          "complete": false,
+          "title": "Post-release smoke-test plan"
+        },
+        {
+          "id": 49,
+          "complete": false,
+          "title": "Release health observation window"
+        },
+        {
+          "id": 50,
+          "complete": false,
+          "title": "Release readiness dashboard"
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Verification orchestration engine",
+      "features": [
+        {
+          "id": 51,
+          "complete": false,
+          "title": "Manifest-driven check discovery"
+        },
+        {
+          "id": 52,
+          "complete": false,
+          "title": "Serializable verification plans"
+        },
+        {
+          "id": 53,
+          "complete": false,
+          "title": "Dependency-aware step ordering"
+        },
+        {
+          "id": 54,
+          "complete": false,
+          "title": "Conditional check execution"
+        },
+        {
+          "id": 55,
+          "complete": false,
+          "title": "Profile-specific command allowlists"
+        },
+        {
+          "id": 56,
+          "complete": true,
+          "title": "Per-step execution timeouts"
+        },
+        {
+          "id": 57,
+          "complete": false,
+          "title": "Cancellation propagation across child processes"
+        },
+        {
+          "id": 58,
+          "complete": false,
+          "title": "Bounded process output capture"
+        },
+        {
+          "id": 59,
+          "complete": false,
+          "title": "Structured live execution events"
+        },
+        {
+          "id": 60,
+          "complete": false,
+          "title": "Normalized exit-code classification"
+        },
+        {
+          "id": 61,
+          "complete": false,
+          "title": "Transient-failure retry policy"
+        },
+        {
+          "id": 62,
+          "complete": false,
+          "title": "Per-step retry budgets"
+        },
+        {
+          "id": 63,
+          "complete": false,
+          "title": "Exponential backoff with jitter"
+        },
+        {
+          "id": 64,
+          "complete": false,
+          "title": "Global concurrency limits"
+        },
+        {
+          "id": 65,
+          "complete": false,
+          "title": "Per-project resource budgets"
+        },
+        {
+          "id": 66,
+          "complete": false,
+          "title": "Deterministic environment snapshots"
+        },
+        {
+          "id": 67,
+          "complete": false,
+          "title": "Secret-aware environment redaction"
+        },
+        {
+          "id": 68,
+          "complete": false,
+          "title": "Environment variable allowlists"
+        },
+        {
+          "id": 69,
+          "complete": false,
+          "title": "Toolchain version pinning"
+        },
+        {
+          "id": 70,
+          "complete": false,
+          "title": "Lockfile integrity preflight"
+        },
+        {
+          "id": 71,
+          "complete": false,
+          "title": "Isolated temporary workspaces"
+        },
+        {
+          "id": 72,
+          "complete": false,
+          "title": "Read-only verification mode"
+        },
+        {
+          "id": 73,
+          "complete": false,
+          "title": "Offline verification mode"
+        },
+        {
+          "id": 74,
+          "complete": false,
+          "title": "Hermetic runner integration"
+        },
+        {
+          "id": 75,
+          "complete": false,
+          "title": "Dependency cache checksum validation"
+        },
+        {
+          "id": 76,
+          "complete": false,
+          "title": "Explainable cache-key generation"
+        },
+        {
+          "id": 77,
+          "complete": false,
+          "title": "Safe cache invalidation"
+        },
+        {
+          "id": 78,
+          "complete": false,
+          "title": "Age-based cache pruning"
+        },
+        {
+          "id": 79,
+          "complete": false,
+          "title": "Change-aware check selection"
+        },
+        {
+          "id": 80,
+          "complete": false,
+          "title": "Git diff impact analysis"
+        },
+        {
+          "id": 81,
+          "complete": false,
+          "title": "Monorepo task dependency graph"
+        },
+        {
+          "id": 82,
+          "complete": false,
+          "title": "Workspace package discovery"
+        },
+        {
+          "id": 83,
+          "complete": false,
+          "title": "Incremental test selection"
+        },
+        {
+          "id": 84,
+          "complete": false,
+          "title": "Parallel test sharding"
+        },
+        {
+          "id": 85,
+          "complete": false,
+          "title": "Shard result aggregation"
+        },
+        {
+          "id": 86,
+          "complete": true,
+          "title": "Failed-step-only reruns"
+        },
+        {
+          "id": 87,
+          "complete": true,
+          "title": "User-selected step reruns"
+        },
+        {
+          "id": 88,
+          "complete": false,
+          "title": "Flaky-test quarantine workflow"
+        },
+        {
+          "id": 89,
+          "complete": false,
+          "title": "Flaky-test detection algorithm"
+        },
+        {
+          "id": 90,
+          "complete": false,
+          "title": "Historical baseline comparison"
+        },
+        {
+          "id": 91,
+          "complete": false,
+          "title": "Regression threshold gates"
+        },
+        {
+          "id": 92,
+          "complete": false,
+          "title": "Check severity scoring"
+        },
+        {
+          "id": 93,
+          "complete": false,
+          "title": "Inherited verification profiles"
+        },
+        {
+          "id": 94,
+          "complete": false,
+          "title": "User-defined verification profiles"
+        },
+        {
+          "id": 95,
+          "complete": false,
+          "title": "Reusable verification check packs"
+        },
+        {
+          "id": 96,
+          "complete": false,
+          "title": "Pre-verification hooks"
+        },
+        {
+          "id": 97,
+          "complete": false,
+          "title": "Post-verification hooks"
+        },
+        {
+          "id": 98,
+          "complete": false,
+          "title": "Manual approval checkpoints"
+        },
+        {
+          "id": 99,
+          "complete": false,
+          "title": "Verification run attestations"
+        },
+        {
+          "id": 100,
+          "complete": false,
+          "title": "Plan and result export"
+        }
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Language, framework and quality adapters",
+      "features": [
+        {
+          "id": 101,
+          "complete": true,
+          "title": "TypeScript compiler adapter"
+        },
+        {
+          "id": 102,
+          "complete": false,
+          "title": "JavaScript runtime test adapter"
+        },
+        {
+          "id": 103,
+          "complete": false,
+          "title": "ESLint configuration discovery"
+        },
+        {
+          "id": 104,
+          "complete": false,
+          "title": "Prettier formatting adapter"
+        },
+        {
+          "id": 105,
+          "complete": false,
+          "title": "Biome lint and format adapter"
+        },
+        {
+          "id": 106,
+          "complete": false,
+          "title": "Vitest test adapter"
+        },
+        {
+          "id": 107,
+          "complete": false,
+          "title": "Jest test adapter"
+        },
+        {
+          "id": 108,
+          "complete": false,
+          "title": "Playwright test adapter"
+        },
+        {
+          "id": 109,
+          "complete": false,
+          "title": "Cypress test adapter"
+        },
+        {
+          "id": 110,
+          "complete": false,
+          "title": "Node.js built-in test adapter"
+        },
+        {
+          "id": 111,
+          "complete": false,
+          "title": "pnpm workspace adapter"
+        },
+        {
+          "id": 112,
+          "complete": false,
+          "title": "Yarn workspace adapter"
+        },
+        {
+          "id": 113,
+          "complete": false,
+          "title": "Bun workspace adapter"
+        },
+        {
+          "id": 114,
+          "complete": true,
+          "title": "Python pytest adapter"
+        },
+        {
+          "id": 115,
+          "complete": false,
+          "title": "Python unittest adapter"
+        },
+        {
+          "id": 116,
+          "complete": false,
+          "title": "Ruff lint adapter"
+        },
+        {
+          "id": 117,
+          "complete": false,
+          "title": "Mypy type-check adapter"
+        },
+        {
+          "id": 118,
+          "complete": false,
+          "title": "Pyright type-check adapter"
+        },
+        {
+          "id": 119,
+          "complete": false,
+          "title": "Pylint compatibility adapter"
+        },
+        {
+          "id": 120,
+          "complete": false,
+          "title": "Coverage.py report adapter"
+        },
+        {
+          "id": 121,
+          "complete": false,
+          "title": "Poetry project adapter"
+        },
+        {
+          "id": 122,
+          "complete": false,
+          "title": "uv project adapter"
+        },
+        {
+          "id": 123,
+          "complete": false,
+          "title": "PDM project adapter"
+        },
+        {
+          "id": 124,
+          "complete": false,
+          "title": "Django project profile"
+        },
+        {
+          "id": 125,
+          "complete": false,
+          "title": "FastAPI project profile"
+        },
+        {
+          "id": 126,
+          "complete": false,
+          "title": "Flask project profile"
+        },
+        {
+          "id": 127,
+          "complete": true,
+          "title": "Go test adapter"
+        },
+        {
+          "id": 128,
+          "complete": true,
+          "title": "Go vet adapter"
+        },
+        {
+          "id": 129,
+          "complete": false,
+          "title": "golangci-lint adapter"
+        },
+        {
+          "id": 130,
+          "complete": false,
+          "title": "Go coverage adapter"
+        },
+        {
+          "id": 131,
+          "complete": false,
+          "title": "Golang workspace discovery"
+        },
+        {
+          "id": 132,
+          "complete": true,
+          "title": "Rust Cargo test adapter"
+        },
+        {
+          "id": 133,
+          "complete": true,
+          "title": "Cargo fmt adapter"
+        },
+        {
+          "id": 134,
+          "complete": false,
+          "title": "Clippy lint adapter"
+        },
+        {
+          "id": 135,
+          "complete": false,
+          "title": "Cargo audit adapter"
+        },
+        {
+          "id": 136,
+          "complete": true,
+          "title": "Java Maven test adapter"
+        },
+        {
+          "id": 137,
+          "complete": true,
+          "title": "Gradle verification adapter"
+        },
+        {
+          "id": 138,
+          "complete": false,
+          "title": "JUnit result ingestion"
+        },
+        {
+          "id": 139,
+          "complete": false,
+          "title": "Checkstyle adapter"
+        },
+        {
+          "id": 140,
+          "complete": false,
+          "title": "SpotBugs adapter"
+        },
+        {
+          "id": 141,
+          "complete": false,
+          "title": "Kotlin Gradle adapter"
+        },
+        {
+          "id": 142,
+          "complete": false,
+          "title": "Ruby RSpec adapter"
+        },
+        {
+          "id": 143,
+          "complete": false,
+          "title": "Ruby Minitest adapter"
+        },
+        {
+          "id": 144,
+          "complete": false,
+          "title": "RuboCop adapter"
+        },
+        {
+          "id": 145,
+          "complete": false,
+          "title": "Bundler audit adapter"
+        },
+        {
+          "id": 146,
+          "complete": false,
+          "title": "PHPUnit adapter"
+        },
+        {
+          "id": 147,
+          "complete": false,
+          "title": "PHPStan adapter"
+        },
+        {
+          "id": 148,
+          "complete": false,
+          "title": "Composer audit adapter"
+        },
+        {
+          "id": 149,
+          "complete": false,
+          "title": "Dotnet test adapter"
+        },
+        {
+          "id": 150,
+          "complete": false,
+          "title": "MSBuild build adapter"
+        }
+      ]
+    },
+    {
+      "number": 4,
+      "title": "Git and repository intelligence",
+      "features": [
+        {
+          "id": 151,
+          "complete": false,
+          "title": "Git worktree discovery"
+        },
+        {
+          "id": 152,
+          "complete": false,
+          "title": "Nested repository detection"
+        },
+        {
+          "id": 153,
+          "complete": false,
+          "title": "Detached-head diagnostics"
+        },
+        {
+          "id": 154,
+          "complete": false,
+          "title": "Dirty-tree impact summaries"
+        },
+        {
+          "id": 155,
+          "complete": false,
+          "title": "Untracked-file risk reporting"
+        },
+        {
+          "id": 156,
+          "complete": false,
+          "title": "Branch divergence analysis"
+        },
+        {
+          "id": 157,
+          "complete": false,
+          "title": "Upstream tracking validation"
+        },
+        {
+          "id": 158,
+          "complete": false,
+          "title": "Merge-base discovery"
+        },
+        {
+          "id": 159,
+          "complete": false,
+          "title": "Changed-file classification"
+        },
+        {
+          "id": 160,
+          "complete": false,
+          "title": "Rename-aware change mapping"
+        },
+        {
+          "id": 161,
+          "complete": false,
+          "title": "Commit message policy checks"
+        },
+        {
+          "id": 162,
+          "complete": false,
+          "title": "Conventional commit validation"
+        },
+        {
+          "id": 163,
+          "complete": false,
+          "title": "Commit signature inspection"
+        },
+        {
+          "id": 164,
+          "complete": false,
+          "title": "Author identity consistency checks"
+        },
+        {
+          "id": 165,
+          "complete": false,
+          "title": "Commit range verification"
+        },
+        {
+          "id": 166,
+          "complete": false,
+          "title": "Merge conflict preflight"
+        },
+        {
+          "id": 167,
+          "complete": false,
+          "title": "Rebase conflict prediction"
+        },
+        {
+          "id": 168,
+          "complete": false,
+          "title": "Merge queue readiness report"
+        },
+        {
+          "id": 169,
+          "complete": false,
+          "title": "Protected branch policy inspection"
+        },
+        {
+          "id": 170,
+          "complete": false,
+          "title": "Repository ownership map"
+        },
+        {
+          "id": 171,
+          "complete": false,
+          "title": "CODEOWNERS syntax validation"
+        },
+        {
+          "id": 172,
+          "complete": false,
+          "title": "Ownership coverage analysis"
+        },
+        {
+          "id": 173,
+          "complete": false,
+          "title": "Review assignment recommendations"
+        },
+        {
+          "id": 174,
+          "complete": false,
+          "title": "Pull request metadata ingestion"
+        },
+        {
+          "id": 175,
+          "complete": false,
+          "title": "Pull request check summarization"
+        },
+        {
+          "id": 176,
+          "complete": false,
+          "title": "Review thread change detection"
+        },
+        {
+          "id": 177,
+          "complete": false,
+          "title": "Stale approval detection"
+        },
+        {
+          "id": 178,
+          "complete": false,
+          "title": "Required-review evidence capture"
+        },
+        {
+          "id": 179,
+          "complete": false,
+          "title": "PR template completeness checks"
+        },
+        {
+          "id": 180,
+          "complete": false,
+          "title": "Issue reference validation"
+        },
+        {
+          "id": 181,
+          "complete": false,
+          "title": "Linked issue state validation"
+        },
+        {
+          "id": 182,
+          "complete": false,
+          "title": "Release-note label extraction"
+        },
+        {
+          "id": 183,
+          "complete": false,
+          "title": "Repository license compatibility graph"
+        },
+        {
+          "id": 184,
+          "complete": false,
+          "title": "Submodule integrity checks"
+        },
+        {
+          "id": 185,
+          "complete": false,
+          "title": "Git LFS pointer validation"
+        },
+        {
+          "id": 186,
+          "complete": false,
+          "title": "Large-file introduction alerts"
+        },
+        {
+          "id": 187,
+          "complete": false,
+          "title": "Sensitive file change alerts"
+        },
+        {
+          "id": 188,
+          "complete": false,
+          "title": "Secret-pattern change scanning"
+        },
+        {
+          "id": 189,
+          "complete": false,
+          "title": "Generated-file diff classification"
+        },
+        {
+          "id": 190,
+          "complete": false,
+          "title": "API surface change detection"
+        },
+        {
+          "id": 191,
+          "complete": false,
+          "title": "Public symbol compatibility report"
+        },
+        {
+          "id": 192,
+          "complete": false,
+          "title": "Database migration change detection"
+        },
+        {
+          "id": 193,
+          "complete": false,
+          "title": "Infrastructure change classification"
+        },
+        {
+          "id": 194,
+          "complete": false,
+          "title": "Dependency update risk scoring"
+        },
+        {
+          "id": 195,
+          "complete": false,
+          "title": "Cross-repository dependency mapping"
+        },
+        {
+          "id": 196,
+          "complete": false,
+          "title": "Branch freshness notifications"
+        },
+        {
+          "id": 197,
+          "complete": false,
+          "title": "Commit-to-build traceability"
+        },
+        {
+          "id": 198,
+          "complete": false,
+          "title": "Commit-to-release traceability"
+        },
+        {
+          "id": 199,
+          "complete": false,
+          "title": "Repository health score history"
+        },
+        {
+          "id": 200,
+          "complete": false,
+          "title": "Repository onboarding assessment"
+        }
+      ]
+    },
+    {
+      "number": 5,
+      "title": "CI/CD and automation integrations",
+      "features": [
+        {
+          "id": 201,
+          "complete": false,
+          "title": "GitHub Actions run ingestion"
+        },
+        {
+          "id": 202,
+          "complete": false,
+          "title": "GitHub workflow dispatch adapter"
+        },
+        {
+          "id": 203,
+          "complete": false,
+          "title": "GitHub check-run publishing"
+        },
+        {
+          "id": 204,
+          "complete": false,
+          "title": "GitHub deployment status adapter"
+        },
+        {
+          "id": 205,
+          "complete": false,
+          "title": "GitHub merge queue integration"
+        },
+        {
+          "id": 206,
+          "complete": false,
+          "title": "GitHub ruleset diagnostics"
+        },
+        {
+          "id": 207,
+          "complete": false,
+          "title": "GitHub environment approval visibility"
+        },
+        {
+          "id": 208,
+          "complete": false,
+          "title": "GitHub artifact download adapter"
+        },
+        {
+          "id": 209,
+          "complete": false,
+          "title": "GitHub release metadata integration"
+        },
+        {
+          "id": 210,
+          "complete": false,
+          "title": "GitHub App permission auditor"
+        },
+        {
+          "id": 211,
+          "complete": false,
+          "title": "GitLab pipeline ingestion"
+        },
+        {
+          "id": 212,
+          "complete": false,
+          "title": "GitLab pipeline trigger adapter"
+        },
+        {
+          "id": 213,
+          "complete": false,
+          "title": "GitLab merge request checks"
+        },
+        {
+          "id": 214,
+          "complete": false,
+          "title": "GitLab environment deployment tracking"
+        },
+        {
+          "id": 215,
+          "complete": false,
+          "title": "GitLab artifact ingestion"
+        },
+        {
+          "id": 216,
+          "complete": false,
+          "title": "Bitbucket pipeline integration"
+        },
+        {
+          "id": 217,
+          "complete": false,
+          "title": "Azure Pipelines integration"
+        },
+        {
+          "id": 218,
+          "complete": false,
+          "title": "Jenkins job integration"
+        },
+        {
+          "id": 219,
+          "complete": false,
+          "title": "Buildkite pipeline integration"
+        },
+        {
+          "id": 220,
+          "complete": false,
+          "title": "CircleCI workflow integration"
+        },
+        {
+          "id": 221,
+          "complete": false,
+          "title": "TeamCity build integration"
+        },
+        {
+          "id": 222,
+          "complete": false,
+          "title": "Drone CI integration"
+        },
+        {
+          "id": 223,
+          "complete": false,
+          "title": "Woodpecker CI integration"
+        },
+        {
+          "id": 224,
+          "complete": false,
+          "title": "Argo Workflows integration"
+        },
+        {
+          "id": 225,
+          "complete": false,
+          "title": "Tekton pipeline integration"
+        },
+        {
+          "id": 226,
+          "complete": false,
+          "title": "Dagger pipeline integration"
+        },
+        {
+          "id": 227,
+          "complete": false,
+          "title": "Concourse pipeline integration"
+        },
+        {
+          "id": 228,
+          "complete": false,
+          "title": "Reusable CI workflow templates"
+        },
+        {
+          "id": 229,
+          "complete": false,
+          "title": "Workflow input schema validation"
+        },
+        {
+          "id": 230,
+          "complete": false,
+          "title": "Workflow permission regression checks"
+        },
+        {
+          "id": 231,
+          "complete": false,
+          "title": "Runner image drift detection"
+        },
+        {
+          "id": 232,
+          "complete": false,
+          "title": "Runner capability inventory"
+        },
+        {
+          "id": 233,
+          "complete": false,
+          "title": "Runner label policy validation"
+        },
+        {
+          "id": 234,
+          "complete": false,
+          "title": "Self-hosted runner isolation checks"
+        },
+        {
+          "id": 235,
+          "complete": false,
+          "title": "Runner ephemeral lifecycle checks"
+        },
+        {
+          "id": 236,
+          "complete": false,
+          "title": "OIDC trust relationship inspection"
+        },
+        {
+          "id": 237,
+          "complete": false,
+          "title": "CI secret exposure audit"
+        },
+        {
+          "id": 238,
+          "complete": false,
+          "title": "Masked-output verification"
+        },
+        {
+          "id": 239,
+          "complete": false,
+          "title": "Artifact retention policy checks"
+        },
+        {
+          "id": 240,
+          "complete": false,
+          "title": "Pipeline duration trend ingestion"
+        },
+        {
+          "id": 241,
+          "complete": false,
+          "title": "Workflow failure clustering"
+        },
+        {
+          "id": 242,
+          "complete": false,
+          "title": "Automatic flaky-job rerun"
+        },
+        {
+          "id": 243,
+          "complete": false,
+          "title": "Safe failed-job retry limits"
+        },
+        {
+          "id": 244,
+          "complete": false,
+          "title": "CI cost attribution adapter"
+        },
+        {
+          "id": 245,
+          "complete": false,
+          "title": "Cross-provider status aggregation"
+        },
+        {
+          "id": 246,
+          "complete": false,
+          "title": "Deployment freeze enforcement"
+        },
+        {
+          "id": 247,
+          "complete": false,
+          "title": "Deployment approval evidence"
+        },
+        {
+          "id": 248,
+          "complete": false,
+          "title": "Progressive delivery gate adapter"
+        },
+        {
+          "id": 249,
+          "complete": false,
+          "title": "Rollback trigger integration"
+        },
+        {
+          "id": 250,
+          "complete": false,
+          "title": "CI/CD and automation integrations edge-case recovery and compatibility regression suite 50"
+        }
+      ]
+    },
+    {
+      "number": 6,
+      "title": "Security and software supply chain",
+      "features": [
+        {
+          "id": 251,
+          "complete": false,
+          "title": "Secret scanning with verified findings"
+        },
+        {
+          "id": 252,
+          "complete": false,
+          "title": "Entropy-aware secret detection"
+        },
+        {
+          "id": 253,
+          "complete": false,
+          "title": "Credential file denylist enforcement"
+        },
+        {
+          "id": 254,
+          "complete": false,
+          "title": "Private-key material detection"
+        },
+        {
+          "id": 255,
+          "complete": false,
+          "title": "Token format recognizers"
+        },
+        {
+          "id": 256,
+          "complete": false,
+          "title": "Secret history scanning"
+        },
+        {
+          "id": 257,
+          "complete": false,
+          "title": "Dependency vulnerability ingestion"
+        },
+        {
+          "id": 258,
+          "complete": false,
+          "title": "OSV vulnerability database adapter"
+        },
+        {
+          "id": 259,
+          "complete": false,
+          "title": "GitHub Advisory Database adapter"
+        },
+        {
+          "id": 260,
+          "complete": false,
+          "title": "npm audit result normalization"
+        },
+        {
+          "id": 261,
+          "complete": false,
+          "title": "License inventory generation"
+        },
+        {
+          "id": 262,
+          "complete": false,
+          "title": "License compatibility policy"
+        },
+        {
+          "id": 263,
+          "complete": false,
+          "title": "Transitive dependency explainability"
+        },
+        {
+          "id": 264,
+          "complete": false,
+          "title": "Dependency provenance inspection"
+        },
+        {
+          "id": 265,
+          "complete": false,
+          "title": "Lockfile change risk scoring"
+        },
+        {
+          "id": 266,
+          "complete": false,
+          "title": "Typosquatting signal detection"
+        },
+        {
+          "id": 267,
+          "complete": false,
+          "title": "Malicious package indicator checks"
+        },
+        {
+          "id": 268,
+          "complete": false,
+          "title": "Maintainer change anomaly review"
+        },
+        {
+          "id": 269,
+          "complete": false,
+          "title": "Package age policy checks"
+        },
+        {
+          "id": 270,
+          "complete": false,
+          "title": "Unpinned dependency detection"
+        },
+        {
+          "id": 271,
+          "complete": false,
+          "title": "Untrusted install script inventory"
+        },
+        {
+          "id": 272,
+          "complete": false,
+          "title": "Postinstall execution warnings"
+        },
+        {
+          "id": 273,
+          "complete": false,
+          "title": "Container base-image vulnerability review"
+        },
+        {
+          "id": 274,
+          "complete": false,
+          "title": "Dockerfile security policy"
+        },
+        {
+          "id": 275,
+          "complete": false,
+          "title": "Image layer secret detection"
+        },
+        {
+          "id": 276,
+          "complete": false,
+          "title": "Image package inventory"
+        },
+        {
+          "id": 277,
+          "complete": false,
+          "title": "SBOM format conversion"
+        },
+        {
+          "id": 278,
+          "complete": false,
+          "title": "SPDX validation"
+        },
+        {
+          "id": 279,
+          "complete": false,
+          "title": "CycloneDX validation"
+        },
+        {
+          "id": 280,
+          "complete": false,
+          "title": "Vulnerability exception registry"
+        },
+        {
+          "id": 281,
+          "complete": false,
+          "title": "Time-bound security waivers"
+        },
+        {
+          "id": 282,
+          "complete": false,
+          "title": "CVE remediation tracking"
+        },
+        {
+          "id": 283,
+          "complete": false,
+          "title": "Patch availability assessment"
+        },
+        {
+          "id": 284,
+          "complete": false,
+          "title": "Reachability-aware vulnerability triage"
+        },
+        {
+          "id": 285,
+          "complete": false,
+          "title": "Static analysis provider adapters"
+        },
+        {
+          "id": 286,
+          "complete": false,
+          "title": "SARIF ingestion and normalization"
+        },
+        {
+          "id": 287,
+          "complete": false,
+          "title": "CodeQL alert ingestion"
+        },
+        {
+          "id": 288,
+          "complete": false,
+          "title": "Semgrep result ingestion"
+        },
+        {
+          "id": 289,
+          "complete": false,
+          "title": "Trivy scan integration"
+        },
+        {
+          "id": 290,
+          "complete": false,
+          "title": "Grype scan integration"
+        },
+        {
+          "id": 291,
+          "complete": false,
+          "title": "Hadolint integration"
+        },
+        {
+          "id": 292,
+          "complete": false,
+          "title": "OpenSSF Scorecard ingestion"
+        },
+        {
+          "id": 293,
+          "complete": false,
+          "title": "Security posture trend reporting"
+        },
+        {
+          "id": 294,
+          "complete": false,
+          "title": "Threat model template generation"
+        },
+        {
+          "id": 295,
+          "complete": false,
+          "title": "Attack surface inventory"
+        },
+        {
+          "id": 296,
+          "complete": false,
+          "title": "Security regression test catalog"
+        },
+        {
+          "id": 297,
+          "complete": false,
+          "title": "Policy-as-code security checks"
+        },
+        {
+          "id": 298,
+          "complete": false,
+          "title": "Signed artifact verification"
+        },
+        {
+          "id": 299,
+          "complete": false,
+          "title": "Key rotation evidence"
+        },
+        {
+          "id": 300,
+          "complete": false,
+          "title": "Incident response evidence export"
+        }
+      ]
+    },
+    {
+      "number": 7,
+      "title": "Policy engine and execution guardrails",
+      "features": [
+        {
+          "id": 301,
+          "complete": false,
+          "title": "Policy schema version migration"
+        },
+        {
+          "id": 302,
+          "complete": false,
+          "title": "Typed policy validation errors"
+        },
+        {
+          "id": 303,
+          "complete": false,
+          "title": "Policy inheritance and overrides"
+        },
+        {
+          "id": 304,
+          "complete": false,
+          "title": "Environment-scoped policies"
+        },
+        {
+          "id": 305,
+          "complete": false,
+          "title": "Repository-scoped policy packs"
+        },
+        {
+          "id": 306,
+          "complete": false,
+          "title": "Team policy distribution"
+        },
+        {
+          "id": 307,
+          "complete": false,
+          "title": "Policy signature verification"
+        },
+        {
+          "id": 308,
+          "complete": false,
+          "title": "Policy source trust levels"
+        },
+        {
+          "id": 309,
+          "complete": false,
+          "title": "Deny-overrides matching guarantees"
+        },
+        {
+          "id": 310,
+          "complete": false,
+          "title": "Deterministic wildcard specificity"
+        },
+        {
+          "id": 311,
+          "complete": false,
+          "title": "Regex-free safe pattern engine"
+        },
+        {
+          "id": 312,
+          "complete": false,
+          "title": "Policy decision simulation matrix"
+        },
+        {
+          "id": 313,
+          "complete": false,
+          "title": "Bulk policy evaluation API"
+        },
+        {
+          "id": 314,
+          "complete": false,
+          "title": "Policy decision cache with expiry"
+        },
+        {
+          "id": 315,
+          "complete": false,
+          "title": "Cache invalidation on policy change"
+        },
+        {
+          "id": 316,
+          "complete": false,
+          "title": "Policy change diff viewer"
+        },
+        {
+          "id": 317,
+          "complete": false,
+          "title": "Policy approval workflow"
+        },
+        {
+          "id": 318,
+          "complete": false,
+          "title": "Policy rollback snapshots"
+        },
+        {
+          "id": 319,
+          "complete": false,
+          "title": "Policy linting rules"
+        },
+        {
+          "id": 320,
+          "complete": false,
+          "title": "Policy test fixture runner"
+        },
+        {
+          "id": 321,
+          "complete": false,
+          "title": "Policy coverage measurement"
+        },
+        {
+          "id": 322,
+          "complete": false,
+          "title": "Unmatched rule detection"
+        },
+        {
+          "id": 323,
+          "complete": false,
+          "title": "Shadowed rule detection"
+        },
+        {
+          "id": 324,
+          "complete": false,
+          "title": "Expired exception detection"
+        },
+        {
+          "id": 325,
+          "complete": false,
+          "title": "Exception owner enforcement"
+        },
+        {
+          "id": 326,
+          "complete": false,
+          "title": "Exception justification requirements"
+        },
+        {
+          "id": 327,
+          "complete": false,
+          "title": "Exception expiry reminders"
+        },
+        {
+          "id": 328,
+          "complete": false,
+          "title": "Time-windowed tool permissions"
+        },
+        {
+          "id": 329,
+          "complete": false,
+          "title": "Command argument constraints"
+        },
+        {
+          "id": 330,
+          "complete": false,
+          "title": "Filesystem path scope policies"
+        },
+        {
+          "id": 331,
+          "complete": false,
+          "title": "Network destination allowlists"
+        },
+        {
+          "id": 332,
+          "complete": false,
+          "title": "Host and port restrictions"
+        },
+        {
+          "id": 333,
+          "complete": false,
+          "title": "Process execution boundaries"
+        },
+        {
+          "id": 334,
+          "complete": false,
+          "title": "Environment secret access policy"
+        },
+        {
+          "id": 335,
+          "complete": false,
+          "title": "Data classification labels"
+        },
+        {
+          "id": 336,
+          "complete": false,
+          "title": "Outbound data egress controls"
+        },
+        {
+          "id": 337,
+          "complete": false,
+          "title": "Resource quota enforcement"
+        },
+        {
+          "id": 338,
+          "complete": false,
+          "title": "Per-tool rate limits"
+        },
+        {
+          "id": 339,
+          "complete": false,
+          "title": "Policy evaluation telemetry"
+        },
+        {
+          "id": 340,
+          "complete": false,
+          "title": "Explainable enforcement errors"
+        },
+        {
+          "id": 341,
+          "complete": false,
+          "title": "Policy decision audit chaining"
+        },
+        {
+          "id": 342,
+          "complete": false,
+          "title": "Native MCP tool interceptors"
+        },
+        {
+          "id": 343,
+          "complete": false,
+          "title": "Agent framework policy adapters"
+        },
+        {
+          "id": 344,
+          "complete": false,
+          "title": "Plugin permission manifest checks"
+        },
+        {
+          "id": 345,
+          "complete": false,
+          "title": "Sandbox backend integration"
+        },
+        {
+          "id": 346,
+          "complete": false,
+          "title": "OS permission profile adapters"
+        },
+        {
+          "id": 347,
+          "complete": false,
+          "title": "Container isolation policy"
+        },
+        {
+          "id": 348,
+          "complete": false,
+          "title": "Read-only execution capabilities"
+        },
+        {
+          "id": 349,
+          "complete": false,
+          "title": "Human approval for destructive actions"
+        },
+        {
+          "id": 350,
+          "complete": false,
+          "title": "Policy conformance certification"
+        }
+      ]
+    },
+    {
+      "number": 8,
+      "title": "Webhooks, events and external systems",
+      "features": [
+        {
+          "id": 351,
+          "complete": false,
+          "title": "HTTP webhook receiver service"
+        },
+        {
+          "id": 352,
+          "complete": false,
+          "title": "Configurable webhook endpoint registry"
+        },
+        {
+          "id": 353,
+          "complete": false,
+          "title": "Per-endpoint signing secrets"
+        },
+        {
+          "id": 354,
+          "complete": false,
+          "title": "Secret rotation without downtime"
+        },
+        {
+          "id": 355,
+          "complete": false,
+          "title": "Timestamped HMAC verification"
+        },
+        {
+          "id": 356,
+          "complete": false,
+          "title": "Replay cache capacity policies"
+        },
+        {
+          "id": 357,
+          "complete": false,
+          "title": "Replay cache persistence adapters"
+        },
+        {
+          "id": 358,
+          "complete": false,
+          "title": "Delivery identifier normalization"
+        },
+        {
+          "id": 359,
+          "complete": false,
+          "title": "Duplicate event suppression"
+        },
+        {
+          "id": 360,
+          "complete": false,
+          "title": "Webhook payload schema registry"
+        },
+        {
+          "id": 361,
+          "complete": false,
+          "title": "JSON Schema event validation"
+        },
+        {
+          "id": 362,
+          "complete": false,
+          "title": "Event version negotiation"
+        },
+        {
+          "id": 363,
+          "complete": false,
+          "title": "Payload size policy profiles"
+        },
+        {
+          "id": 364,
+          "complete": false,
+          "title": "Content-type allowlists"
+        },
+        {
+          "id": 365,
+          "complete": false,
+          "title": "Request header normalization"
+        },
+        {
+          "id": 366,
+          "complete": false,
+          "title": "Request body hashing"
+        },
+        {
+          "id": 367,
+          "complete": false,
+          "title": "Constant-time signature comparison tests"
+        },
+        {
+          "id": 368,
+          "complete": false,
+          "title": "Timestamp drift monitoring"
+        },
+        {
+          "id": 369,
+          "complete": false,
+          "title": "Clock skew diagnostics"
+        },
+        {
+          "id": 370,
+          "complete": false,
+          "title": "Event delivery retry schedules"
+        },
+        {
+          "id": 371,
+          "complete": false,
+          "title": "Exponential delivery backoff"
+        },
+        {
+          "id": 372,
+          "complete": false,
+          "title": "Dead-letter event queue"
+        },
+        {
+          "id": 373,
+          "complete": false,
+          "title": "Dead-letter inspection CLI"
+        },
+        {
+          "id": 374,
+          "complete": false,
+          "title": "Dead-letter replay approval"
+        },
+        {
+          "id": 375,
+          "complete": false,
+          "title": "Idempotency key management"
+        },
+        {
+          "id": 376,
+          "complete": false,
+          "title": "Outbound webhook subscriptions"
+        },
+        {
+          "id": 377,
+          "complete": false,
+          "title": "Outbound request signing"
+        },
+        {
+          "id": 378,
+          "complete": false,
+          "title": "Per-destination delivery policy"
+        },
+        {
+          "id": 379,
+          "complete": false,
+          "title": "TLS certificate validation"
+        },
+        {
+          "id": 380,
+          "complete": false,
+          "title": "Webhook DNS rebinding defense"
+        },
+        {
+          "id": 381,
+          "complete": false,
+          "title": "Private network destination blocking"
+        },
+        {
+          "id": 382,
+          "complete": false,
+          "title": "Redirect policy enforcement"
+        },
+        {
+          "id": 383,
+          "complete": false,
+          "title": "Outbound response size limits"
+        },
+        {
+          "id": 384,
+          "complete": false,
+          "title": "Delivery timeout controls"
+        },
+        {
+          "id": 385,
+          "complete": false,
+          "title": "Per-endpoint concurrency limits"
+        },
+        {
+          "id": 386,
+          "complete": false,
+          "title": "Event ordering guarantees"
+        },
+        {
+          "id": 387,
+          "complete": false,
+          "title": "Partitioned event streams"
+        },
+        {
+          "id": 388,
+          "complete": false,
+          "title": "Event schema compatibility checks"
+        },
+        {
+          "id": 389,
+          "complete": false,
+          "title": "Event filter expressions"
+        },
+        {
+          "id": 390,
+          "complete": false,
+          "title": "Event transformation pipeline"
+        },
+        {
+          "id": 391,
+          "complete": false,
+          "title": "Redacted event previews"
+        },
+        {
+          "id": 392,
+          "complete": false,
+          "title": "Webhook delivery dashboard"
+        },
+        {
+          "id": 393,
+          "complete": false,
+          "title": "Delivery health alerts"
+        },
+        {
+          "id": 394,
+          "complete": false,
+          "title": "Webhook fixture generator"
+        },
+        {
+          "id": 395,
+          "complete": false,
+          "title": "Local webhook tunnel adapter"
+        },
+        {
+          "id": 396,
+          "complete": false,
+          "title": "Event bridge integrations"
+        },
+        {
+          "id": 397,
+          "complete": false,
+          "title": "Slack notification adapter"
+        },
+        {
+          "id": 398,
+          "complete": false,
+          "title": "Microsoft Teams notification adapter"
+        },
+        {
+          "id": 399,
+          "complete": false,
+          "title": "Generic SMTP notification adapter"
+        },
+        {
+          "id": 400,
+          "complete": false,
+          "title": "Webhook audit export"
+        }
+      ]
+    },
+    {
+      "number": 9,
+      "title": "Evidence, audit and provenance",
+      "features": [
+        {
+          "id": 401,
+          "complete": false,
+          "title": "Versioned evidence record schema"
+        },
+        {
+          "id": 402,
+          "complete": false,
+          "title": "Canonical event serialization"
+        },
+        {
+          "id": 403,
+          "complete": false,
+          "title": "Hash-linked evidence records"
+        },
+        {
+          "id": 404,
+          "complete": false,
+          "title": "Evidence chain verification command"
+        },
+        {
+          "id": 405,
+          "complete": false,
+          "title": "Evidence chain checkpointing"
+        },
+        {
+          "id": 406,
+          "complete": false,
+          "title": "Signed evidence bundle export"
+        },
+        {
+          "id": 407,
+          "complete": false,
+          "title": "Detached evidence signature verification"
+        },
+        {
+          "id": 408,
+          "complete": false,
+          "title": "Evidence encryption at rest"
+        },
+        {
+          "id": 409,
+          "complete": false,
+          "title": "Workspace evidence key management"
+        },
+        {
+          "id": 410,
+          "complete": false,
+          "title": "Key rotation for evidence archives"
+        },
+        {
+          "id": 411,
+          "complete": false,
+          "title": "Evidence retention profiles"
+        },
+        {
+          "id": 412,
+          "complete": false,
+          "title": "Legal-hold retention mode"
+        },
+        {
+          "id": 413,
+          "complete": false,
+          "title": "Selective evidence redaction"
+        },
+        {
+          "id": 414,
+          "complete": false,
+          "title": "Structured secret redaction"
+        },
+        {
+          "id": 415,
+          "complete": false,
+          "title": "Evidence access audit trail"
+        },
+        {
+          "id": 416,
+          "complete": false,
+          "title": "Evidence integrity diagnostics"
+        },
+        {
+          "id": 417,
+          "complete": false,
+          "title": "Concurrent writer coordination"
+        },
+        {
+          "id": 418,
+          "complete": false,
+          "title": "Crash-safe event append recovery"
+        },
+        {
+          "id": 419,
+          "complete": false,
+          "title": "Atomic retention pruning"
+        },
+        {
+          "id": 420,
+          "complete": false,
+          "title": "Corrupt log quarantine"
+        },
+        {
+          "id": 421,
+          "complete": false,
+          "title": "Evidence index generation"
+        },
+        {
+          "id": 422,
+          "complete": false,
+          "title": "Time-range evidence search"
+        },
+        {
+          "id": 423,
+          "complete": false,
+          "title": "Correlation identifier graph"
+        },
+        {
+          "id": 424,
+          "complete": false,
+          "title": "Parent-child run trace linking"
+        },
+        {
+          "id": 425,
+          "complete": false,
+          "title": "Build artifact evidence linking"
+        },
+        {
+          "id": 426,
+          "complete": false,
+          "title": "Commit evidence association"
+        },
+        {
+          "id": 427,
+          "complete": false,
+          "title": "Release provenance association"
+        },
+        {
+          "id": 428,
+          "complete": false,
+          "title": "Webhook-to-deployment trace linking"
+        },
+        {
+          "id": 429,
+          "complete": false,
+          "title": "Policy decision evidence linking"
+        },
+        {
+          "id": 430,
+          "complete": false,
+          "title": "Export to JSON Lines"
+        },
+        {
+          "id": 431,
+          "complete": false,
+          "title": "Export to CSV"
+        },
+        {
+          "id": 432,
+          "complete": false,
+          "title": "Export to SARIF"
+        },
+        {
+          "id": 433,
+          "complete": true,
+          "title": "Export to JUnit XML"
+        },
+        {
+          "id": 434,
+          "complete": false,
+          "title": "Export to OpenTelemetry"
+        },
+        {
+          "id": 435,
+          "complete": false,
+          "title": "Evidence bundle manifest"
+        },
+        {
+          "id": 436,
+          "complete": false,
+          "title": "Evidence schema migration"
+        },
+        {
+          "id": 437,
+          "complete": false,
+          "title": "Evidence compatibility readers"
+        },
+        {
+          "id": 438,
+          "complete": false,
+          "title": "Offline evidence verification"
+        },
+        {
+          "id": 439,
+          "complete": false,
+          "title": "Evidence archive compression"
+        },
+        {
+          "id": 440,
+          "complete": false,
+          "title": "Archive split and reassembly"
+        },
+        {
+          "id": 441,
+          "complete": false,
+          "title": "Evidence import validation"
+        },
+        {
+          "id": 442,
+          "complete": false,
+          "title": "Evidence signing identity report"
+        },
+        {
+          "id": 443,
+          "complete": false,
+          "title": "Evidence completeness scoring"
+        },
+        {
+          "id": 444,
+          "complete": false,
+          "title": "Audit report templates"
+        },
+        {
+          "id": 445,
+          "complete": false,
+          "title": "Compliance control mapping"
+        },
+        {
+          "id": 446,
+          "complete": false,
+          "title": "Evidence retention forecasting"
+        },
+        {
+          "id": 447,
+          "complete": false,
+          "title": "Evidence archive search index"
+        },
+        {
+          "id": 448,
+          "complete": false,
+          "title": "Forensic timeline reconstruction"
+        },
+        {
+          "id": 449,
+          "complete": false,
+          "title": "Evidence deletion attestations"
+        },
+        {
+          "id": 450,
+          "complete": false,
+          "title": "Evidence archive restore verification"
+        }
+      ]
+    },
+    {
+      "number": 10,
+      "title": "GUI Control Center and visual system",
+      "features": [
+        {
+          "id": 451,
+          "complete": false,
+          "title": "Unified dashboard command palette"
+        },
+        {
+          "id": 452,
+          "complete": false,
+          "title": "Dashboard workspace switcher"
+        },
+        {
+          "id": 453,
+          "complete": false,
+          "title": "Project readiness overview cards"
+        },
+        {
+          "id": 454,
+          "complete": false,
+          "title": "Verification run live timeline"
+        },
+        {
+          "id": 455,
+          "complete": false,
+          "title": "Latest release candidate status panel"
+        },
+        {
+          "id": 456,
+          "complete": false,
+          "title": "Security posture summary panel"
+        },
+        {
+          "id": 457,
+          "complete": false,
+          "title": "Dependency health overview"
+        },
+        {
+          "id": 458,
+          "complete": false,
+          "title": "Runner capacity overview"
+        },
+        {
+          "id": 459,
+          "complete": false,
+          "title": "CI provider connectivity status"
+        },
+        {
+          "id": 460,
+          "complete": false,
+          "title": "Integration health status grid"
+        },
+        {
+          "id": 461,
+          "complete": false,
+          "title": "Webhook delivery activity feed"
+        },
+        {
+          "id": 462,
+          "complete": false,
+          "title": "Policy decision activity feed"
+        },
+        {
+          "id": 463,
+          "complete": false,
+          "title": "Evidence integrity status panel"
+        },
+        {
+          "id": 464,
+          "complete": false,
+          "title": "Artifact inventory explorer"
+        },
+        {
+          "id": 465,
+          "complete": false,
+          "title": "Release history comparison view"
+        },
+        {
+          "id": 466,
+          "complete": false,
+          "title": "Environment promotion matrix"
+        },
+        {
+          "id": 467,
+          "complete": false,
+          "title": "Change-risk heatmap"
+        },
+        {
+          "id": 468,
+          "complete": false,
+          "title": "Repository ownership visualizer"
+        },
+        {
+          "id": 469,
+          "complete": false,
+          "title": "Monorepo dependency graph view"
+        },
+        {
+          "id": 470,
+          "complete": false,
+          "title": "Interactive verification dependency graph"
+        },
+        {
+          "id": 471,
+          "complete": false,
+          "title": "Historical run duration chart"
+        },
+        {
+          "id": 472,
+          "complete": false,
+          "title": "Failure frequency trend chart"
+        },
+        {
+          "id": 473,
+          "complete": false,
+          "title": "Test flakiness chart"
+        },
+        {
+          "id": 474,
+          "complete": false,
+          "title": "Coverage trend visualizer"
+        },
+        {
+          "id": 475,
+          "complete": false,
+          "title": "Security finding severity chart"
+        },
+        {
+          "id": 476,
+          "complete": false,
+          "title": "Accessible chart data tables"
+        },
+        {
+          "id": 477,
+          "complete": false,
+          "title": "Dashboard date-range controls"
+        },
+        {
+          "id": 478,
+          "complete": false,
+          "title": "Saved dashboard layouts"
+        },
+        {
+          "id": 479,
+          "complete": false,
+          "title": "Custom metric tiles"
+        },
+        {
+          "id": 480,
+          "complete": false,
+          "title": "Role-aware dashboard navigation"
+        },
+        {
+          "id": 481,
+          "complete": false,
+          "title": "Keyboard-first command palette"
+        },
+        {
+          "id": 482,
+          "complete": false,
+          "title": "Responsive compact navigation"
+        },
+        {
+          "id": 483,
+          "complete": false,
+          "title": "Mobile evidence inspection view"
+        },
+        {
+          "id": 484,
+          "complete": false,
+          "title": "Tablet operations layout"
+        },
+        {
+          "id": 485,
+          "complete": false,
+          "title": "High-contrast theme option"
+        },
+        {
+          "id": 486,
+          "complete": false,
+          "title": "Persistent theme preferences"
+        },
+        {
+          "id": 487,
+          "complete": false,
+          "title": "Reduced-motion preference"
+        },
+        {
+          "id": 488,
+          "complete": false,
+          "title": "Screen-reader status announcements"
+        },
+        {
+          "id": 489,
+          "complete": false,
+          "title": "Focus management across dialogs"
+        },
+        {
+          "id": 490,
+          "complete": false,
+          "title": "Empty-state guidance system"
+        },
+        {
+          "id": 491,
+          "complete": false,
+          "title": "Offline dashboard mode"
+        },
+        {
+          "id": 492,
+          "complete": false,
+          "title": "Dashboard data refresh controls"
+        },
+        {
+          "id": 493,
+          "complete": false,
+          "title": "Refresh failure recovery UI"
+        },
+        {
+          "id": 494,
+          "complete": false,
+          "title": "Connection state indicators"
+        },
+        {
+          "id": 495,
+          "complete": false,
+          "title": "API latency indicators"
+        },
+        {
+          "id": 496,
+          "complete": false,
+          "title": "Exportable dashboard snapshots"
+        },
+        {
+          "id": 497,
+          "complete": false,
+          "title": "Printable operations summary"
+        },
+        {
+          "id": 498,
+          "complete": false,
+          "title": "Contextual command suggestions"
+        },
+        {
+          "id": 499,
+          "complete": false,
+          "title": "Inline policy explanation drawer"
+        },
+        {
+          "id": 500,
+          "complete": false,
+          "title": "Keyboard shortcut reference"
+        }
+      ]
+    },
+    {
+      "number": 11,
+      "title": "GUI workflow authoring and interaction",
+      "features": [
+        {
+          "id": 501,
+          "complete": false,
+          "title": "Interactive verification plan editor"
+        },
+        {
+          "id": 502,
+          "complete": false,
+          "title": "Drag-and-drop check sequencing"
+        },
+        {
+          "id": 503,
+          "complete": false,
+          "title": "Check dependency conflict warnings"
+        },
+        {
+          "id": 504,
+          "complete": false,
+          "title": "Per-check timeout editor"
+        },
+        {
+          "id": 505,
+          "complete": false,
+          "title": "Per-check retry editor"
+        },
+        {
+          "id": 506,
+          "complete": false,
+          "title": "Profile inheritance editor"
+        },
+        {
+          "id": 507,
+          "complete": false,
+          "title": "Profile comparison workspace"
+        },
+        {
+          "id": 508,
+          "complete": false,
+          "title": "Verification plan save and restore"
+        },
+        {
+          "id": 509,
+          "complete": false,
+          "title": "Verification plan import and export"
+        },
+        {
+          "id": 510,
+          "complete": false,
+          "title": "One-click dry-run execution"
+        },
+        {
+          "id": 511,
+          "complete": false,
+          "title": "Explicit confirmation for command execution"
+        },
+        {
+          "id": 512,
+          "complete": false,
+          "title": "Live process output viewer"
+        },
+        {
+          "id": 513,
+          "complete": false,
+          "title": "Streaming structured log viewer"
+        },
+        {
+          "id": 514,
+          "complete": false,
+          "title": "Step-level cancellation controls"
+        },
+        {
+          "id": 515,
+          "complete": false,
+          "title": "Failed-step rerun controls"
+        },
+        {
+          "id": 516,
+          "complete": false,
+          "title": "Command preview before execution"
+        },
+        {
+          "id": 517,
+          "complete": false,
+          "title": "Command risk explanation"
+        },
+        {
+          "id": 518,
+          "complete": false,
+          "title": "Environment variable redaction preview"
+        },
+        {
+          "id": 519,
+          "complete": false,
+          "title": "Secret input fields with masking"
+        },
+        {
+          "id": 520,
+          "complete": false,
+          "title": "Clipboard-safe secret handling"
+        },
+        {
+          "id": 521,
+          "complete": false,
+          "title": "Policy rule editor with validation"
+        },
+        {
+          "id": 522,
+          "complete": false,
+          "title": "Policy rule test playground"
+        },
+        {
+          "id": 523,
+          "complete": false,
+          "title": "Bulk policy rule editing"
+        },
+        {
+          "id": 524,
+          "complete": false,
+          "title": "Policy change review diff"
+        },
+        {
+          "id": 525,
+          "complete": false,
+          "title": "Policy approval dialog"
+        },
+        {
+          "id": 526,
+          "complete": false,
+          "title": "Policy rollback control"
+        },
+        {
+          "id": 527,
+          "complete": false,
+          "title": "Webhook endpoint setup wizard"
+        },
+        {
+          "id": 528,
+          "complete": false,
+          "title": "Webhook signing test console"
+        },
+        {
+          "id": 529,
+          "complete": false,
+          "title": "Replay detection inspector"
+        },
+        {
+          "id": 530,
+          "complete": false,
+          "title": "Event payload redaction editor"
+        },
+        {
+          "id": 531,
+          "complete": false,
+          "title": "Evidence retention settings editor"
+        },
+        {
+          "id": 532,
+          "complete": false,
+          "title": "Workspace configuration wizard"
+        },
+        {
+          "id": 533,
+          "complete": false,
+          "title": "Release candidate checklist UI"
+        },
+        {
+          "id": 534,
+          "complete": false,
+          "title": "Release artifact inspection UI"
+        },
+        {
+          "id": 535,
+          "complete": false,
+          "title": "SBOM component explorer"
+        },
+        {
+          "id": 536,
+          "complete": false,
+          "title": "Vulnerability exception review UI"
+        },
+        {
+          "id": 537,
+          "complete": false,
+          "title": "Artifact checksum verification UI"
+        },
+        {
+          "id": 538,
+          "complete": false,
+          "title": "Runner registration wizard"
+        },
+        {
+          "id": 539,
+          "complete": false,
+          "title": "Integration connection wizard"
+        },
+        {
+          "id": 540,
+          "complete": false,
+          "title": "OAuth permission preview"
+        },
+        {
+          "id": 541,
+          "complete": false,
+          "title": "API token scope viewer"
+        },
+        {
+          "id": 542,
+          "complete": false,
+          "title": "Background task notification center"
+        },
+        {
+          "id": 543,
+          "complete": false,
+          "title": "Non-blocking activity drawer"
+        },
+        {
+          "id": 544,
+          "complete": false,
+          "title": "Undo for reversible settings"
+        },
+        {
+          "id": 545,
+          "complete": false,
+          "title": "Destructive action confirmation patterns"
+        },
+        {
+          "id": 546,
+          "complete": false,
+          "title": "Accessible form validation summary"
+        },
+        {
+          "id": 547,
+          "complete": false,
+          "title": "Autosave with conflict detection"
+        },
+        {
+          "id": 548,
+          "complete": false,
+          "title": "Draft recovery after browser reload"
+        },
+        {
+          "id": 549,
+          "complete": false,
+          "title": "Action audit confirmation"
+        },
+        {
+          "id": 550,
+          "complete": false,
+          "title": "GUI-to-CLI command handoff"
+        }
+      ]
+    },
+    {
+      "number": 12,
+      "title": "Team identity, roles and administration",
+      "features": [
+        {
+          "id": 551,
+          "complete": false,
+          "title": "Local user identity directory"
+        },
+        {
+          "id": 552,
+          "complete": false,
+          "title": "External identity provider interface"
+        },
+        {
+          "id": 553,
+          "complete": false,
+          "title": "OIDC authentication adapter"
+        },
+        {
+          "id": 554,
+          "complete": false,
+          "title": "SAML authentication adapter"
+        },
+        {
+          "id": 555,
+          "complete": false,
+          "title": "WebAuthn passkey authentication"
+        },
+        {
+          "id": 556,
+          "complete": false,
+          "title": "TOTP multifactor authentication"
+        },
+        {
+          "id": 557,
+          "complete": false,
+          "title": "Recovery code lifecycle"
+        },
+        {
+          "id": 558,
+          "complete": false,
+          "title": "Session lifetime policies"
+        },
+        {
+          "id": 559,
+          "complete": false,
+          "title": "Device session inventory"
+        },
+        {
+          "id": 560,
+          "complete": false,
+          "title": "Session revocation controls"
+        },
+        {
+          "id": 561,
+          "complete": false,
+          "title": "Role-based access control model"
+        },
+        {
+          "id": 562,
+          "complete": false,
+          "title": "Built-in administrator role"
+        },
+        {
+          "id": 563,
+          "complete": false,
+          "title": "Read-only auditor role"
+        },
+        {
+          "id": 564,
+          "complete": false,
+          "title": "Release manager role"
+        },
+        {
+          "id": 565,
+          "complete": false,
+          "title": "Policy author role"
+        },
+        {
+          "id": 566,
+          "complete": false,
+          "title": "Verification operator role"
+        },
+        {
+          "id": 567,
+          "complete": false,
+          "title": "Custom role definitions"
+        },
+        {
+          "id": 568,
+          "complete": false,
+          "title": "Permission inheritance rules"
+        },
+        {
+          "id": 569,
+          "complete": false,
+          "title": "Least-privilege role templates"
+        },
+        {
+          "id": 570,
+          "complete": false,
+          "title": "Team membership lifecycle"
+        },
+        {
+          "id": 571,
+          "complete": false,
+          "title": "Invitation acceptance workflow"
+        },
+        {
+          "id": 572,
+          "complete": false,
+          "title": "Domain-based invitation rules"
+        },
+        {
+          "id": 573,
+          "complete": false,
+          "title": "SCIM user provisioning"
+        },
+        {
+          "id": 574,
+          "complete": false,
+          "title": "SCIM deprovisioning"
+        },
+        {
+          "id": 575,
+          "complete": false,
+          "title": "Group-to-role mapping"
+        },
+        {
+          "id": 576,
+          "complete": false,
+          "title": "Service account identities"
+        },
+        {
+          "id": 577,
+          "complete": false,
+          "title": "Machine-to-machine credentials"
+        },
+        {
+          "id": 578,
+          "complete": false,
+          "title": "Service account expiry policies"
+        },
+        {
+          "id": 579,
+          "complete": false,
+          "title": "Credential rotation reminders"
+        },
+        {
+          "id": 580,
+          "complete": false,
+          "title": "Admin activity audit log"
+        },
+        {
+          "id": 581,
+          "complete": false,
+          "title": "Delegated administration scopes"
+        },
+        {
+          "id": 582,
+          "complete": false,
+          "title": "Workspace ownership transfers"
+        },
+        {
+          "id": 583,
+          "complete": false,
+          "title": "Project-level access boundaries"
+        },
+        {
+          "id": 584,
+          "complete": false,
+          "title": "Environment-level access boundaries"
+        },
+        {
+          "id": 585,
+          "complete": false,
+          "title": "Secret access approval workflow"
+        },
+        {
+          "id": 586,
+          "complete": false,
+          "title": "Sensitive export authorization"
+        },
+        {
+          "id": 587,
+          "complete": false,
+          "title": "Break-glass access procedure"
+        },
+        {
+          "id": 588,
+          "complete": false,
+          "title": "Break-glass expiry enforcement"
+        },
+        {
+          "id": 589,
+          "complete": false,
+          "title": "Login anomaly detection"
+        },
+        {
+          "id": 590,
+          "complete": false,
+          "title": "Concurrent session limits"
+        },
+        {
+          "id": 591,
+          "complete": false,
+          "title": "Access review campaigns"
+        },
+        {
+          "id": 592,
+          "complete": false,
+          "title": "Dormant account detection"
+        },
+        {
+          "id": 593,
+          "complete": false,
+          "title": "Permission drift reporting"
+        },
+        {
+          "id": 594,
+          "complete": false,
+          "title": "Team policy publishing"
+        },
+        {
+          "id": 595,
+          "complete": false,
+          "title": "Team configuration templates"
+        },
+        {
+          "id": 596,
+          "complete": false,
+          "title": "Organization onboarding wizard"
+        },
+        {
+          "id": 597,
+          "complete": false,
+          "title": "Organization offboarding export"
+        },
+        {
+          "id": 598,
+          "complete": false,
+          "title": "Multi-tenant isolation tests"
+        },
+        {
+          "id": 599,
+          "complete": false,
+          "title": "Tenant resource quotas"
+        },
+        {
+          "id": 600,
+          "complete": false,
+          "title": "Admin console API"
+        }
+      ]
+    },
+    {
+      "number": 13,
+      "title": "Configuration and workspace management",
+      "features": [
+        {
+          "id": 601,
+          "complete": false,
+          "title": "Typed configuration schema registry"
+        },
+        {
+          "id": 602,
+          "complete": false,
+          "title": "Configuration JSON Schema publication"
+        },
+        {
+          "id": 603,
+          "complete": false,
+          "title": "Configuration migration framework"
+        },
+        {
+          "id": 604,
+          "complete": false,
+          "title": "Migration rollback support"
+        },
+        {
+          "id": 605,
+          "complete": false,
+          "title": "Unknown key detection"
+        },
+        {
+          "id": 606,
+          "complete": false,
+          "title": "Deprecated key warnings"
+        },
+        {
+          "id": 607,
+          "complete": false,
+          "title": "Configuration provenance metadata"
+        },
+        {
+          "id": 608,
+          "complete": false,
+          "title": "Layered global and project configuration"
+        },
+        {
+          "id": 609,
+          "complete": false,
+          "title": "Environment-specific configuration overlays"
+        },
+        {
+          "id": 610,
+          "complete": false,
+          "title": "Workspace-specific settings"
+        },
+        {
+          "id": 611,
+          "complete": false,
+          "title": "Team-managed configuration overlays"
+        },
+        {
+          "id": 612,
+          "complete": false,
+          "title": "Configuration precedence explainability"
+        },
+        {
+          "id": 613,
+          "complete": false,
+          "title": "Configuration diff command"
+        },
+        {
+          "id": 614,
+          "complete": false,
+          "title": "Configuration validation command"
+        },
+        {
+          "id": 615,
+          "complete": false,
+          "title": "Configuration backup command"
+        },
+        {
+          "id": 616,
+          "complete": false,
+          "title": "Configuration restore command"
+        },
+        {
+          "id": 617,
+          "complete": false,
+          "title": "Encrypted configuration values"
+        },
+        {
+          "id": 618,
+          "complete": false,
+          "title": "Secret reference providers"
+        },
+        {
+          "id": 619,
+          "complete": false,
+          "title": "Environment variable interpolation"
+        },
+        {
+          "id": 620,
+          "complete": false,
+          "title": "Strict environment variable validation"
+        },
+        {
+          "id": 621,
+          "complete": false,
+          "title": "Configuration template generator"
+        },
+        {
+          "id": 622,
+          "complete": false,
+          "title": "Project bootstrap profiles"
+        },
+        {
+          "id": 623,
+          "complete": false,
+          "title": "Language-specific project templates"
+        },
+        {
+          "id": 624,
+          "complete": false,
+          "title": "Monorepo workspace templates"
+        },
+        {
+          "id": 625,
+          "complete": false,
+          "title": "Team workspace templates"
+        },
+        {
+          "id": 626,
+          "complete": false,
+          "title": "Workspace discovery cache"
+        },
+        {
+          "id": 627,
+          "complete": false,
+          "title": "Workspace registration registry"
+        },
+        {
+          "id": 628,
+          "complete": false,
+          "title": "Workspace rename operation"
+        },
+        {
+          "id": 629,
+          "complete": false,
+          "title": "Workspace archive operation"
+        },
+        {
+          "id": 630,
+          "complete": false,
+          "title": "Workspace deletion safeguards"
+        },
+        {
+          "id": 631,
+          "complete": false,
+          "title": "Workspace health checks"
+        },
+        {
+          "id": 632,
+          "complete": false,
+          "title": "Workspace trust classification"
+        },
+        {
+          "id": 633,
+          "complete": false,
+          "title": "Workspace safe-mode flag"
+        },
+        {
+          "id": 634,
+          "complete": false,
+          "title": "Per-workspace policy overrides"
+        },
+        {
+          "id": 635,
+          "complete": false,
+          "title": "Per-workspace retention settings"
+        },
+        {
+          "id": 636,
+          "complete": false,
+          "title": "Per-workspace runner profiles"
+        },
+        {
+          "id": 637,
+          "complete": false,
+          "title": "Per-workspace integration settings"
+        },
+        {
+          "id": 638,
+          "complete": false,
+          "title": "Profile inheritance visualization"
+        },
+        {
+          "id": 639,
+          "complete": false,
+          "title": "Profile schema validation"
+        },
+        {
+          "id": 640,
+          "complete": false,
+          "title": "Reusable organization profiles"
+        },
+        {
+          "id": 641,
+          "complete": false,
+          "title": "Configuration drift detection"
+        },
+        {
+          "id": 642,
+          "complete": false,
+          "title": "Configuration compliance reports"
+        },
+        {
+          "id": 643,
+          "complete": false,
+          "title": "Settings change history"
+        },
+        {
+          "id": 644,
+          "complete": false,
+          "title": "Settings rollback snapshots"
+        },
+        {
+          "id": 645,
+          "complete": false,
+          "title": "Configuration export portability"
+        },
+        {
+          "id": 646,
+          "complete": false,
+          "title": "Configuration import conflict resolution"
+        },
+        {
+          "id": 647,
+          "complete": false,
+          "title": "Configuration backup scheduling"
+        },
+        {
+          "id": 648,
+          "complete": false,
+          "title": "Configuration restore verification"
+        },
+        {
+          "id": 649,
+          "complete": false,
+          "title": "Configuration version compatibility"
+        },
+        {
+          "id": 650,
+          "complete": false,
+          "title": "Workspace migration assistant"
+        }
+      ]
+    },
+    {
+      "number": 14,
+      "title": "CLI, installation and package distribution",
+      "features": [
+        {
+          "id": 651,
+          "complete": false,
+          "title": "Structured command registry"
+        },
+        {
+          "id": 652,
+          "complete": false,
+          "title": "Consistent global option parsing"
+        },
+        {
+          "id": 653,
+          "complete": false,
+          "title": "Shell completion for Bash"
+        },
+        {
+          "id": 654,
+          "complete": false,
+          "title": "Shell completion for Zsh"
+        },
+        {
+          "id": 655,
+          "complete": false,
+          "title": "Shell completion for Fish"
+        },
+        {
+          "id": 656,
+          "complete": false,
+          "title": "PowerShell completion support"
+        },
+        {
+          "id": 657,
+          "complete": false,
+          "title": "Interactive command help index"
+        },
+        {
+          "id": 658,
+          "complete": false,
+          "title": "Command usage examples validator"
+        },
+        {
+          "id": 659,
+          "complete": false,
+          "title": "Machine-readable CLI schema"
+        },
+        {
+          "id": 660,
+          "complete": false,
+          "title": "JSON output schema versioning"
+        },
+        {
+          "id": 661,
+          "complete": false,
+          "title": "Stable exit-code reference"
+        },
+        {
+          "id": 662,
+          "complete": false,
+          "title": "Consistent error code catalog"
+        },
+        {
+          "id": 663,
+          "complete": false,
+          "title": "TTY-aware progress renderer"
+        },
+        {
+          "id": 664,
+          "complete": false,
+          "title": "Non-TTY deterministic output"
+        },
+        {
+          "id": 665,
+          "complete": false,
+          "title": "Terminal width-aware tables"
+        },
+        {
+          "id": 666,
+          "complete": false,
+          "title": "Color accessibility settings"
+        },
+        {
+          "id": 667,
+          "complete": false,
+          "title": "No-color environment support"
+        },
+        {
+          "id": 668,
+          "complete": false,
+          "title": "Interactive setup wizard"
+        },
+        {
+          "id": 669,
+          "complete": false,
+          "title": "Non-interactive initialization mode"
+        },
+        {
+          "id": 670,
+          "complete": false,
+          "title": "Configurable CLI telemetry opt-out"
+        },
+        {
+          "id": 671,
+          "complete": false,
+          "title": "CLI update check command"
+        },
+        {
+          "id": 672,
+          "complete": false,
+          "title": "Signed update metadata"
+        },
+        {
+          "id": 673,
+          "complete": false,
+          "title": "Update channel selection"
+        },
+        {
+          "id": 674,
+          "complete": false,
+          "title": "Safe self-update rollback"
+        },
+        {
+          "id": 675,
+          "complete": false,
+          "title": "Offline package installation"
+        },
+        {
+          "id": 676,
+          "complete": false,
+          "title": "npm global install verification"
+        },
+        {
+          "id": 677,
+          "complete": false,
+          "title": "Corepack package manager support"
+        },
+        {
+          "id": 678,
+          "complete": false,
+          "title": "Windows installation verification"
+        },
+        {
+          "id": 679,
+          "complete": false,
+          "title": "macOS installation verification"
+        },
+        {
+          "id": 680,
+          "complete": false,
+          "title": "Linux distribution installation matrix"
+        },
+        {
+          "id": 681,
+          "complete": false,
+          "title": "Homebrew formula distribution"
+        },
+        {
+          "id": 682,
+          "complete": false,
+          "title": "Scoop manifest distribution"
+        },
+        {
+          "id": 683,
+          "complete": false,
+          "title": "Winget manifest distribution"
+        },
+        {
+          "id": 684,
+          "complete": false,
+          "title": "Standalone binary packaging evaluation"
+        },
+        {
+          "id": 685,
+          "complete": false,
+          "title": "Node SEA executable packaging"
+        },
+        {
+          "id": 686,
+          "complete": false,
+          "title": "Docker CLI wrapper"
+        },
+        {
+          "id": 687,
+          "complete": false,
+          "title": "Containerized CLI configuration"
+        },
+        {
+          "id": 688,
+          "complete": false,
+          "title": "Shell installer checksum verification"
+        },
+        {
+          "id": 689,
+          "complete": false,
+          "title": "Install script signature verification"
+        },
+        {
+          "id": 690,
+          "complete": false,
+          "title": "Uninstall cleanup command"
+        },
+        {
+          "id": 691,
+          "complete": false,
+          "title": "Version inventory command"
+        },
+        {
+          "id": 692,
+          "complete": false,
+          "title": "Multiple installed version management"
+        },
+        {
+          "id": 693,
+          "complete": false,
+          "title": "CLI environment diagnostics export"
+        },
+        {
+          "id": 694,
+          "complete": false,
+          "title": "Man-page generation"
+        },
+        {
+          "id": 695,
+          "complete": false,
+          "title": "Package contents regression gate"
+        },
+        {
+          "id": 696,
+          "complete": false,
+          "title": "Package install smoke tests"
+        },
+        {
+          "id": 697,
+          "complete": false,
+          "title": "Global command collision diagnostics"
+        },
+        {
+          "id": 698,
+          "complete": false,
+          "title": "Executable permission validation"
+        },
+        {
+          "id": 699,
+          "complete": false,
+          "title": "Native Windows path handling"
+        },
+        {
+          "id": 700,
+          "complete": false,
+          "title": "Long-path compatibility checks"
+        }
+      ]
+    },
+    {
+      "number": 15,
+      "title": "Containers and self-hosted deployment",
+      "features": [
+        {
+          "id": 701,
+          "complete": false,
+          "title": "Hardened production Docker image"
+        },
+        {
+          "id": 702,
+          "complete": false,
+          "title": "Distroless runtime image evaluation"
+        },
+        {
+          "id": 703,
+          "complete": false,
+          "title": "Non-root runtime enforcement"
+        },
+        {
+          "id": 704,
+          "complete": false,
+          "title": "Read-only root filesystem support"
+        },
+        {
+          "id": 705,
+          "complete": false,
+          "title": "Container health endpoint"
+        },
+        {
+          "id": 706,
+          "complete": false,
+          "title": "Container readiness endpoint"
+        },
+        {
+          "id": 707,
+          "complete": false,
+          "title": "Graceful shutdown handling"
+        },
+        {
+          "id": 708,
+          "complete": false,
+          "title": "Container resource limit defaults"
+        },
+        {
+          "id": 709,
+          "complete": false,
+          "title": "Container seccomp profile guidance"
+        },
+        {
+          "id": 710,
+          "complete": false,
+          "title": "AppArmor profile examples"
+        },
+        {
+          "id": 711,
+          "complete": false,
+          "title": "SELinux deployment guidance"
+        },
+        {
+          "id": 712,
+          "complete": false,
+          "title": "Rootless Podman support"
+        },
+        {
+          "id": 713,
+          "complete": false,
+          "title": "Docker Compose production stack"
+        },
+        {
+          "id": 714,
+          "complete": false,
+          "title": "Compose environment validation"
+        },
+        {
+          "id": 715,
+          "complete": false,
+          "title": "Compose secret file policy"
+        },
+        {
+          "id": 716,
+          "complete": false,
+          "title": "Compose volume permission checks"
+        },
+        {
+          "id": 717,
+          "complete": false,
+          "title": "Kubernetes Helm chart"
+        },
+        {
+          "id": 718,
+          "complete": false,
+          "title": "Kubernetes Kustomize overlays"
+        },
+        {
+          "id": 719,
+          "complete": false,
+          "title": "Kubernetes operator evaluation"
+        },
+        {
+          "id": 720,
+          "complete": false,
+          "title": "Kubernetes readiness probes"
+        },
+        {
+          "id": 721,
+          "complete": false,
+          "title": "Kubernetes liveness probes"
+        },
+        {
+          "id": 722,
+          "complete": false,
+          "title": "Kubernetes network policies"
+        },
+        {
+          "id": 723,
+          "complete": false,
+          "title": "Kubernetes service accounts"
+        },
+        {
+          "id": 724,
+          "complete": false,
+          "title": "Kubernetes RBAC templates"
+        },
+        {
+          "id": 725,
+          "complete": false,
+          "title": "Kubernetes secrets integration"
+        },
+        {
+          "id": 726,
+          "complete": false,
+          "title": "External Secrets Operator adapter"
+        },
+        {
+          "id": 727,
+          "complete": false,
+          "title": "Sealed Secrets deployment guide"
+        },
+        {
+          "id": 728,
+          "complete": false,
+          "title": "PostgreSQL metadata backend"
+        },
+        {
+          "id": 729,
+          "complete": false,
+          "title": "SQLite local metadata backend"
+        },
+        {
+          "id": 730,
+          "complete": false,
+          "title": "Database migration runner"
+        },
+        {
+          "id": 731,
+          "complete": false,
+          "title": "Database backup automation"
+        },
+        {
+          "id": 732,
+          "complete": false,
+          "title": "Database restore validation"
+        },
+        {
+          "id": 733,
+          "complete": false,
+          "title": "Object-storage evidence backend"
+        },
+        {
+          "id": 734,
+          "complete": false,
+          "title": "S3-compatible storage adapter"
+        },
+        {
+          "id": 735,
+          "complete": false,
+          "title": "Azure Blob storage adapter"
+        },
+        {
+          "id": 736,
+          "complete": false,
+          "title": "Google Cloud Storage adapter"
+        },
+        {
+          "id": 737,
+          "complete": false,
+          "title": "Storage encryption configuration"
+        },
+        {
+          "id": 738,
+          "complete": false,
+          "title": "Storage lifecycle policy"
+        },
+        {
+          "id": 739,
+          "complete": false,
+          "title": "Horizontal API scaling"
+        },
+        {
+          "id": 740,
+          "complete": false,
+          "title": "Worker queue separation"
+        },
+        {
+          "id": 741,
+          "complete": false,
+          "title": "Worker autoscaling signals"
+        },
+        {
+          "id": 742,
+          "complete": false,
+          "title": "Distributed lock backend"
+        },
+        {
+          "id": 743,
+          "complete": false,
+          "title": "Multi-node scheduler"
+        },
+        {
+          "id": 744,
+          "complete": false,
+          "title": "Reverse proxy deployment profile"
+        },
+        {
+          "id": 745,
+          "complete": false,
+          "title": "TLS termination validation"
+        },
+        {
+          "id": 746,
+          "complete": false,
+          "title": "Air-gapped deployment package"
+        },
+        {
+          "id": 747,
+          "complete": false,
+          "title": "Offline image bundle export"
+        },
+        {
+          "id": 748,
+          "complete": false,
+          "title": "Self-hosted upgrade controller"
+        },
+        {
+          "id": 749,
+          "complete": false,
+          "title": "Self-hosted rollback controller"
+        },
+        {
+          "id": 750,
+          "complete": false,
+          "title": "Deployment diagnostics bundle"
+        }
+      ]
+    },
+    {
+      "number": 16,
+      "title": "Public APIs, SDKs and extension ecosystem",
+      "features": [
+        {
+          "id": 751,
+          "complete": false,
+          "title": "Versioned REST API contract"
+        },
+        {
+          "id": 752,
+          "complete": false,
+          "title": "OpenAPI schema generation"
+        },
+        {
+          "id": 753,
+          "complete": false,
+          "title": "API backward compatibility tests"
+        },
+        {
+          "id": 754,
+          "complete": false,
+          "title": "API deprecation policy"
+        },
+        {
+          "id": 755,
+          "complete": false,
+          "title": "API pagination standards"
+        },
+        {
+          "id": 756,
+          "complete": false,
+          "title": "API filtering query grammar"
+        },
+        {
+          "id": 757,
+          "complete": false,
+          "title": "API idempotency support"
+        },
+        {
+          "id": 758,
+          "complete": false,
+          "title": "API request correlation identifiers"
+        },
+        {
+          "id": 759,
+          "complete": false,
+          "title": "API rate limit headers"
+        },
+        {
+          "id": 760,
+          "complete": false,
+          "title": "API key lifecycle API"
+        },
+        {
+          "id": 761,
+          "complete": false,
+          "title": "OAuth authorization server"
+        },
+        {
+          "id": 762,
+          "complete": false,
+          "title": "OIDC resource server"
+        },
+        {
+          "id": 763,
+          "complete": false,
+          "title": "Webhook subscription API"
+        },
+        {
+          "id": 764,
+          "complete": false,
+          "title": "Verification plan API"
+        },
+        {
+          "id": 765,
+          "complete": false,
+          "title": "Verification execution API"
+        },
+        {
+          "id": 766,
+          "complete": false,
+          "title": "Verification result API"
+        },
+        {
+          "id": 767,
+          "complete": false,
+          "title": "Policy evaluation API"
+        },
+        {
+          "id": 768,
+          "complete": false,
+          "title": "Policy management API"
+        },
+        {
+          "id": 769,
+          "complete": false,
+          "title": "Evidence query API"
+        },
+        {
+          "id": 770,
+          "complete": false,
+          "title": "Evidence export API"
+        },
+        {
+          "id": 771,
+          "complete": false,
+          "title": "Release candidate API"
+        },
+        {
+          "id": 772,
+          "complete": false,
+          "title": "Artifact metadata API"
+        },
+        {
+          "id": 773,
+          "complete": false,
+          "title": "Runner registration API"
+        },
+        {
+          "id": 774,
+          "complete": false,
+          "title": "Runner heartbeat API"
+        },
+        {
+          "id": 775,
+          "complete": false,
+          "title": "Integration health API"
+        },
+        {
+          "id": 776,
+          "complete": false,
+          "title": "Workspace management API"
+        },
+        {
+          "id": 777,
+          "complete": false,
+          "title": "Team membership API"
+        },
+        {
+          "id": 778,
+          "complete": false,
+          "title": "Administrative audit API"
+        },
+        {
+          "id": 779,
+          "complete": false,
+          "title": "Stable TypeScript SDK"
+        },
+        {
+          "id": 780,
+          "complete": false,
+          "title": "Stable Python SDK"
+        },
+        {
+          "id": 781,
+          "complete": false,
+          "title": "SDK generated type coverage"
+        },
+        {
+          "id": 782,
+          "complete": false,
+          "title": "SDK retry and timeout policy"
+        },
+        {
+          "id": 783,
+          "complete": false,
+          "title": "SDK pagination helpers"
+        },
+        {
+          "id": 784,
+          "complete": false,
+          "title": "SDK error normalization"
+        },
+        {
+          "id": 785,
+          "complete": false,
+          "title": "SDK authentication helpers"
+        },
+        {
+          "id": 786,
+          "complete": false,
+          "title": "SDK test server fixtures"
+        },
+        {
+          "id": 787,
+          "complete": false,
+          "title": "SDK compatibility matrix"
+        },
+        {
+          "id": 788,
+          "complete": false,
+          "title": "Plugin manifest schema"
+        },
+        {
+          "id": 789,
+          "complete": false,
+          "title": "Plugin capability declarations"
+        },
+        {
+          "id": 790,
+          "complete": false,
+          "title": "Plugin permission declarations"
+        },
+        {
+          "id": 791,
+          "complete": false,
+          "title": "Plugin signature verification"
+        },
+        {
+          "id": 792,
+          "complete": false,
+          "title": "Plugin sandbox interface"
+        },
+        {
+          "id": 793,
+          "complete": false,
+          "title": "Plugin lifecycle hooks"
+        },
+        {
+          "id": 794,
+          "complete": false,
+          "title": "Plugin dependency resolver"
+        },
+        {
+          "id": 795,
+          "complete": false,
+          "title": "Plugin version compatibility checks"
+        },
+        {
+          "id": 796,
+          "complete": false,
+          "title": "Plugin catalog metadata"
+        },
+        {
+          "id": 797,
+          "complete": false,
+          "title": "Private plugin registry"
+        },
+        {
+          "id": 798,
+          "complete": false,
+          "title": "Plugin install rollback"
+        },
+        {
+          "id": 799,
+          "complete": false,
+          "title": "Custom check adapter SDK"
+        },
+        {
+          "id": 800,
+          "complete": false,
+          "title": "Custom event source SDK"
+        }
+      ]
+    },
+    {
+      "number": 17,
+      "title": "Reliability, performance and scalability",
+      "features": [
+        {
+          "id": 801,
+          "complete": false,
+          "title": "Crash recovery integration suite"
+        },
+        {
+          "id": 802,
+          "complete": false,
+          "title": "Process supervisor diagnostics"
+        },
+        {
+          "id": 803,
+          "complete": false,
+          "title": "Graceful child process termination"
+        },
+        {
+          "id": 804,
+          "complete": false,
+          "title": "Zombie process detection"
+        },
+        {
+          "id": 805,
+          "complete": false,
+          "title": "File descriptor leak tests"
+        },
+        {
+          "id": 806,
+          "complete": false,
+          "title": "Memory ceiling enforcement"
+        },
+        {
+          "id": 807,
+          "complete": false,
+          "title": "CPU budget enforcement"
+        },
+        {
+          "id": 808,
+          "complete": false,
+          "title": "Disk usage budget enforcement"
+        },
+        {
+          "id": 809,
+          "complete": false,
+          "title": "Large repository benchmark suite"
+        },
+        {
+          "id": 810,
+          "complete": false,
+          "title": "Large monorepo discovery optimization"
+        },
+        {
+          "id": 811,
+          "complete": false,
+          "title": "Incremental filesystem indexing"
+        },
+        {
+          "id": 812,
+          "complete": false,
+          "title": "Filesystem watcher abstraction"
+        },
+        {
+          "id": 813,
+          "complete": false,
+          "title": "Polling fallback for filesystems"
+        },
+        {
+          "id": 814,
+          "complete": false,
+          "title": "Cross-platform path normalization"
+        },
+        {
+          "id": 815,
+          "complete": false,
+          "title": "Unicode path regression tests"
+        },
+        {
+          "id": 816,
+          "complete": false,
+          "title": "Case-sensitive filesystem tests"
+        },
+        {
+          "id": 817,
+          "complete": false,
+          "title": "Network filesystem compatibility tests"
+        },
+        {
+          "id": 818,
+          "complete": false,
+          "title": "Clock drift detection"
+        },
+        {
+          "id": 819,
+          "complete": false,
+          "title": "System clock adjustment handling"
+        },
+        {
+          "id": 820,
+          "complete": false,
+          "title": "Atomic filesystem capability probes"
+        },
+        {
+          "id": 821,
+          "complete": false,
+          "title": "Lock contention metrics"
+        },
+        {
+          "id": 822,
+          "complete": false,
+          "title": "Lock stale-owner recovery"
+        },
+        {
+          "id": 823,
+          "complete": false,
+          "title": "Concurrent workspace stress tests"
+        },
+        {
+          "id": 824,
+          "complete": false,
+          "title": "Concurrent evidence stress tests"
+        },
+        {
+          "id": 825,
+          "complete": false,
+          "title": "Concurrent webhook stress tests"
+        },
+        {
+          "id": 826,
+          "complete": false,
+          "title": "High-volume policy evaluation benchmarks"
+        },
+        {
+          "id": 827,
+          "complete": false,
+          "title": "High-volume event ingestion benchmarks"
+        },
+        {
+          "id": 828,
+          "complete": false,
+          "title": "Streaming memory bound verification"
+        },
+        {
+          "id": 829,
+          "complete": false,
+          "title": "Backpressure-aware log forwarding"
+        },
+        {
+          "id": 830,
+          "complete": false,
+          "title": "Queue saturation controls"
+        },
+        {
+          "id": 831,
+          "complete": false,
+          "title": "Worker starvation prevention"
+        },
+        {
+          "id": 832,
+          "complete": false,
+          "title": "Circuit breaker for integrations"
+        },
+        {
+          "id": 833,
+          "complete": false,
+          "title": "Exponential retry budget controls"
+        },
+        {
+          "id": 834,
+          "complete": false,
+          "title": "Dependency outage degradation modes"
+        },
+        {
+          "id": 835,
+          "complete": false,
+          "title": "Database connection pool limits"
+        },
+        {
+          "id": 836,
+          "complete": false,
+          "title": "Storage latency health indicators"
+        },
+        {
+          "id": 837,
+          "complete": false,
+          "title": "Cold-start performance budgets"
+        },
+        {
+          "id": 838,
+          "complete": false,
+          "title": "Dashboard load-time budgets"
+        },
+        {
+          "id": 839,
+          "complete": false,
+          "title": "CLI startup performance budgets"
+        },
+        {
+          "id": 840,
+          "complete": false,
+          "title": "API latency service objectives"
+        },
+        {
+          "id": 841,
+          "complete": false,
+          "title": "Error budget reporting"
+        },
+        {
+          "id": 842,
+          "complete": false,
+          "title": "Availability objective tracking"
+        },
+        {
+          "id": 843,
+          "complete": false,
+          "title": "Chaos testing harness"
+        },
+        {
+          "id": 844,
+          "complete": false,
+          "title": "Fault injection scenarios"
+        },
+        {
+          "id": 845,
+          "complete": false,
+          "title": "Process crash injection tests"
+        },
+        {
+          "id": 846,
+          "complete": false,
+          "title": "Disk-full recovery tests"
+        },
+        {
+          "id": 847,
+          "complete": false,
+          "title": "Permission-denied recovery tests"
+        },
+        {
+          "id": 848,
+          "complete": false,
+          "title": "Network partition recovery tests"
+        },
+        {
+          "id": 849,
+          "complete": false,
+          "title": "Graceful feature degradation"
+        },
+        {
+          "id": 850,
+          "complete": false,
+          "title": "Service recovery runbooks"
+        }
+      ]
+    },
+    {
+      "number": 18,
+      "title": "Observability, analytics and reporting",
+      "features": [
+        {
+          "id": 851,
+          "complete": false,
+          "title": "OpenTelemetry trace export"
+        },
+        {
+          "id": 852,
+          "complete": false,
+          "title": "OpenTelemetry metric export"
+        },
+        {
+          "id": 853,
+          "complete": false,
+          "title": "OpenTelemetry log export"
+        },
+        {
+          "id": 854,
+          "complete": false,
+          "title": "Prometheus metrics endpoint"
+        },
+        {
+          "id": 855,
+          "complete": false,
+          "title": "Grafana dashboard templates"
+        },
+        {
+          "id": 856,
+          "complete": false,
+          "title": "Structured JSON log schema"
+        },
+        {
+          "id": 857,
+          "complete": false,
+          "title": "Log severity conventions"
+        },
+        {
+          "id": 858,
+          "complete": false,
+          "title": "Per-run trace visualization"
+        },
+        {
+          "id": 859,
+          "complete": false,
+          "title": "Distributed correlation propagation"
+        },
+        {
+          "id": 860,
+          "complete": false,
+          "title": "Request latency histograms"
+        },
+        {
+          "id": 861,
+          "complete": false,
+          "title": "Verification duration histograms"
+        },
+        {
+          "id": 862,
+          "complete": false,
+          "title": "Policy decision counters"
+        },
+        {
+          "id": 863,
+          "complete": false,
+          "title": "Webhook delivery metrics"
+        },
+        {
+          "id": 864,
+          "complete": false,
+          "title": "Evidence storage metrics"
+        },
+        {
+          "id": 865,
+          "complete": false,
+          "title": "Runner capacity metrics"
+        },
+        {
+          "id": 866,
+          "complete": false,
+          "title": "Queue depth metrics"
+        },
+        {
+          "id": 867,
+          "complete": false,
+          "title": "Integration error metrics"
+        },
+        {
+          "id": 868,
+          "complete": false,
+          "title": "Release promotion metrics"
+        },
+        {
+          "id": 869,
+          "complete": false,
+          "title": "Package download metrics"
+        },
+        {
+          "id": 870,
+          "complete": false,
+          "title": "GUI performance metrics"
+        },
+        {
+          "id": 871,
+          "complete": false,
+          "title": "API request metrics"
+        },
+        {
+          "id": 872,
+          "complete": false,
+          "title": "Health check history"
+        },
+        {
+          "id": 873,
+          "complete": false,
+          "title": "Synthetic verification probes"
+        },
+        {
+          "id": 874,
+          "complete": false,
+          "title": "Integration synthetic probes"
+        },
+        {
+          "id": 875,
+          "complete": false,
+          "title": "Runner synthetic probes"
+        },
+        {
+          "id": 876,
+          "complete": false,
+          "title": "Alert rule template library"
+        },
+        {
+          "id": 877,
+          "complete": false,
+          "title": "Alert deduplication engine"
+        },
+        {
+          "id": 878,
+          "complete": false,
+          "title": "Alert routing policies"
+        },
+        {
+          "id": 879,
+          "complete": false,
+          "title": "Email alert delivery"
+        },
+        {
+          "id": 880,
+          "complete": false,
+          "title": "Slack alert delivery"
+        },
+        {
+          "id": 881,
+          "complete": false,
+          "title": "Teams alert delivery"
+        },
+        {
+          "id": 882,
+          "complete": false,
+          "title": "PagerDuty integration"
+        },
+        {
+          "id": 883,
+          "complete": false,
+          "title": "Opsgenie integration"
+        },
+        {
+          "id": 884,
+          "complete": false,
+          "title": "Incident timeline generation"
+        },
+        {
+          "id": 885,
+          "complete": false,
+          "title": "Incident evidence collection"
+        },
+        {
+          "id": 886,
+          "complete": false,
+          "title": "Incident severity classification"
+        },
+        {
+          "id": 887,
+          "complete": false,
+          "title": "On-call handoff report"
+        },
+        {
+          "id": 888,
+          "complete": false,
+          "title": "Scheduled health digest"
+        },
+        {
+          "id": 889,
+          "complete": false,
+          "title": "Daily verification summary"
+        },
+        {
+          "id": 890,
+          "complete": false,
+          "title": "Weekly security summary"
+        },
+        {
+          "id": 891,
+          "complete": false,
+          "title": "Release readiness report"
+        },
+        {
+          "id": 892,
+          "complete": false,
+          "title": "Compliance evidence report"
+        },
+        {
+          "id": 893,
+          "complete": false,
+          "title": "Policy exception report"
+        },
+        {
+          "id": 894,
+          "complete": false,
+          "title": "Dependency remediation report"
+        },
+        {
+          "id": 895,
+          "complete": false,
+          "title": "Runner utilization report"
+        },
+        {
+          "id": 896,
+          "complete": false,
+          "title": "Verification cost attribution"
+        },
+        {
+          "id": 897,
+          "complete": false,
+          "title": "Project maturity scorecard"
+        },
+        {
+          "id": 898,
+          "complete": false,
+          "title": "Trend anomaly detection"
+        },
+        {
+          "id": 899,
+          "complete": false,
+          "title": "Baseline drift detection"
+        },
+        {
+          "id": 900,
+          "complete": false,
+          "title": "Custom report builder"
+        }
+      ]
+    },
+    {
+      "number": 19,
+      "title": "Documentation, accessibility and community",
+      "features": [
+        {
+          "id": 901,
+          "complete": false,
+          "title": "Task-oriented onboarding guide"
+        },
+        {
+          "id": 902,
+          "complete": false,
+          "title": "Interactive first-run tutorial"
+        },
+        {
+          "id": 903,
+          "complete": false,
+          "title": "CLI command reference generation"
+        },
+        {
+          "id": 904,
+          "complete": false,
+          "title": "GUI user guide"
+        },
+        {
+          "id": 905,
+          "complete": false,
+          "title": "Administrator operating guide"
+        },
+        {
+          "id": 906,
+          "complete": false,
+          "title": "Release operator runbook"
+        },
+        {
+          "id": 907,
+          "complete": false,
+          "title": "Security incident runbook"
+        },
+        {
+          "id": 908,
+          "complete": false,
+          "title": "Disaster recovery documentation"
+        },
+        {
+          "id": 909,
+          "complete": false,
+          "title": "API reference publication"
+        },
+        {
+          "id": 910,
+          "complete": false,
+          "title": "SDK usage cookbook"
+        },
+        {
+          "id": 911,
+          "complete": false,
+          "title": "Adapter author handbook"
+        },
+        {
+          "id": 912,
+          "complete": false,
+          "title": "Plugin developer handbook"
+        },
+        {
+          "id": 913,
+          "complete": false,
+          "title": "Configuration reference generation"
+        },
+        {
+          "id": 914,
+          "complete": false,
+          "title": "Policy language reference"
+        },
+        {
+          "id": 915,
+          "complete": false,
+          "title": "Evidence schema reference"
+        },
+        {
+          "id": 916,
+          "complete": false,
+          "title": "Troubleshooting knowledge base"
+        },
+        {
+          "id": 917,
+          "complete": false,
+          "title": "Common failure explanation catalog"
+        },
+        {
+          "id": 918,
+          "complete": false,
+          "title": "Versioned migration guides"
+        },
+        {
+          "id": 919,
+          "complete": false,
+          "title": "Upgrade compatibility matrix docs"
+        },
+        {
+          "id": 920,
+          "complete": false,
+          "title": "Architecture decision records"
+        },
+        {
+          "id": 921,
+          "complete": false,
+          "title": "Threat model publication"
+        },
+        {
+          "id": 922,
+          "complete": false,
+          "title": "Data flow diagrams"
+        },
+        {
+          "id": 923,
+          "complete": false,
+          "title": "Documentation examples tested in CI"
+        },
+        {
+          "id": 924,
+          "complete": false,
+          "title": "CLI snippets executed in CI"
+        },
+        {
+          "id": 925,
+          "complete": false,
+          "title": "API snippets executed in CI"
+        },
+        {
+          "id": 926,
+          "complete": false,
+          "title": "Broken link detection"
+        },
+        {
+          "id": 927,
+          "complete": false,
+          "title": "External link status monitoring"
+        },
+        {
+          "id": 928,
+          "complete": false,
+          "title": "Documentation version selector"
+        },
+        {
+          "id": 929,
+          "complete": false,
+          "title": "In-product contextual help"
+        },
+        {
+          "id": 930,
+          "complete": false,
+          "title": "Glossary and terminology guide"
+        },
+        {
+          "id": 931,
+          "complete": false,
+          "title": "Accessibility conformance audit"
+        },
+        {
+          "id": 932,
+          "complete": false,
+          "title": "WCAG keyboard navigation checks"
+        },
+        {
+          "id": 933,
+          "complete": false,
+          "title": "Screen-reader interaction tests"
+        },
+        {
+          "id": 934,
+          "complete": false,
+          "title": "Color contrast regression checks"
+        },
+        {
+          "id": 935,
+          "complete": false,
+          "title": "Reduced-motion audit"
+        },
+        {
+          "id": 936,
+          "complete": false,
+          "title": "Focus order regression tests"
+        },
+        {
+          "id": 937,
+          "complete": false,
+          "title": "Accessible chart alternatives"
+        },
+        {
+          "id": 938,
+          "complete": false,
+          "title": "Plain-language error catalog"
+        },
+        {
+          "id": 939,
+          "complete": false,
+          "title": "Localization framework"
+        },
+        {
+          "id": 940,
+          "complete": false,
+          "title": "English language string extraction"
+        },
+        {
+          "id": 941,
+          "complete": false,
+          "title": "Translation contribution workflow"
+        },
+        {
+          "id": 942,
+          "complete": false,
+          "title": "Locale fallback tests"
+        },
+        {
+          "id": 943,
+          "complete": false,
+          "title": "Right-to-left layout readiness"
+        },
+        {
+          "id": 944,
+          "complete": false,
+          "title": "Time zone aware display tests"
+        },
+        {
+          "id": 945,
+          "complete": false,
+          "title": "Date and number locale formatting"
+        },
+        {
+          "id": 946,
+          "complete": false,
+          "title": "Contributor first-issue guide"
+        },
+        {
+          "id": 947,
+          "complete": false,
+          "title": "Community health automation"
+        },
+        {
+          "id": 948,
+          "complete": false,
+          "title": "Security disclosure workflow"
+        },
+        {
+          "id": 949,
+          "complete": false,
+          "title": "Public roadmap synchronization"
+        },
+        {
+          "id": 950,
+          "complete": false,
+          "title": "Documentation freshness checks"
+        }
+      ]
+    },
+    {
+      "number": 20,
+      "title": "Developer productivity and safe assistant workflows",
+      "features": [
+        {
+          "id": 951,
+          "complete": false,
+          "title": "Project task recommendation engine"
+        },
+        {
+          "id": 952,
+          "complete": false,
+          "title": "Context-aware next-step suggestions"
+        },
+        {
+          "id": 953,
+          "complete": false,
+          "title": "Verification failure explanation assistant"
+        },
+        {
+          "id": 954,
+          "complete": false,
+          "title": "Failure log summarization"
+        },
+        {
+          "id": 955,
+          "complete": false,
+          "title": "Command intent preview"
+        },
+        {
+          "id": 956,
+          "complete": false,
+          "title": "Command risk classification"
+        },
+        {
+          "id": 957,
+          "complete": false,
+          "title": "Natural-language check plan drafting"
+        },
+        {
+          "id": 958,
+          "complete": false,
+          "title": "Human-reviewed plan generation"
+        },
+        {
+          "id": 959,
+          "complete": false,
+          "title": "Policy-aware command suggestions"
+        },
+        {
+          "id": 960,
+          "complete": false,
+          "title": "Policy denial remediation guidance"
+        },
+        {
+          "id": 961,
+          "complete": false,
+          "title": "Documentation answer retrieval"
+        },
+        {
+          "id": 962,
+          "complete": false,
+          "title": "Repository architecture Q&A index"
+        },
+        {
+          "id": 963,
+          "complete": false,
+          "title": "Source citation for generated guidance"
+        },
+        {
+          "id": 964,
+          "complete": false,
+          "title": "Stale guidance detection"
+        },
+        {
+          "id": 965,
+          "complete": false,
+          "title": "Code change impact summaries"
+        },
+        {
+          "id": 966,
+          "complete": false,
+          "title": "Pull request review preparation"
+        },
+        {
+          "id": 967,
+          "complete": false,
+          "title": "Test gap identification"
+        },
+        {
+          "id": 968,
+          "complete": false,
+          "title": "Missing verification detection"
+        },
+        {
+          "id": 969,
+          "complete": false,
+          "title": "Coverage gap recommendations"
+        },
+        {
+          "id": 970,
+          "complete": false,
+          "title": "Security remediation prioritization"
+        },
+        {
+          "id": 971,
+          "complete": false,
+          "title": "Dependency upgrade planning"
+        },
+        {
+          "id": 972,
+          "complete": false,
+          "title": "Release checklist drafting"
+        },
+        {
+          "id": 973,
+          "complete": false,
+          "title": "Release note draft generation"
+        },
+        {
+          "id": 974,
+          "complete": false,
+          "title": "Changelog entry suggestions"
+        },
+        {
+          "id": 975,
+          "complete": false,
+          "title": "Migration plan drafting"
+        },
+        {
+          "id": 976,
+          "complete": false,
+          "title": "Configuration migration recommendations"
+        },
+        {
+          "id": 977,
+          "complete": false,
+          "title": "Policy rule drafting with tests"
+        },
+        {
+          "id": 978,
+          "complete": false,
+          "title": "Webhook schema draft generation"
+        },
+        {
+          "id": 979,
+          "complete": false,
+          "title": "Integration adapter scaffolding"
+        },
+        {
+          "id": 980,
+          "complete": false,
+          "title": "Test fixture generation"
+        },
+        {
+          "id": 981,
+          "complete": false,
+          "title": "CI workflow template generation"
+        },
+        {
+          "id": 982,
+          "complete": false,
+          "title": "Incident timeline summarization"
+        },
+        {
+          "id": 983,
+          "complete": false,
+          "title": "Evidence query assistant"
+        },
+        {
+          "id": 984,
+          "complete": false,
+          "title": "Audit report narrative drafting"
+        },
+        {
+          "id": 985,
+          "complete": false,
+          "title": "Project onboarding recommendations"
+        },
+        {
+          "id": 986,
+          "complete": false,
+          "title": "Monorepo task recommendations"
+        },
+        {
+          "id": 987,
+          "complete": false,
+          "title": "Flaky test diagnosis assistance"
+        },
+        {
+          "id": 988,
+          "complete": false,
+          "title": "Performance regression explanation"
+        },
+        {
+          "id": 989,
+          "complete": false,
+          "title": "Build failure cluster explanation"
+        },
+        {
+          "id": 990,
+          "complete": false,
+          "title": "Duplicate finding detection"
+        },
+        {
+          "id": 991,
+          "complete": false,
+          "title": "Issue-to-feature traceability"
+        },
+        {
+          "id": 992,
+          "complete": false,
+          "title": "Roadmap progress synchronization"
+        },
+        {
+          "id": 993,
+          "complete": false,
+          "title": "Human approval for generated edits"
+        },
+        {
+          "id": 994,
+          "complete": false,
+          "title": "Generated patch preview and diff"
+        },
+        {
+          "id": 995,
+          "complete": false,
+          "title": "Generated patch validation sandbox"
+        },
+        {
+          "id": 996,
+          "complete": false,
+          "title": "Assistant action audit trail"
+        },
+        {
+          "id": 997,
+          "complete": false,
+          "title": "Assistant data minimization controls"
+        },
+        {
+          "id": 998,
+          "complete": false,
+          "title": "Assistant offline mode"
+        },
+        {
+          "id": 999,
+          "complete": false,
+          "title": "Assistant provider allowlist"
+        },
+        {
+          "id": 1000,
+          "complete": false,
+          "title": "Prompt injection boundary tests"
+        }
+      ]
+    }
+  ]
+}
