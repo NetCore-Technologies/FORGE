@@ -62,7 +62,7 @@ try {
   assert.match(await page.locator('#plan-summary').textContent(), /release profile · no commands executed/);
   assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 recent events');
   await page.locator('#activity-filter').selectOption('guard-decision');
-  assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 events');
+  assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 recent events');
   await page.locator('#activity-search').fill('network.fetch');
   assert.match(await page.locator('#activity-list').innerText(), /network\.fetch/);
   await page.locator('[data-nav="planner"]').click();
