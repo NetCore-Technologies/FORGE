@@ -477,6 +477,11 @@ test('doctor identifies Java and TypeScript project manifests', async () => {
     writeFileSync(path.join(f.cwd, 'pom.xml'), '<project/>');
     writeFileSync(path.join(f.cwd, 'build.gradle.kts'), 'plugins {}');
     writeFileSync(path.join(f.cwd, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true } }));
+    writeFileSync(path.join(f.cwd, 'composer.json'), '{}');
+    writeFileSync(path.join(f.cwd, 'Package.swift'), 'let package = Package(name: "Fixture")');
+    writeFileSync(path.join(f.cwd, 'CMakeLists.txt'), 'project(Fixture)');
+    writeFileSync(path.join(f.cwd, 'Makefile'), 'all:\n\ttrue\n');
+    writeFileSync(path.join(f.cwd, 'build.zig'), 'pub fn build(b: *std.Build) void {}');
     assert.equal(await main(['doctor', '--json'], {
       cwd: f.cwd, nodeVersion: '24.0.0', ...f.io,
     }), 0);
@@ -486,6 +491,11 @@ test('doctor identifies Java and TypeScript project manifests', async () => {
     assert.match(project.detail, /Java\/Gradle/);
     assert.match(project.detail, /TypeScript/);
     assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'Java JDK'));
+    assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'Ruby'));
+    assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'PHP'));
+    assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'C/C++'));
+    assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'Swift'));
+    assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'Kotlin'));
   } finally { f.cleanup(); }
 });
 
