@@ -124,6 +124,52 @@ test('verify rejects unknown and empty selected check names', async () => {
   } finally { f.cleanup(); }
 });
 
+
+test('verify can preview and rerun only failed checks from the latest verification', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    const manifest = {
+      name: 'failed-rerun-fixture',
+      scripts: { lint: 'node -e "process.exit(8)"', test: 'node -e "process.exit(0)"' },
+    };
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify(manifest));
+    assert.equal(await main(['verify', '.', '--profile', 'quick'], { cwd: f.cwd, ...f.io }), 1);
+    manifest.scripts.lint = 'node -e "process.exit(0)"';
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify(manifest));
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--failed-only', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.equal(plan.selectionMode, 'failed-only');
+    assert.deepEqual(plan.selectedChecks, ['node:lint']);
+    assert.deepEqual(plan.checks.map((check) => check.name), ['node:lint']);
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--failed-only', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.status, 'passed');
+    assert.equal(result.selectionMode, 'failed-only');
+    assert.deepEqual(result.selectedChecks, ['node:lint']);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--failed-only'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /latest verification to have failed/);
+  } finally { f.cleanup(); }
+});
+
+test('failed-only verification rejects missing history and conflicting selection flags', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'failed-only-empty-fixture', scripts: { test: 'node --test' },
+    }));
+    assert.equal(await main(['verify', '.', '--failed-only'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /latest verification to have failed/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--only', 'node:test', '--failed-only'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /cannot be combined with --only/);
+  } finally { f.cleanup(); }
+});
+
 test('verify timeout limits are range-checked and shown in dry-run plans', async () => {
   const f = fixture();
   try {

@@ -43,8 +43,8 @@ Core commands:
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--timeout SECONDS] [--junit FILE] [--json]
-                               Run selected language-aware checks with bounded per-step timeouts
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--junit FILE] [--json]
+                               Run selected checks or rerun the latest failed checks
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
     --type TYPE                Filter by event type
@@ -70,6 +70,7 @@ Options:
   --json                       Print machine-readable JSON
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
+  --failed-only                Rerun only failed/error checks from the latest verification
   --limit N                    Limit trace output (default: 20, maximum: 500)
   --port N                     Local GUI port (default: 4820; 0 selects a free port)
   --force                      Replace files created by forge init
@@ -80,6 +81,7 @@ Examples:
   forge init
   forge doctor
   forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
+  forge verify . --failed-only --dry-run
   forge guard check --tool filesystem.read
   forge guard allow filesystem.read
   forge trace list --limit 10
@@ -474,7 +476,27 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
   let selectedSteps = plan.steps;
   let selectedNames = null;
-  if (flags.only !== undefined) {
+  let selectionMode = null;
+  if (flags['failed-only'] !== undefined && flags['failed-only'] !== true) {
+    throw new Error('--failed-only does not accept a value');
+  }
+  if (flags['failed-only'] && flags.only !== undefined) {
+    throw new Error('--failed-only cannot be combined with --only');
+  }
+  if (flags['failed-only']) {
+    const latestVerification = readEvidence(projectRoot).slice().reverse()
+      .find((event) => event.type === 'verification');
+    if (!latestVerification || latestVerification.status !== 'failed') {
+      throw new Error('--failed-only requires the latest verification to have failed');
+    }
+    selectedNames = [...new Set((Array.isArray(latestVerification.checks) ? latestVerification.checks : [])
+      .filter((check) => check.status === 'failed' || check.status === 'error')
+      .map((check) => check.name).filter((name) => typeof name === 'string'))];
+    if (!selectedNames.length) {
+      throw new Error('--failed-only could not find failed checks in the latest verification evidence');
+    }
+    selectionMode = 'failed-only';
+  } else if (flags.only !== undefined) {
     if (typeof flags.only !== 'string' || !flags.only.trim()) {
       throw new Error('--only requires one or more comma-separated check names');
     }
@@ -482,10 +504,13 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     if (selectedNames.some((name) => !name)) {
       throw new Error('--only contains an empty check name');
     }
+    selectionMode = 'manual';
+  }
+  if (selectedNames) {
     const available = new Set(plan.steps.map((step) => step.name));
     const unknown = selectedNames.filter((name) => !available.has(name));
     if (unknown.length) {
-      throw new Error('--only references unknown check(s): ' + unknown.join(', ') + '. Available: ' + [...available].join(', '));
+      throw new Error('Selected check(s) are no longer in this project plan: ' + unknown.join(', ') + '. Available: ' + [...available].join(', '));
     }
     const selection = new Set(selectedNames);
     selectedSteps = plan.steps.filter((step) => selection.has(step.name));
@@ -495,6 +520,7 @@ function runVerify(projectRoot, flags, io, env = process.env) {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
       checks: selectedSteps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000 })),
       selectedChecks: selectedNames,
+      selectionMode,
     };
     if (flags.json) writeJson(io, result);
     else {
@@ -512,10 +538,11 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
     status: passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     selectedChecks: selectedNames,
+    selectionMode,
     checks: checks.map(({ output, ...check }) => check),
   };
   recordEvent(projectRoot, {
-    type: 'verification', status: result.status, profile: plan.profile, correlationId,
+    type: 'verification', status: result.status, profile: plan.profile, correlationId, selectionMode,
     checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })),
   });
   if (flags.junit) {
