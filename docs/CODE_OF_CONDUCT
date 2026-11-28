@@ -89,7 +89,7 @@ Security reports should not be posted publicly when they contain exploitable vul
 
 Use the project's security reporting process:
 
-https://github.com/manit6752025/FORGE/blob/main/SECURITY.md
+https://github.com/netcore-technologies/FORGE/blob/main/SECURITY.md
 
 Do not publish:
 
@@ -122,7 +122,7 @@ Contributors should be open to review and should not treat technical feedback as
 
 See the project contribution guide:
 
-https://github.com/manit6752025/FORGE/blob/main/docs/CONTRIBUTING.md
+https://github.com/netcore-technologies/FORGE/blob/main/docs/CONTRIBUTING.md
 
 ---
 
@@ -198,7 +198,7 @@ You do need to treat other people with respect.
 
 ## 11. Attribution
 
-This document is written for the FORGE project by @manit6752025
+This document is written for the FORGE project by @netcore-technologies
 
 It is informed by common open-source community standards and adapted to the needs of an engineering-focused AI project.
 
