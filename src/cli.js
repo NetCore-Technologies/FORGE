@@ -275,16 +275,18 @@ function runInit(projectRoot, flags, io) {
 
 function runVerify(projectRoot, flags, io, env = process.env) {
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || 'standard' });
+  const correlationId = randomUUID();
   const started = Date.now();
   const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json), env });
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile,
+    correlationId,
     status: passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     checks: checks.map(({ output, ...check }) => check),
   };
   recordEvent(projectRoot, {
-    type: 'verification', status: result.status, profile: plan.profile,
+    type: 'verification', status: result.status, profile: plan.profile, correlationId,
     checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })),
   });
   if (flags.json) writeJson(io, result);
