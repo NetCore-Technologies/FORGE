@@ -179,7 +179,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!job.includes("if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')")) {
       errors.push('Versioned container publishing must be disabled unless the explicit release switch is true.');
     }
-    if (!job.includes('fetch-depth: 0') || !job.includes('git fetch --tags origin')
+    if (!job.includes('fetch-depth: 0') || !job.includes('git fetch --tags origin')) {
+      errors.push('Container publishing must fetch complete history and all tags for version precedence checks.');
+    }
     if (!job.includes('FORGE_RELEASE_BASE_REF: refs/remotes/origin/main')
       || !job.includes('git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main')
       || !job.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')
