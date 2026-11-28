@@ -620,11 +620,7 @@ test('release support windows are verified against the signed tag in all publica
   const signerStepIndex = npmPublish.indexOf(signerStepMarker);
   const wrongSigner = npmPublish.slice(0, signerStepIndex)
     + npmPublish.slice(signerStepIndex).replace(
-      'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '
-  assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: wrongSigner })
-    .some((message) => message.includes('pinned release signer')));
-});
- + '{{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}',
+      'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '$' + '{{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}',
       otherFingerprint,
     );
   assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: wrongSigner })
