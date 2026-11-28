@@ -117,7 +117,7 @@ test('verify rejects unknown and empty selected check names', async () => {
       name: 'selected-check-invalid-fixture', scripts: { test: 'node --test' },
     }));
     assert.equal(await main(['verify', '.', '--only', 'python:tests'], { cwd: f.cwd, ...f.io }), 2);
-    assert.match(f.err.value, /unknown check/);
+    assert.match(f.err.value, /no longer in this project plan/);
     f.err.value = '';
     assert.equal(await main(['verify', '.', '--only', ','], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /empty check name/);
