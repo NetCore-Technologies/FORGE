@@ -269,6 +269,7 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
     { name: 'Python', commands: process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'], args: ['--version'] },
     { name: 'Go', commands: ['go'], args: ['version'] },
     { name: 'Rust', commands: ['cargo'], args: ['--version'] },
+    { name: 'Java JDK', commands: ['javac'], args: ['--version'] },
     { name: 'Docker', commands: ['docker'], args: ['--version'] },
   ];
   for (const probe of probes) {
@@ -293,7 +294,9 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
   const projectTypes = [];
   for (const [file, label] of [
     ['package.json', 'Node.js'], ['pyproject.toml', 'Python'], ['go.mod', 'Go'],
-    ['Cargo.toml', 'Rust'], ['pom.xml', 'Java/Maven'], ['Gemfile', 'Ruby'],
+    ['Cargo.toml', 'Rust'], ['pom.xml', 'Java/Maven'],
+    ['build.gradle', 'Java/Gradle'], ['build.gradle.kts', 'Java/Gradle'],
+    ['Gemfile', 'Ruby'], ['tsconfig.json', 'TypeScript'],
   ]) {
     if (existsSync(path.join(projectRoot, file))) projectTypes.push(label);
   }
