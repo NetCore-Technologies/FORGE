@@ -1,7 +1,9 @@
 import test from 'node:test';
+import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as scheduleTimer, clearTimeout as clearTimer } from 'node:timers';
 import os from 'node:os';
 import path from 'node:path';
 import { createVerificationPlan, runVerificationPlan, runVerificationPlanAsync } from '../src/verify.js';
@@ -330,7 +332,7 @@ test('async verification propagates caller cancellation and skips checks not yet
         '-e', "require('node:fs').writeFileSync(" + JSON.stringify(marker) + ", 'started')",
       ] },
     ];
-    const timer = setTimeout(() => controller.abort(new Error('cancelled by caller')), 100);
+    const timer = scheduleTimer(() => controller.abort(new Error('cancelled by caller')), 100);
     try {
       const results = await runVerificationPlanAsync(checks, f.root, {
         signal: controller.signal,
@@ -341,7 +343,7 @@ test('async verification propagates caller cancellation and skips checks not yet
       assert.equal(existsSync(marker), false);
       assert.ok(events.some((event) => event.type === 'verification.check.cancelled'));
       assert.ok(events.some((event) => event.type === 'verification.check.skipped' && event.reason === 'cancelled'));
-    } finally { clearTimeout(timer); }
+    } finally { clearTimer(timer); }
   } finally { f.cleanup(); }
 });
 
@@ -354,5 +356,72 @@ test('async verification bounds captured output and reports an output-limit erro
     }], f.root, { capture: true, maxOutputBytes: 1024, timeoutMs: 5000 });
     assert.equal(results[0].status, 'error');
     assert.equal(results[0].errorCode, 'EOUTPUTLIMIT');
+  } finally { f.cleanup(); }
+});
+
+test('async verification retries only transient spawn errors and honours per-step budgets', async () => {
+  const f = fixture();
+  const calls = { retry: 0, noRetry: 0 };
+  try {
+    const spawn = (_command, args) => {
+      const child = new EventEmitter();
+      child.pid = undefined;
+      child.kill = () => true;
+      child.stdout = null;
+      child.stderr = null;
+      queueMicrotask(() => {
+        const key = args[0];
+        calls[key] += 1;
+        if (key === 'retry' && calls[key] <= 2) {
+          const error = new Error('temporary process table pressure');
+          error.code = 'EAGAIN';
+          child.emit('error', error);
+          child.emit('close', null, null);
+        } else if (key === 'no-retry') {
+          const error = new Error('temporary process table pressure');
+          error.code = 'EMFILE';
+          child.emit('error', error);
+          child.emit('close', null, null);
+        } else {
+          child.emit('close', 0, null);
+        }
+      });
+      return child;
+    };
+    const results = await runVerificationPlanAsync([
+      { name: 'node:retry', command: 'fake', args: ['retry'], retryBudget: 2 },
+      { name: 'node:no-retry', command: 'fake', args: ['no-retry'], retryBudget: 0 },
+    ], f.root, { retries: 1, retryDelayMs: 0, spawn });
+    assert.equal(calls.retry, 3);
+    assert.equal(results[0].status, 'passed');
+    assert.equal(results[0].attempts, 3);
+    assert.equal(results[0].retryCount, 2);
+    assert.equal(calls['no-retry'], 1);
+    assert.equal(results[1].status, 'error');
+    assert.equal(results[1].attempts, 1);
+    assert.equal(results[1].retryCount, 0);
+  } finally { f.cleanup(); }
+});
+
+test('async verification does not retry ordinary non-zero process exits', async () => {
+  const f = fixture();
+  let calls = 0;
+  try {
+    const spawn = () => {
+      calls += 1;
+      const child = new EventEmitter();
+      child.pid = undefined;
+      child.kill = () => true;
+      child.stdout = null;
+      child.stderr = null;
+      queueMicrotask(() => child.emit('close', 17, null));
+      return child;
+    };
+    const results = await runVerificationPlanAsync([{
+      name: 'node:fail', command: 'fake', args: [],
+    }], f.root, { retries: 3, spawn });
+    assert.equal(calls, 1);
+    assert.equal(results[0].status, 'failed');
+    assert.equal(results[0].attempts, 1);
   } finally { f.cleanup(); }
 });

@@ -251,6 +251,7 @@ function runVerificationChild(step, projectRoot, {
   signal,
   maxOutputBytes,
   killGraceMs,
+  spawn = spawnProcess,
 }) {
   return new Promise((resolve) => {
     let child;
@@ -336,7 +337,7 @@ function runVerificationChild(step, projectRoot, {
     };
 
     try {
-      child = spawnProcess(step.command, step.args, {
+      child = spawn(step.command, step.args, {
         cwd: projectRoot,
         env,
         stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
@@ -374,6 +375,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
   failFast = false,
   maxOutputBytes = 2 * 1024 * 1024,
   killGraceMs = 1000,
+  spawn = spawnProcess,
 } = {}) {
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
     throw new RangeError('retries must be an integer between 0 and 5');
@@ -392,6 +394,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     throw new TypeError('signal must be an AbortSignal');
   }
   if (typeof failFast !== 'boolean') throw new TypeError('failFast must be a boolean');
+  if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
 
   const emit = (event) => {
     if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
@@ -442,7 +445,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       }
       attempts += 1;
       result = await runVerificationChild(step, projectRoot, {
-        capture, env, timeoutMs: stepTimeout, signal, maxOutputBytes, killGraceMs,
+        capture, env, timeoutMs: stepTimeout, signal, maxOutputBytes, killGraceMs, spawn,
       });
       const transient = result.status === 'error' && ASYNC_TRANSIENT_SPAWN_ERRORS.has(result.errorCode);
       if (!transient || attempts > retryBudget || signal?.aborted) break;
