@@ -89,3 +89,4 @@ jobs:
         run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.65.1
       - run: ./node_modules/.bin/playwright install --with-deps chromium
       - run: node e2e/gui.playwright.mjs
+      - run: node e2e/website.playwright.mjs
