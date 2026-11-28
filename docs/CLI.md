@@ -28,7 +28,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
 | `forge guard policy show` | Show policy |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
-| `forge trace list [--limit N] [--json]` | List bounded local event history |
+| `forge trace list [options]` | Filter local evidence and export table, JSON or CSV |
 
 ## Local Control Center
 
@@ -41,6 +41,21 @@ Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository check
 ## Project verification
 
 `forge verify` creates a deterministic plan from project manifests. Node.js projects run declared scripts for the selected profile; Python projects receive an AST syntax pass and, when tests are present, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, `cargo fmt --check` and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. Commands run with the invoking user's privileges, so inspect them first.
+
+## Execution evidence
+
+Every event has a unique event ID and a correlation ID. A verification invocation returns the same correlation ID as its evidence record, allowing reports and logs from that run to be joined.
+
+Use `forge trace list` with `--type`, `--status`, `--since ISO`, `--correlation-id ID` and `--limit N` to narrow the event history. Choose `--format table`, `--format json` or `--format csv` for scripts and spreadsheets. JSON is also selected with `--json`. Filtering happens before the result limit is applied.
+
+Examples:
+
+```bash
+forge trace list --type verification --status passed
+forge trace list --since 2026-01-01T00:00:00Z --format csv
+forge verify . --json
+forge trace list --correlation-id <id-from-verification> --format json
+```
 
 ## Policy behaviour
 
