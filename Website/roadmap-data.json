@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 19,
+  "completedFeatures": 21,
   "domains": [
     {
       "number": 1,
@@ -44,7 +44,7 @@
         },
         {
           "id": 8,
-          "complete": false,
+          "complete": true,
           "title": "Release-branch ancestry validation"
         },
         {
@@ -99,7 +99,7 @@
         },
         {
           "id": 19,
-          "complete": false,
+          "complete": true,
           "title": "Detached checksum signature generation"
         },
         {
