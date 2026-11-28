@@ -24,12 +24,12 @@ for (const page of required) {
   }
   if (page === 'roadmap') {
     if (!html.includes('src="roadmap.js"')) {
-      process.stderr.write('Website/roadmap.html must load the feature-map explorer.\\n');
+      process.stderr.write('Website/roadmap.html must load the feature-map explorer.\n');
       failed = true;
     }
     for (const asset of ['roadmap.js', 'roadmap-data.json']) {
       if (!existsSync(path.join(root, asset))) {
-        process.stderr.write('Missing roadmap explorer asset: Website/' + asset + '\\n');
+        process.stderr.write('Missing roadmap explorer asset: Website/' + asset + '\n');
         failed = true;
       }
     }
