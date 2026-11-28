@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, statSync } fro
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createVerificationPlan } from './verify.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gui');
 const FILES = new Map([
@@ -173,15 +174,34 @@ export function createGuiServer(projectRoot) {
         return;
       }
     }
-    let pathname;
+    let requestUrl;
     try {
-      pathname = new URL(request.url || '/', 'http://127.0.0.1').pathname;
+      requestUrl = new URL(request.url || '/', 'http://127.0.0.1');
     } catch {
       send(response, method, 400, 'text/plain; charset=utf-8', 'Invalid request path.');
       return;
     }
+    const pathname = requestUrl.pathname;
     if (pathname === '/api/overview') {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
+      return;
+    }
+    if (pathname === '/api/plan') {
+      try {
+        const profile = requestUrl.searchParams.get('profile') || 'standard';
+        const plan = createVerificationPlan(root, { profile });
+        const payload = {
+          project: root,
+          profile: plan.profile,
+          dryRun: true,
+          checks: plan.steps.map(({ adapter, name, command, args }) => ({ adapter, name, command, args })),
+        };
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(payload));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
       return;
     }
     const file = FILES.get(pathname);
