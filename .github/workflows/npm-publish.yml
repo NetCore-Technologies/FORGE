@@ -9,7 +9,14 @@ concurrency:
   group: npm-publish-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  release-disabled:
+    if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep registry publishing disabled
+        run: echo "npm publishing skipped; set repository variable FORGE_RELEASE_ENABLED=true only after an approved release review."
   publish:
+    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     environment:
       name: npm
@@ -17,6 +24,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      FORGE_RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Set up Node.js for OIDC publishing
@@ -29,11 +38,7 @@ jobs:
         run: npm install --global npm@latest
       - name: Install dependencies
         run: npm ci
-      - name: Run release checks
+      - name: Run release checks and verify the tag, version and archive
         run: npm run check
-      - name: Verify tag matches package version
-        run: node -e 'if (`v${require("./package.json").version}` !== process.env.GITHUB_REF_NAME) process.exit(1)'
-      - name: Inspect package contents
-        run: npm pack --dry-run
       - name: Publish with npm trusted publishing and provenance
         run: npm publish --access public --provenance

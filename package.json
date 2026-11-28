@@ -19,7 +19,9 @@
     "test": "node --test",
     "lint": "node scripts/check.js",
     "check:website": "node scripts/check-website.js",
-    "check": "npm run lint && npm run check:docs && npm run check:website && npm test",
+    "check:roadmap": "node scripts/check-roadmap.js",
+    "check:release": "node scripts/check-release.js",
+    "check": "npm run lint && npm run check:docs && npm run check:website && npm run check:roadmap && npm run check:release && npm test",
     "prepack": "npm run check",
     "check:docs": "node scripts/check-docs.js"
   },
