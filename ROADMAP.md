@@ -109,8 +109,8 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [ ] **F0083 —** Incremental test selection
 - [ ] **F0084 —** Parallel test sharding
 - [ ] **F0085 —** Shard result aggregation
-- [ ] **F0086 —** Failed-step-only reruns
-- [ ] **F0087 —** User-selected step reruns
+- [x] **F0086 —** Failed-step-only reruns
+- [x] **F0087 —** User-selected step reruns
 - [ ] **F0088 —** Flaky-test quarantine workflow
 - [ ] **F0089 —** Flaky-test detection algorithm
 - [ ] **F0090 —** Historical baseline comparison

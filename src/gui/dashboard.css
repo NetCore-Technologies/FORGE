@@ -107,7 +107,7 @@ button,a,input,select{font:inherit}
 .check-good{color:var(--teal)}
 .check-bad{color:#f0a36b}
 .planner{grid-column:1/-1}
-.planner-controls{grid-template-columns:minmax(170px,.7fr) minmax(220px,1fr)}
+.planner-controls{grid-template-columns:minmax(150px,.65fr) minmax(125px,.45fr) minmax(190px,1fr) auto}
 .planner-actions{display:flex;gap:8px}
 .planner .activity-tools button{min-height:37px;white-space:nowrap}
 .planner .activity-tools .subtle-button{border-color:var(--line);background:transparent;color:#bac9bb}
@@ -176,6 +176,8 @@ button,a,input,select{font:inherit}
   .project-name p{max-width:265px}
 }
 @media(min-width:561px) and (max-width:900px){
+  .planner-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .planner-actions{grid-column:1/-1}
   .sidebar{width:76px;padding:20px 8px}
   .brand{justify-content:center;padding:0 0 25px}
   .brand>span:last-child,.side-label,.side-bottom b,.side-bottom small,.side-bottom p{display:none}
@@ -212,3 +214,10 @@ button,a,input,select{font:inherit}
 .policy-result.is-pending span{color:var(--gold)}
 .policy-result.is-error{border-color:#e78b4b55}
 @media(max-width:560px){.policy-result{align-items:flex-start;flex-direction:column;gap:5px}.policy-result small{text-align:left}.policy-input-row{grid-template-columns:1fr}.policy-input-row button{min-height:36px}}
+
+/* Verification planner: options are previews only and never execute commands. */
+.planner-field{display:grid;align-content:end;gap:6px;min-width:0}
+.planner-field>span{color:#8b9e91;font:8px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.planner-field input{width:100%;min-width:0;min-height:37px;border:1px solid var(--line);border-radius:6px;background:#0b1311;color:#e3eee2;padding:8px 10px;font:10px var(--mono)}
+.planner-field input:focus{border-color:var(--teal);outline:0;box-shadow:0 0 0 2px #75d8bd22}
+.planner-field input::placeholder{color:#53665a}

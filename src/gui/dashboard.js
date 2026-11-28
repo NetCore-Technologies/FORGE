@@ -220,9 +220,10 @@
     root.replaceChildren();
     latestPlan = data.checks || [];
     const count = latestPlan.length;
-    el('plan-summary').textContent = count + ' planned check(s) · ' + data.profile + ' profile · no commands executed';
+    el('plan-summary').textContent = count + ' planned check(s) · ' + data.profile + ' profile · no commands executed · '
+      + (data.timeoutSeconds || 120) + 's/step' + (data.selectedChecks ? ' · selected checks' : '');
     el('plan-check-count').textContent = String(count).padStart(2, '0');
-    el('plan-execute-command').textContent = 'forge verify . --profile ' + data.profile;
+    el('plan-execute-command').textContent = data.executeCommand || 'forge verify . --profile ' + data.profile;
     el('copy-plan').disabled = count === 0;
     if (!count) {
       root.append(node('p', 'empty-state', 'No checks are declared for this project profile.'));
@@ -233,7 +234,7 @@
       const number = node('span', 'plan-index', String(index + 1).padStart(2, '0'));
       const details = node('div', 'plan-step-details');
       details.append(node('b', '', step.name));
-      details.append(node('code', '', [step.command, ...step.args].join(' ')));
+      details.append(node('code', '', [step.command, ...step.args].join(' ') + ' · ' + Math.ceil((step.timeoutMs || data.timeoutMs || 120000) / 1000) + 's timeout'));
       const copy = node('button', 'plan-copy', 'COPY');
       copy.type = 'button';
       copy.setAttribute('aria-label', 'Copy command for ' + step.name);
@@ -249,7 +250,11 @@
     el('plan-summary').textContent = 'Building a read-only verification plan…';
     try {
       const profile = el('plan-profile').value;
-      const response = await fetch('/api/plan?profile=' + encodeURIComponent(profile), {
+      const timeout = el('plan-timeout').value;
+      const only = el('plan-only').value.trim();
+      const query = new URLSearchParams({ profile, timeout });
+      if (only) query.set('only', only);
+      const response = await fetch('/api/plan?' + query.toString(), {
         cache: 'no-store',
         headers: { Accept: 'application/json' },
       });
@@ -335,6 +340,11 @@
   el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
   el('preview-plan').addEventListener('click', previewPlan);
   el('plan-profile').addEventListener('change', previewPlan);
+  el('plan-timeout').addEventListener('change', previewPlan);
+  el('plan-only').addEventListener('change', previewPlan);
+  el('plan-only').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') previewPlan();
+  });
   el('policy-evaluate').addEventListener('click', evaluatePolicy);
   el('policy-tool').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') evaluatePolicy();
