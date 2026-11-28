@@ -172,7 +172,7 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
   const source = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
   assert.deepEqual(inspectNpmTrustedPublishingWorkflow(source), []);
 
-  const missingOidc = source.replace('      id-token: write\\n', '');
+  const missingOidc = source.replace('id-token: write', 'id-token: read');
   assert.ok(inspectNpmTrustedPublishingWorkflow(missingOidc)
     .some((message) => message.includes('id-token: write only inside the gated publish job')));
 
@@ -180,14 +180,14 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
   assert.ok(inspectNpmTrustedPublishingWorkflow(wrongRegistry)
     .some((message) => message.includes('official registry')));
 
-  const legacyToken = source.replace(
-    '      FORGE_RELEASE_TAG: ${{ github.ref_name }}',
-    '      FORGE_RELEASE_TAG: ${{ github.ref_name }}\\n      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}',
-  );
+  const tagEnvironment = '      FORGE_RELEASE_TAG: ${{ github.ref_name }}';
+  const legacyToken = source.replace(tagEnvironment,
+    tagEnvironment + String.fromCharCode(10) + '      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
   assert.ok(inspectNpmTrustedPublishingWorkflow(legacyToken)
     .some((message) => message.includes('repository npm token secrets')));
 
-  const globallyGranted = source.replace('permissions:\\n  contents: read', 'permissions:\\n  contents: read\\n  id-token: write');
+  const globallyGranted = source.replace('permissions:' + String.fromCharCode(10) + '  contents: read',
+    'permissions:' + String.fromCharCode(10) + '  contents: read' + String.fromCharCode(10) + '  id-token: write');
   assert.ok(inspectNpmTrustedPublishingWorkflow(globallyGranted)
     .some((message) => message.includes('must not be granted globally')));
 });

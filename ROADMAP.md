@@ -41,9 +41,9 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0020 —** Build provenance statement validation
 - [x] **F0021 —** SLSA provenance policy evaluation
 - [x] **F0022 —** Release artifact retention policy
-- [x] **F0023 —** Artifact mirror and replication
+- [ ] **F0023 —** Artifact mirror and replication
 - [x] **F0024 —** Registry availability preflight
-- [x] **F0025 —** npm trusted-publisher configuration audit
+- [ ] **F0025 —** npm trusted-publisher configuration audit
 - [ ] **F0026 —** OIDC token audience validation
 - [ ] **F0027 —** Protected release environment checks
 - [ ] **F0028 —** Required reviewer approval evidence
