@@ -12,6 +12,7 @@ The first GUI release displays:
 - detected Node.js, Python, Go, Rust, Java and Ruby manifests;
 - local Git branch and working-tree state;
 - searchable activity history with event-type filtering;
+- quick, standard and release verification-plan previews, including copyable commands;
 - copyable CLI examples.
 
 The GUI is read-only. It does not execute project scripts, edit project files, change policy, manage credentials, intercept tools or claim to sandbox processes.
@@ -37,4 +38,4 @@ The default port is 4820. Port 0 asks the operating system for an available port
 - `src/gui.js`: loopback HTTP server, read-only overview API and fixed static routes.
 - `src/gui/index.html`: semantic dashboard structure.
 - `src/gui/dashboard.css`: responsive FORGE ember/teal visual system and reduced-motion support.
-- `src/gui/dashboard.js`: same-origin refresh, text-only DOM rendering and clipboard helpers.
+- `src/gui/dashboard.js`: same-origin refresh, text-only DOM rendering, activity filters, verification plan preview and clipboard helpers.
