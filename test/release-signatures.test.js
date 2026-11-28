@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { signReleaseArtifacts } from '../scripts/sign-release-artifacts.js';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -108,8 +108,8 @@ test('signer refuses mismatched identities and removes signatures after failed v
         };
       },
     }), /unexpected signing key/);
-    assert.equal(verifyCalls, 1);
-    assert.equal(readFileSync(path.join(f.directory, 'SHA256SUMS'), 'utf8').includes('.asc'), false);
+    assert.equal(verifyCalls, 3);
+    assert.equal(readdirSync(f.directory).some((name) => name.endsWith('.asc')), false);
   } finally { f.cleanup(); }
 });
 

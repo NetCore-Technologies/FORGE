@@ -60,7 +60,7 @@ jobs:
           signature="$(find dist/release -maxdepth 1 -name '*.tgz.asc' -print -quit)"
           cp "$signature" "$RUNNER_TEMP/forge-good-signature.asc"
           printf 'tampered-signature' > "$signature"
-          if FORGE_REQUIRE_ARTIFACT_SIGNATURES=true node scripts/verify-release-artifacts.js dist/release; then
+          if FORGE_RELEASE_SIGNING_FINGERPRINT="$FORGE_APT_KEY_FINGERPRINT" FORGE_REQUIRE_ARTIFACT_SIGNATURES=true node scripts/verify-release-artifacts.js dist/release; then
             echo "::error::Artifact verifier accepted a tampered detached signature." >&2
             exit 1
           fi
