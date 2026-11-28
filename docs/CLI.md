@@ -99,7 +99,28 @@ The policy evaluator accepts version 1 exact-match files and normalises them in 
 
 ## Webhook verification
 
-The verifier checks exact payload bytes using HMAC-SHA256 and an environment-provided secret. The current payload limit is 5 MiB. It compares signatures in constant time. Timestamp validation and replay protection are not implemented.
+The verifier checks exact payload bytes using HMAC-SHA256 and an environment-provided secret. The payload limit is 5 MiB, and digest comparisons are constant-time.
+
+The compatible legacy mode signs the raw payload bytes and does not provide timestamp freshness or replay protection. For replay protection, supply a Unix timestamp in seconds. Timestamped mode signs the exact byte sequence `<timestamp>.<raw-payload>`, validates it against the allowed clock drift (300 seconds by default, maximum 86,400), and records an accepted delivery in `.forge/webhook-replays.json`. A repeated timestamp/signature pair is rejected. The cache is local to the project workspace; it is not a distributed replay service.
+
+```bash
+forge hooks verify ./event.json \
+  --secret-env FORGE_WEBHOOK_SECRET \
+  --signature "sha256=$SIGNATURE" \
+  --timestamp "$TIMESTAMP" \
+  --tolerance-seconds 300
+```
+
+Generate the signature over the timestamp prefix and unmodified payload bytes. For example, a sender can compute it with Python:
+
+```python
+import hashlib, hmac
+payload = open("event.json", "rb").read()
+message = timestamp.encode("ascii") + b"." + payload
+signature = hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+```
+
+Keep the replay cache with the project state and protect it from manual modification. Legacy raw-payload mode remains useful for providers that do not supply signed timestamps, but it cannot detect a replay.
 
 ## Local state
 
