@@ -103,7 +103,7 @@ export function inspectPackageFiles(files) {
   return errors;
 }
 
-export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
+export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }) {
   const errors = [];
   const specifications = [
     { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish --access public --provenance' },
@@ -147,6 +147,23 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
     if (!specification.source.includes("- 'v*.*.*'")) {
       errors.push(specification.name + ' must be restricted to semantic-version tags.');
     }
+  }
+  if (typeof containerPublish !== 'string' || !containerPublish.trim()) {
+    errors.push('Container publishing workflow is missing.');
+  } else {
+    const publishJob = containerPublish.split(/\\r?\\n/);
+    const start = publishJob.findIndex((line) => line === '  publish:');
+    const end = publishJob.findIndex((line, index) => index > start && /^  [A-Za-z0-9_-]+:\\s*$/.test(line));
+    const job = publishJob.slice(start, end === -1 ? publishJob.length : end).join('\\n');
+    if (!job.includes("if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')")) {
+      errors.push('Versioned container publishing must be disabled unless the explicit release switch is true.');
+    }
+    if (!job.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')
+      || !job.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
+      || !job.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
+      errors.push('Versioned container publishing must verify the annotated signed tag against the pinned release key.');
+    }
+    if (!containerPublish.includes("- 'v*'")) errors.push('Container publishing must restrict versioned images to tag refs.');
   }
   if (typeof npmPublish === 'string' && (!npmPublish.includes('id-token: write') || !npmPublish.includes('name: npm'))) {
     errors.push('npm publishing must use the protected npm environment and OIDC trusted publishing.');
@@ -209,6 +226,7 @@ function run() {
   report.errors.push(...inspectReleaseWorkflowGuards({
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
+    containerPublish: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
   }));
   report.errors.push(...inspectAptCandidateWorkflow(
     readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
