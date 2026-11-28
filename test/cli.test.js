@@ -171,6 +171,29 @@ test('failed-only verification rejects missing history and conflicting selection
 });
 
 
+
+test('verify streams structured JSON Lines without leaking child output', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'stream-json-fixture',
+      scripts: { test: 'node -e "process.stdout.write(\'do-not-leak\')"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--stream-json'], { cwd: f.cwd, ...f.io }), 0);
+    const events = f.out.value.trim().split(String.fromCharCode(10)).map((line) => JSON.parse(line));
+    assert.deepEqual(events.map((event) => event.type), [
+      'verification.check.started',
+      'verification.check.completed',
+      'verification.completed',
+    ]);
+    assert.ok(events.every((event) => event.correlationId));
+    assert.doesNotMatch(f.out.value, /do-not-leak/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--stream-json', '--json'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /cannot be combined with --json/);
+  } finally { f.cleanup(); }
+});
+
 test('verify exposes a bounded retry budget in dry-run plans', async () => {
   const f = fixture();
   try {

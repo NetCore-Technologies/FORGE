@@ -121,6 +121,8 @@ export function runVerificationPlan(steps, projectRoot, {
   retries = 0,
   retryDelayMs = 100,
   spawn = spawnSync,
+  onEvent,
+  correlationId,
 } = {}) {
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
     throw new RangeError('retries must be an integer between 0 and 5');
@@ -129,10 +131,15 @@ export function runVerificationPlan(steps, projectRoot, {
     throw new RangeError('retryDelayMs must be an integer between 0 and 5000');
   }
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
+  if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
+  const emit = (event) => {
+    if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
+  };
 
   return steps.map((step) => {
     const started = Date.now();
     let result;
+    emit({ type: 'verification.check.started', name: step.name, attempt: 1 });
     let attempts = 0;
     while (attempts <= retries) {
       attempts += 1;
@@ -147,11 +154,12 @@ export function runVerificationPlan(steps, projectRoot, {
       });
       const transientSpawnFailure = result.error && TRANSIENT_SPAWN_ERRORS.has(result.error.code);
       if (!transientSpawnFailure || attempts > retries) break;
+      emit({ type: 'verification.check.retrying', name: step.name, attempt: attempts, reason: result.error.code });
       const exponentialDelay = Math.min(1000, retryDelayMs * (2 ** (attempts - 1)));
       const jitter = exponentialDelay > 0 ? Math.floor(Math.random() * Math.max(1, exponentialDelay / 2)) : 0;
       waitBeforeRetry(exponentialDelay + jitter);
     }
-    return {
+    const completed = {
       name: step.name,
       status: result.error ? 'error' : result.status === 0 ? 'passed' : 'failed',
       exitCode: typeof result.status === 'number' ? result.status : null,
@@ -162,5 +170,15 @@ export function runVerificationPlan(steps, projectRoot, {
       error: result.error?.message,
       output: capture ? `${result.stdout || ''}${result.stderr || ''}`.slice(-4000) : undefined,
     };
+    emit({
+      type: 'verification.check.completed',
+      name: step.name,
+      status: completed.status,
+      durationMs: completed.durationMs,
+      attempts: completed.attempts,
+      retryCount: completed.retryCount,
+      exitCode: completed.exitCode,
+    });
+    return completed;
   });
 }
