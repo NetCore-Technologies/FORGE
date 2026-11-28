@@ -527,7 +527,10 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
     if (command === 'verify') return runVerify(projectRoot, flags, io, overrides.env || process.env);
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
-    if (command === 'gui') return await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
+    if (command === 'gui') {
+      await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
+      return 0;
+    }
     if (command === 'trace') {
       if (positionals.shift() !== 'list') throw new Error('usage: forge trace list [--limit N]');
       return listTraces(projectRoot, flags, io);
