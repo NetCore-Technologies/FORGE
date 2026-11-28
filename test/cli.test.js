@@ -95,7 +95,7 @@ test('verify dry-run prints a plan without executing scripts or recording a veri
     await main(['init'], { cwd: f.cwd, ...f.io });
     writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
       name: 'dry-run-fixture',
-      scripts: { lint: 'node -e "throw new Error(\\'must not execute\\')"', test: 'node --test' },
+      scripts: { lint: 'node -e "process.exit(42)"', test: 'node --test' },
     }));
     f.out.value = '';
     assert.equal(await main(['verify', '.', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
