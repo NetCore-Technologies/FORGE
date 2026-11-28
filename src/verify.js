@@ -75,6 +75,26 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
         add('node', check, command, ['run', check], process.platform === 'win32');
       }
     }
+    if (profile !== 'quick') {
+      const optionalScripts = [
+        ['lint:css', 'css'],
+        ['lint:html', 'html'],
+        ['lint:shell', 'shell'],
+      ];
+      for (const [script, adapter] of optionalScripts) {
+        if (typeof scripts[script] === 'string' && scripts[script].trim()) {
+          add(adapter, 'lint', command, ['run', script], process.platform === 'win32');
+        }
+      }
+    }
+  }
+
+  const typescriptConfig = path.join(projectRoot, 'tsconfig.json');
+  const localTypeScript = path.join(projectRoot, 'node_modules', '.bin',
+    process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+  if (existsSync(typescriptConfig) && existsSync(localTypeScript)
+    && !steps.some((step) => step.name === 'node:typecheck')) {
+    add('typescript', 'typecheck', localTypeScript, ['--noEmit'], process.platform === 'win32');
   }
 
   const hasPython = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt']
@@ -99,8 +119,26 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     if (profile !== 'quick') add('rust', 'format', 'cargo', ['fmt', '--all', '--', '--check']);
     if (profile === 'release') add('rust', 'clippy', 'cargo', ['clippy', '--all-targets', '--', '-D', 'warnings']);
   }
+
+  const mavenProject = existsSync(path.join(projectRoot, 'pom.xml'));
+  if (mavenProject) {
+    const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw';
+    const wrapperPath = path.join(projectRoot, wrapper);
+    const command = existsSync(wrapperPath) ? wrapperPath : 'mvn';
+    add('java', 'maven', command, ['-B', 'verify'], process.platform === 'win32' && command.endsWith('.cmd'));
+  }
+
+  const gradleProject = ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts']
+    .some((file) => existsSync(path.join(projectRoot, file)));
+  if (gradleProject) {
+    const wrapper = process.platform === 'win32' ? 'gradlew.bat' : 'gradlew';
+    const wrapperPath = path.join(projectRoot, wrapper);
+    const command = existsSync(wrapperPath) ? wrapperPath : 'gradle';
+    add('java', 'gradle', command, ['check'], process.platform === 'win32' && command.endsWith('.bat'));
+  }
+
   if (!steps.length) {
-    throw new Error('no supported project checks found; add package.json, pyproject.toml, setup.py, go.mod or Cargo.toml');
+    throw new Error('no supported project checks found; add package.json, pyproject.toml, setup.py, go.mod, Cargo.toml, pom.xml or build.gradle');
   }
   return { profile, steps };
 }
