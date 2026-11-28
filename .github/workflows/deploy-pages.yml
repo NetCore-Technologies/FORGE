@@ -33,6 +33,12 @@ jobs:
           test -s Website/index.html
           test -s Website/styles.css
           test -s Website/assets/forge-mark.svg
+          test -s Website/app.js
+          for page in index platform cli integrations security docs roadmap community; do
+            test -s "Website/${page}.html"
+            grep -q 'href="styles.css"' "Website/${page}.html"
+            grep -q 'src="app.js"' "Website/${page}.html"
+          done
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
