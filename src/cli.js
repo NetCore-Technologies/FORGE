@@ -131,10 +131,17 @@ function resolveProject(cwd, requested) {
 }
 
 function readJson(file, description) {
+  let descriptor;
   try {
-    return JSON.parse(readFileSync(file, 'utf8'));
+    descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+    const info = fstatSync(descriptor);
+    if (!info.isFile()) throw new Error('input must be a regular file');
+    if (info.size > 1024 * 1024) throw new Error('input exceeds the 1 MiB JSON safety limit');
+    return JSON.parse(readFileSync(descriptor, 'utf8'));
   } catch (cause) {
-    throw new Error(`${description} is not valid JSON (${cause.message})`);
+    throw new Error(`${description} could not be read safely as JSON (${cause.message})`);
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
   }
 }
 
