@@ -171,7 +171,7 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   if (typeof releaseAssets !== 'string' || !releaseAssets.trim()) {
     errors.push('GitHub Release workflow is missing.');
   } else {
-    const scopedReleaseJob = /  release:[\\s\\S]*?permissions:\\r?\\n      contents: write\\r?\\n      id-token: write\\r?\\n      attestations: write/.test(releaseAssets);
+    const scopedReleaseJob = /  release:[\s\S]*?permissions:\r?\n      contents: write\r?\n      id-token: write\r?\n      attestations: write/.test(releaseAssets);
     const releaseJobStart = releaseAssets.indexOf('  release:');
     const releaseJob = releaseJobStart >= 0 ? releaseAssets.slice(releaseJobStart) : '';
     if (!scopedReleaseJob
