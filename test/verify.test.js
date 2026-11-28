@@ -261,7 +261,12 @@ test('Java wrapper adapters execute the declared Maven and Gradle checks', (cont
   try {
     writeFileSync(path.join(maven.root, 'pom.xml'), '<project/>');
     const mavenWrapper = path.join(maven.root, 'mvnw');
-    writeFileSync(mavenWrapper, '#!/usr/bin/env node\\nif (process.argv[2] !== "-B" || process.argv[3] !== "verify") process.exit(9);\\nprocess.stdout.write("maven adapter ok");\\n');
+    writeFileSync(mavenWrapper, [
+      '#!/usr/bin/env node',
+      'if (process.argv[2] !== "-B" || process.argv[3] !== "verify") process.exit(9);',
+      'process.stdout.write("maven adapter ok");',
+      '',
+    ].join('\n'));
     chmodSync(mavenWrapper, 0o755);
     const mavenResult = runVerificationPlan(createVerificationPlan(maven.root).steps, maven.root, { capture: true });
     assert.equal(mavenResult[0].status, 'passed');
@@ -269,7 +274,12 @@ test('Java wrapper adapters execute the declared Maven and Gradle checks', (cont
 
     writeFileSync(path.join(gradle.root, 'build.gradle.kts'), 'plugins {}');
     const gradleWrapper = path.join(gradle.root, 'gradlew');
-    writeFileSync(gradleWrapper, '#!/usr/bin/env node\\nif (process.argv[2] !== "check") process.exit(9);\\nprocess.stdout.write("gradle adapter ok");\\n');
+    writeFileSync(gradleWrapper, [
+      '#!/usr/bin/env node',
+      'if (process.argv[2] !== "check") process.exit(9);',
+      'process.stdout.write("gradle adapter ok");',
+      '',
+    ].join('\n'));
     chmodSync(gradleWrapper, 0o755);
     const gradleResult = runVerificationPlan(createVerificationPlan(gradle.root).steps, gradle.root, { capture: true });
     assert.equal(gradleResult[0].status, 'passed');
