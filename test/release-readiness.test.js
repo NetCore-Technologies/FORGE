@@ -45,7 +45,7 @@ function releaseNotes() {
 
 test('release preflight accepts matching package metadata and runtime files', () => {
   const report = inspectReleaseCandidate({
-    manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles(), size: 12000, unpackedSize: 1300 },
+    manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles(), size: 12000, unpackedSize: 1400 },
     candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: releaseNotes(),
   });
   assert.equal(report.ok, true);
@@ -159,7 +159,7 @@ test('release candidate is blocked when versioned release notes are omitted', ()
   const report = inspectReleaseCandidate({
     manifest: manifest(),
     lockfile: lockfile(),
-    packlist: { files: packageFiles(), size: 12000, unpackedSize: 1300 },
+    packlist: { files: packageFiles(), size: 12000, unpackedSize: 1400 },
     changelog: '# Changelog\n\n## [0.2.0] - Unreleased\n\n### Added\n- Different version notes.\n',
   });
   assert.equal(report.ok, false);
@@ -205,6 +205,6 @@ test('package size budget rejects missing measurements, inconsistent totals and 
     unpackedSize: 999,
     files: [{ path: 'one.js', size: 100 }, { path: 'two.js', size: 100 }, { path: 'three.js', size: 100 }],
   }, { maxFiles: 2, maxPackedBytes: 2000, maxUnpackedBytes: 2000, maxFileBytes: 1000 });
-  assert.ok(report.some((message) => message.includes('exceeds 2')));
+  assert.ok(report.some((message) => message.includes('budget is 2')));
   assert.ok(report.some((message) => message.includes('does not match the sum')));
 });
