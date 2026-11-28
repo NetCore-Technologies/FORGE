@@ -471,6 +471,24 @@ test('inspect returns an actionable repository-readiness report without executin
   } finally { f.cleanup(); }
 });
 
+test('doctor identifies Java and TypeScript project manifests', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'pom.xml'), '<project/>');
+    writeFileSync(path.join(f.cwd, 'build.gradle.kts'), 'plugins {}');
+    writeFileSync(path.join(f.cwd, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true } }));
+    assert.equal(await main(['doctor', '--json'], {
+      cwd: f.cwd, nodeVersion: '24.0.0', ...f.io,
+    }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    const project = report.checks.find((check) => check.name === 'Project');
+    assert.match(project.detail, /Java\/Maven/);
+    assert.match(project.detail, /Java\/Gradle/);
+    assert.match(project.detail, /TypeScript/);
+    assert.ok(report.toolchains.some((toolchain) => toolchain.name === 'Java JDK'));
+  } finally { f.cleanup(); }
+});
+
 test('doctor refuses a symbolic-link configuration file where O_NOFOLLOW is supported', async (context) => {
   const { constants, renameSync, symlinkSync } = await import('node:fs');
   if (!constants.O_NOFOLLOW) return context.skip('O_NOFOLLOW is unavailable on this platform');
