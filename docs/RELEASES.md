@@ -186,3 +186,10 @@ Every successful mirror writes a deterministic sidecar at `MIRROR_DIRECTORY.forg
 ## GitHub Actions OIDC audience validation
 
 Before npm publication, the gated job requests a short-lived GitHub Actions ID token with audience npm:registry.npmjs.org. FORGE verifies the JWT RS256 signature against GitHub's published JWKS, then checks issuer, exact audience, repository, versioned tag ref, push event, GitHub-hosted runner and exact npm-publish.yml workflow reference. The token is never printed or written to disk. npm still independently enforces the Trusted Publisher configuration during token exchange.
+
+
+## Protected release environments
+
+The `npm` and `release` publishing jobs use separate GitHub Environments. Before publishing or creating a GitHub Release, each gated job reads its environment protection metadata with a job-scoped `actions: read` token and requires at least one valid `User` or `Team` reviewer, `prevent_self_review: true`, custom deployment patterns enabled, protected-branch-only deployment disabled, and the exact `v*.*.*` policy pattern. The release workflows themselves trigger only on semantic-version tags. GitHub's deployment-policy list response returns policy IDs and names but does not include the branch/tag type; the audit does not claim otherwise. The tag-only workflow trigger and the environment's own ref matching jointly provide the release restriction.
+
+To configure the environments, open repository **Settings → Environments** and create `npm` and `release`. Add at least one maintainer or reviewer team to each required-reviewer rule, enable **Prevent self-review**, set custom deployment policies, and add the `v*.*.*` pattern. The workflow audit is read-only and never creates or changes an environment. The one-time manual workflow **Release environment audit** can check configuration without creating a tag or release.

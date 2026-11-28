@@ -346,6 +346,70 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
   return errors;
 }
 
+function extractNamedJob(source, name) {
+  if (typeof source !== 'string') return '';
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === '  ' + name + ':');
+  if (start < 0) return '';
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.startsWith('  ') && !line.startsWith('    ') && line.trimEnd().endsWith(':')) {
+      end = index;
+      break;
+    }
+  }
+  return lines.slice(start, end).join('\n');
+}
+
+export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }) {
+  const errors = [];
+  const inspectPublisher = (source, jobName, environmentName, publishMarker) => {
+    const job = extractNamedJob(source, jobName);
+    if (!job) {
+      errors.push(environmentName + ' release workflow is missing its publishing job.');
+      return;
+    }
+    if (!job.includes('FORGE_RELEASE_ENABLED ==')) {
+      errors.push(environmentName + ' publishing job must remain behind FORGE_RELEASE_ENABLED.');
+    }
+    if (!job.includes('environment:\n      name: ' + environmentName)) {
+      errors.push(environmentName + ' publishing job must use its protected GitHub environment.');
+    }
+    if (!job.includes('actions: read')) {
+      errors.push(environmentName + ' publishing job requires Actions read permission for the protection audit.');
+    }
+    if (!job.includes('FORGE_RELEASE_ENVIRONMENT: ' + environmentName)) {
+      errors.push(environmentName + ' publishing job must pass its exact environment name to the audit.');
+    }
+    const auditIndex = job.indexOf('npm run verify:environment');
+    const publishIndex = job.indexOf(publishMarker);
+    if (auditIndex < 0 || publishIndex < 0 || auditIndex > publishIndex) {
+      errors.push(environmentName + ' environment audit must run before its publishing action.');
+    }
+  };
+  inspectPublisher(npmPublish, 'publish', 'npm', 'npm publish dist/*.tgz');
+  inspectPublisher(releaseAssets, 'release', 'release', 'uses: softprops/action-gh-release@');
+  if (typeof manualAudit !== 'string' || !manualAudit.includes('  workflow_dispatch:')
+    || manualAudit.includes('\n  push:') || manualAudit.includes('\n  schedule:')) {
+    errors.push('Manual environment audit must be workflow_dispatch-only.');
+  } else {
+    if (!manualAudit.includes('contents: read') || !manualAudit.includes('actions: read')) {
+      errors.push('Manual environment audit must use read-only contents and Actions permissions.');
+    }
+    if (!manualAudit.includes('run: npm run verify:environment')) {
+      errors.push('Manual environment audit must run the shared release-environment verifier.');
+    }
+    if (!manualAudit.includes('FORGE_RELEASE_ENVIRONMENT: ${{ inputs.environment }}')
+      || !manualAudit.includes('FORGE_RELEASE_TAG: ${{ inputs.release_tag }}')) {
+      errors.push('Manual environment audit must pass the selected environment and candidate tag.');
+    }
+    if (manualAudit.includes('npm publish') || manualAudit.includes('softprops/action-gh-release') || manualAudit.includes('gh release create')) {
+      errors.push('Manual environment audit must never publish or create a GitHub Release.');
+    }
+  }
+  return errors;
+}
 export function inspectAptCandidateWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) return ['Signed APT candidate workflow is missing.'];
@@ -521,6 +585,11 @@ function run() {
   report.errors.push(...inspectNpmTrustedPublishingWorkflow(
     readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
   ));
+  report.errors.push(...inspectProtectedReleaseWorkflows({
+    npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
+    releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
+    manualAudit: readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8'),
+  }));
   report.errors.push(...inspectArtifactRetentionPolicy({
     releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
     packagingValidation: readFileSync(path.join(root, '.github/workflows/packaging-validation.yml'), 'utf8'),

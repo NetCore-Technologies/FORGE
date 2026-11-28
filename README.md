@@ -192,3 +192,8 @@ The command verifies the source bundle first, rejects nested or symlinked direct
 Each replica has a deterministic `MIRROR_DIRECTORY.forge-mirror.json` sidecar. Run `npm run verify:mirror -- MIRROR_DIRECTORY` to re-check package identity, the exact file set, sizes, digests and detached signer fingerprints against the live replica.
 
 The npm release job validates its GitHub OIDC JWT signature, npm:registry.npmjs.org audience and exact tagged workflow identity before it requests publication.
+
+
+### Verify release environment protection
+
+The `npm` and `release` workflows validate reviewer/self-review protections and the `v*.*.*` deployment pattern with a read-only GitHub Actions API call before publishing. Configure both environments in repository Settings → Environments, then use the manual **Release environment audit** workflow to check them before any release tag is created. No repository settings are modified by this audit.

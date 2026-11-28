@@ -144,7 +144,7 @@ export async function requestGitHubOidcToken({
         Accept: 'application/json',
       },
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: globalThis.AbortSignal.timeout(10000),
     });
   } catch (cause) {
     throw new Error('Unable to obtain a GitHub Actions OIDC token: ' + cause.message);
@@ -166,7 +166,7 @@ async function verifyJwtSignature(parsed, { fetchImpl = fetch } = {}) {
       method: 'GET',
       headers: { Accept: 'application/json' },
       redirect: 'error',
-      signal: AbortSignal.timeout(10000),
+      signal: globalThis.AbortSignal.timeout(10000),
     });
   } catch (cause) {
     throw new Error('Unable to retrieve the GitHub OIDC signing keys: ' + cause.message);

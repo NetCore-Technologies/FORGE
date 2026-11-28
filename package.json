@@ -34,7 +34,8 @@
     "check:registry": "node scripts/check-registry-availability.js",
     "mirror:artifacts": "node scripts/mirror-release-artifacts.js",
     "verify:mirror": "node scripts/verify-artifact-mirror.js",
-    "verify:oidc": "node scripts/verify-github-oidc.js"
+    "verify:oidc": "node scripts/verify-github-oidc.js",
+    "verify:environment": "node scripts/verify-release-environment.js"
   },
   "keywords": [
     "developer-tools",

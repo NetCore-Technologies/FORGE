@@ -18,12 +18,16 @@ jobs:
   release:
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
+    environment:
+      name: release
     permissions:
       contents: write
       id-token: write
       attestations: write
+      actions: read
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
+      FORGE_RELEASE_ENVIRONMENT: release
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -51,6 +55,10 @@ jobs:
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Install locked dependencies
         run: npm ci
+      - name: Audit protected GitHub Release environment and tag policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run verify:environment
       - name: Run release quality and archive safety gates
         run: npm run check
       - name: Build npm archive

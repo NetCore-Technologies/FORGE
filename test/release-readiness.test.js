@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -329,4 +329,21 @@ test('registry availability workflow is manual-only and requires an explicit can
     'inputs.candidate_version !=',
     'inputs.unchecked_candidate !=',
   )).some((message) => message.includes('explicit candidate version')));
+});
+
+test('protected release workflows require the matching environment audit and a manual read-only check', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const manualAudit = readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8');
+  assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
+  const missingAudit = npmPublish.replace('npm run verify:environment', 'echo skipped');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingAudit, releaseAssets, manualAudit })
+    .some((message) => message.includes('environment audit must run before its publishing action')));
+  const wrongEnvironment = releaseAssets.replace('      name: release', '      name: staging');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: wrongEnvironment, manualAudit })
+    .some((message) => message.includes('protected GitHub environment')));
+  const manualCanPublish = manualAudit + String.fromCharCode(10) + 'npm publish dist/*.tgz';
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit: manualCanPublish })
+    .some((message) => message.includes('must never publish')));
 });
