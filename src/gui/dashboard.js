@@ -4,6 +4,7 @@
   const el = (id) => document.getElementById(id);
   const toast = el('toast');
   let activityEvents = [];
+  let languageInventory = [];
   let latestPlan = [];
   let refreshInFlight = false;
 
@@ -53,18 +54,41 @@
     });
   }
 
-  function renderToolchains(toolchains) {
+  function languageCategory(name) {
+    if (/^(CSS|HTML|JavaScript|TypeScript)$/.test(name)) return 'web';
+    if (/^(SQL)$/.test(name)) return 'data';
+    if (name === 'Other') return 'other';
+    if (/^(Python|Shell|Ruby|PHP)$/.test(name)) return 'scripting';
+    return 'compiled';
+  }
+
+  function filterToolchains() {
     const root = el('toolchains');
-    root.replaceChildren();
-    if (!toolchains.length) {
-      root.append(node('p', 'empty-state', 'No supported project manifest detected.'));
-      return;
-    }
-    toolchains.forEach((toolchain) => {
-      const row = node('div', 'check');
-      row.append(node('i', '', '◆'), node('span', '', toolchain), node('small', '', 'DETECTED'));
-      root.append(row);
+    const query = el('language-search').value.trim().toLowerCase();
+    const group = el('language-group').value;
+    const filtered = languageInventory.filter((name) => {
+      const matchesQuery = !query || name.toLowerCase().includes(query);
+      const matchesGroup = group === 'all' || languageCategory(name) === group;
+      return matchesQuery && matchesGroup;
     });
+    root.replaceChildren();
+    if (!filtered.length) {
+      root.append(node('p', 'empty-state', languageInventory.length
+        ? 'No languages match these filters. Reset the search to see the full inventory.'
+        : 'No supported project language or manifest detected.'));
+    } else {
+      filtered.forEach((language) => {
+        const row = node('div', 'check language-entry language-' + languageCategory(language));
+        row.append(node('i', '', '◆'), node('span', '', language), node('small', '', languageCategory(language).toUpperCase()));
+        root.append(row);
+      });
+    }
+    el('language-count').textContent = filtered.length + ' of ' + languageInventory.length + ' detected language(s) · ' + (group === 'all' ? 'all groups' : group);
+  }
+
+  function renderToolchains(toolchains) {
+    languageInventory = [...new Set(toolchains)].sort((left, right) => left.localeCompare(right));
+    filterToolchains();
   }
 
   function renderGit(data) {
@@ -338,11 +362,17 @@
   el('refresh').addEventListener('click', refresh);
   el('refresh-checks').addEventListener('click', refresh);
   el('activity-filter').addEventListener('change', () => renderEvents(activityEvents));
+  el('language-search').addEventListener('input', filterToolchains);
+  el('language-group').addEventListener('change', filterToolchains);
+  el('language-reset').addEventListener('click', () => {
+    el('language-search').value = '';
+    el('language-group').value = 'all';
+    filterToolchains();
+  });
   el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
   el('preview-plan').addEventListener('click', previewPlan);
   el('plan-profile').addEventListener('change', previewPlan);
   el('plan-timeout').addEventListener('change', previewPlan);
-  el('plan-retries').addEventListener('change', previewPlan);
   el('plan-retries').addEventListener('change', previewPlan);
   el('plan-only').addEventListener('change', previewPlan);
   el('plan-only').addEventListener('keydown', (event) => {
