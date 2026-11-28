@@ -44,3 +44,8 @@ If the build and artifact upload succeed but GitHub reports `Deployment failed, 
 ## Pull request expectations
 
 Keep a pull request focused and explain the user-facing impact. Include tests, docs and known limitations. Review CI, CodeQL and dependency review before merging.
+
+
+## CodeQL
+
+The repository is configured to use GitHub's CodeQL default setup. The advanced `.github/workflows/codeql.yml` workflow must remain absent while default setup is enabled. Do not reintroduce it unless the repository setting is deliberately switched to advanced setup first.
