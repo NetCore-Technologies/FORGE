@@ -59,6 +59,23 @@ jobs:
       - run: python -m pip install --disable-pip-version-check pytest
       - run: python e2e/python_adapter_test.py
 
+  native-language-adapters:
+    name: Go and Rust verification adapters
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Install Go, Rust and formatting toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes golang-go rustc cargo rustfmt
+      - name: Execute Go and Rust integration fixtures
+        run: node e2e/native_adapters_test.mjs
+
   browser-e2e:
     name: Control Center · Chromium
     runs-on: ubuntu-latest
