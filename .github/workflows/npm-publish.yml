@@ -53,5 +53,30 @@ jobs:
         run: npm ci
       - name: Run release checks and verify the tag, version and archive
         run: npm run check
+      - name: Build the exact npm archive to publish and its SBOM
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          npm pack --pack-destination dist
+          npm sbom --sbom-format spdx > dist/forge.spdx.json
+          (cd dist && sha256sum *.tgz *.spdx.json > SHA256SUMS && sha256sum --check SHA256SUMS)
+          node scripts/verify-release-artifacts.js dist
+      - name: Sign and verify the exact npm publication archive
+        env:
+          GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg
+          FORGE_RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_RELEASE_SIGNING_PRIVATE_KEY }}
+          FORGE_RELEASE_SIGNING_PASSPHRASE: ${{ secrets.FORGE_RELEASE_SIGNING_PASSPHRASE }}
+          FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_RELEASE_SIGNING_PRIVATE_KEY" || { echo "::error::Set FORGE_RELEASE_SIGNING_PRIVATE_KEY as a repository secret." >&2; exit 1; }
+          test -n "$FORGE_RELEASE_SIGNING_PASSPHRASE" || { echo "::error::Set FORGE_RELEASE_SIGNING_PASSPHRASE as a repository secret." >&2; exit 1; }
+          test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" || { echo "::error::Release signing public key is not configured." >&2; exit 1; }
+          printf '%s' "$FORGE_RELEASE_SIGNING_PRIVATE_KEY" | gpg --batch --import
+          printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          npm run sign:artifacts -- dist
+          FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
       - name: Publish with npm trusted publishing and provenance
-        run: npm publish --access public --provenance
+        run: npm publish dist/*.tgz --access public --provenance

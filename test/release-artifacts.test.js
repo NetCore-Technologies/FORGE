@@ -98,3 +98,29 @@ test('artifact verifier rejects an SPDX document for another package version', (
     assert.ok(report.errors.some((message) => message.includes('does not describe the expected package')));
   } finally { f.cleanup(); }
 });
+
+
+test('artifact verifier requires all detached signatures and pins the signer fingerprint', () => {
+  const f = fixture();
+  const fingerprint = 'A'.repeat(40);
+  try {
+    const missing = inspectArtifactBundle(f.directory, {
+      expectedName: '@netcore-technologies/forge',
+      expectedVersion: '0.1.0',
+      expectedFingerprint: fingerprint,
+      requireSignatures: true,
+    });
+    assert.equal(missing.ok, false);
+    assert.ok(missing.errors.some((message) => message.includes('missing one or more required')));
+  } finally { f.cleanup(); }
+});
+
+test('artifact verifier rejects a partial detached signature set', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.directory, f.archiveName + '.asc'), 'signature');
+    const report = inspectArtifactBundle(f.directory);
+    assert.equal(report.ok, false);
+    assert.ok(report.errors.some((message) => message.includes('all three detached .asc signatures or none')));
+  } finally { f.cleanup(); }
+});

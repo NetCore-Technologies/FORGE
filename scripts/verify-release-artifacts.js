@@ -2,12 +2,19 @@ import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, rea
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024;
 const MAX_SBOM_BYTES = 50 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;
+const MAX_SIGNATURE_BYTES = 1024 * 1024;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/;
 const HASH_LINE = /^([a-f0-9]{64})  ([A-Za-z0-9][A-Za-z0-9._-]{0,180})$/;
+const FINGERPRINT = /^(?:[A-F0-9]{40}|[A-F0-9]{64})$/i;
+
+function normalizeFingerprint(value) {
+  return typeof value === 'string' ? value.replace(/\s+/g, '').toUpperCase() : '';
+}
 
 function readBoundedRegularFile(directory, name, maximumBytes) {
   if (!SAFE_NAME.test(name) || name === '.' || name === '..') throw new Error('Unsafe artifact filename: ' + name);
@@ -26,8 +33,71 @@ function readBoundedRegularFile(directory, name, maximumBytes) {
   }
 }
 
-export function inspectArtifactBundle(directory, { expectedName, expectedVersion } = {}) {
+function extractVerifiedFingerprint(output) {
+  const line = String(output || '').split(/\r?\n/).find((item) => item.startsWith('[GNUPG:] VALIDSIG '));
+  if (!line) return null;
+  const fields = line.trim().split(/\s+/);
+  const signingFingerprint = fields[2] || '';
+  const primaryFingerprint = fields[11] || '';
+  const selected = FINGERPRINT.test(primaryFingerprint) ? primaryFingerprint : signingFingerprint;
+  return FINGERPRINT.test(selected) ? selected.toUpperCase() : null;
+}
+
+export function verifyDetachedSignature({
+  directory,
+  signatureName,
+  fileName,
+  expectedFingerprint,
+  run = spawnSync,
+}) {
+  const expected = normalizeFingerprint(expectedFingerprint);
+  if (!FINGERPRINT.test(expected)) {
+    return { ok: false, signerFingerprint: null, error: 'A pinned 40- or 64-character signing fingerprint is required.' };
+  }
+  if (!SAFE_NAME.test(signatureName || '') || !SAFE_NAME.test(fileName || '')) {
+    return { ok: false, signerFingerprint: null, error: 'Signature verification requires safe relative artifact filenames.' };
+  }
+  try {
+    readBoundedRegularFile(directory, signatureName, MAX_SIGNATURE_BYTES);
+    readBoundedRegularFile(directory, fileName, MAX_ARCHIVE_BYTES);
+  } catch (cause) {
+    return { ok: false, signerFingerprint: null, error: cause.message };
+  }
+  const result = run('gpg', ['--batch', '--status-fd=1', '--verify', signatureName, fileName], {
+    cwd: directory,
+    encoding: 'utf8',
+    stdio: 'pipe',
+    timeout: 30_000,
+    maxBuffer: 2 * 1024 * 1024,
+    windowsHide: true,
+    shell: false,
+  });
+  const output = (result.stdout || '') + '\n' + (result.stderr || '');
+  const signerFingerprint = extractVerifiedFingerprint(output);
+  if (result.error || result.status !== 0 || !signerFingerprint) {
+    return { ok: false, signerFingerprint, error: 'GPG could not verify the detached signature for ' + fileName + '.' };
+  }
+  if (signerFingerprint !== expected) {
+    return {
+      ok: false,
+      signerFingerprint,
+      error: 'Detached signature for ' + fileName + ' was created by an unexpected signing key.',
+    };
+  }
+  return { ok: true, signerFingerprint, error: null };
+}
+
+export function inspectArtifactBundle(directory, {
+  expectedName,
+  expectedVersion,
+  expectedFingerprint,
+  requireSignatures = false,
+  run = spawnSync,
+} = {}) {
   const errors = [];
+  if (typeof requireSignatures !== 'boolean') {
+    return { ok: false, errors: ['requireSignatures must be a boolean.'], files: [] };
+  }
   let entries;
   try {
     const directoryStat = lstatSync(directory);
@@ -46,7 +116,21 @@ export function inspectArtifactBundle(directory, { expectedName, expectedVersion
   if (sboms.length !== 1) errors.push('Artifact bundle must contain exactly one .spdx.json SBOM.');
   if (manifests.length !== 1) errors.push('Artifact bundle must contain exactly one SHA256SUMS manifest.');
 
-  const expected = new Set([...archives, ...sboms, ...manifests]);
+  const signatureNames = archives.length === 1 && sboms.length === 1 && manifests.length === 1
+    ? [archives[0] + '.asc', sboms[0] + '.asc', 'SHA256SUMS.asc']
+    : [];
+  const presentSignatures = signatureNames.filter((name) => entries.includes(name));
+  const arbitrarySignatures = entries.filter((name) => name.endsWith('.asc') && !signatureNames.includes(name));
+  if (arbitrarySignatures.length) {
+    errors.push('Artifact bundle contains an unexpected signature file: ' + arbitrarySignatures.join(', ') + '.');
+  }
+  if (presentSignatures.length > 0 && presentSignatures.length !== signatureNames.length) {
+    errors.push('Artifact bundle must contain all three detached .asc signatures or none.');
+  }
+  if (requireSignatures && presentSignatures.length !== signatureNames.length) {
+    errors.push('Release artifact bundle is missing one or more required detached .asc signatures.');
+  }
+  const expected = new Set([...archives, ...sboms, ...manifests, ...(presentSignatures.length === signatureNames.length ? signatureNames : [])]);
   for (const name of entries) {
     if (!SAFE_NAME.test(name) || name === '.' || name === '..') errors.push('Artifact bundle contains an unsafe filename: ' + name);
     else if (!expected.has(name)) errors.push('Artifact bundle contains an unexpected file: ' + name);
@@ -80,9 +164,8 @@ export function inspectArtifactBundle(directory, { expectedName, expectedVersion
     errors.push('SPDX SBOM is not valid JSON: ' + cause.message);
   }
 
-  let lines;
   try {
-    lines = manifestBytes.toString('utf8').trim().split(/\r?\n/);
+    const lines = manifestBytes.toString('utf8').trim().split(/\r?\n/);
     if (lines.length !== 2) throw new Error('expected exactly two checksum records');
     const records = new Map();
     for (const line of lines) {
@@ -103,6 +186,27 @@ export function inspectArtifactBundle(directory, { expectedName, expectedVersion
     errors.push('SHA256SUMS is invalid: ' + cause.message);
   }
 
+  const signerFingerprints = [];
+  if (presentSignatures.length === signatureNames.length) {
+    const expected = normalizeFingerprint(expectedFingerprint);
+    if (!FINGERPRINT.test(expected)) {
+      errors.push('A pinned 40- or 64-character fingerprint is required to trust detached artifact signatures.');
+    } else {
+      const signedFiles = [archiveName, sbomName, 'SHA256SUMS'];
+      for (let index = 0; index < signedFiles.length; index += 1) {
+        const verified = verifyDetachedSignature({
+          directory,
+          signatureName: signatureNames[index],
+          fileName: signedFiles[index],
+          expectedFingerprint: expected,
+          run,
+        });
+        if (!verified.ok) errors.push(verified.error);
+        else signerFingerprints.push(verified.signerFingerprint);
+      }
+    }
+  }
+
   return {
     ok: errors.length === 0,
     errors,
@@ -111,6 +215,8 @@ export function inspectArtifactBundle(directory, { expectedName, expectedVersion
     sbom: sbomName,
     archiveBytes: archiveBytes.length,
     sbomBytes: sbomBytes.length,
+    signed: presentSignatures.length === signatureNames.length,
+    signerFingerprints,
   };
 }
 
@@ -132,12 +238,18 @@ function run() {
     process.exitCode = 1;
     return;
   }
-  const report = inspectArtifactBundle(directory, { expectedName: manifest.name, expectedVersion: manifest.version });
+  const report = inspectArtifactBundle(directory, {
+    expectedName: manifest.name,
+    expectedVersion: manifest.version,
+    expectedFingerprint: process.env.FORGE_RELEASE_SIGNING_FINGERPRINT,
+    requireSignatures: process.env.FORGE_REQUIRE_ARTIFACT_SIGNATURES === 'true',
+  });
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
     process.exitCode = 1;
   } else {
-    process.stdout.write('Release artifact bundle verified: ' + report.archive + ', ' + report.sbom + ', SHA256SUMS.\n');
+    const signatureMessage = report.signed ? ' (three detached signatures verified)' : ' (unsigned candidate; no signatures required)';
+    process.stdout.write('Release artifact bundle verified: ' + report.archive + ', ' + report.sbom + ', SHA256SUMS' + signatureMessage + '.\n');
   }
 }
 

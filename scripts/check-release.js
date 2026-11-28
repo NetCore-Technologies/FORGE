@@ -106,7 +106,7 @@ export function inspectPackageFiles(files) {
 export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }) {
   const errors = [];
   const specifications = [
-    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish --access public --provenance' },
+    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish dist/*.tgz --access public --provenance' },
     { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
   ];
   for (const specification of specifications) {
@@ -134,11 +134,25 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!disabled.split('\n').some((line, index) => index === 1 && line.trim() === expectedDisabledGate)) {
       errors.push(specification.name + ' must provide a visible disabled-by-default job.');
     }
+    if (specification.name === 'GitHub Release creation' && !publishing.includes('dist/*.asc')) {
+      errors.push('GitHub Release assets must include the detached .asc signature files.');
+    }
     if (!publishing.includes(specification.publishLine)) {
       errors.push(specification.name + ' job is missing its expected publishing action.');
     }
     if (!publishing.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
       errors.push(specification.name + ' must verify an annotated signed release tag before publishing.');
+    }
+    if (!publishing.includes('node scripts/sign-release-artifacts.js dist')
+      && !publishing.includes('npm run sign:artifacts -- dist')) {
+      errors.push(specification.name + ' must create detached ASCII-armored signatures for the release artifacts.');
+    }
+    if (!publishing.includes('FORGE_RELEASE_SIGNING_PRIVATE_KEY')
+      || !publishing.includes('FORGE_RELEASE_SIGNING_PASSPHRASE')) {
+      errors.push(specification.name + ' must use the protected private-key and passphrase secrets.');
+    }
+    if (!publishing.includes('FORGE_REQUIRE_ARTIFACT_SIGNATURES=true')) {
+      errors.push(specification.name + ' must verify all detached artifact signatures before publishing.');
     }
     if (!publishing.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
       || !publishing.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {

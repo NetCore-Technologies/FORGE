@@ -12,6 +12,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Timestamped webhook signature validation, replay protection and bounded local execution evidence.
 - A 1,000-item roadmap with stable feature identifiers and an automated 20-domain integrity check.
 - Non-publishing release-candidate preflight with package inspection, SPDX SBOM generation, SHA-256 checksums and independent offline artifact-bundle verification.
+- GPG detached ASCII-armored signatures for package, SBOM and checksum artifacts, with a pinned-fingerprint verifier and ephemeral-key CI validation.
 
 ### Changed
 - The Control Center now previews selected checks and timeout settings and generates a matching CLI command without executing project scripts.
