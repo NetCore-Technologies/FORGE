@@ -84,6 +84,16 @@ jobs:
           sha256sum --check SHA256SUMS
       - name: Independently verify the candidate artifact bundle
         run: node scripts/verify-release-artifacts.js dist
+      - name: Create a source-pinned candidate promotion record
+        env:
+          FORGE_CANDIDATE_SOURCE_SHA: ${{ steps.candidate-source.outputs.sha }}
+          FORGE_CANDIDATE_SOURCE_REF: ${{ github.event_name == 'schedule' && 'refs/heads/latest/development' || github.ref }}
+          FORGE_CANDIDATE_WORKFLOW_PATH: .github/workflows/release-readiness.yml
+        run: npm run release:record -- create dist dist-promotion-record.json
+      - name: Independently verify the candidate promotion record and artifact digests
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: npm run release:record -- verify dist dist-promotion-record.json
       - name: Preserve candidate artifacts for review (not a release)
         uses: actions/upload-artifact@v6.0.0
         with:
@@ -92,6 +102,7 @@ jobs:
             dist/*.tgz
             dist/*.spdx.json
             dist/SHA256SUMS
+            dist-promotion-record.json
           if-no-files-found: error
           retention-days: 14
       - name: Summarise the review-only release preparation
@@ -109,5 +120,6 @@ jobs:
             echo "- Result: $FORGE_PREPARATION_RESULT"
             echo "- Prepared source commit: $FORGE_CANDIDATE_SOURCE_SHA"
             echo "- Review artifact: forge-release-preflight-$FORGE_CANDIDATE_SOURCE_SHA (14-day retention)"
+            echo "- Promotion record: dist-promotion-record.json (awaiting human review; not a publish authorization)"
             echo "- No tag, GitHub Release, npm package, or OCI image was published."
           } >> "$GITHUB_STEP_SUMMARY"

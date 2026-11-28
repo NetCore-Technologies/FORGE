@@ -240,3 +240,28 @@ A configured active window returns a non-zero exit status and prints its ID, int
 The weekly schedule is `23 4 * * 1` (Monday at 04:23 UTC, outside the top of the hour). GitHub only starts scheduled workflows when the workflow file is present on the default branch; after promotion there, the scheduled job checks out `latest/development` rather than building the default branch's potentially older source. Push-triggered development checks remain pinned to their triggering commit.
 
 Each run validates the project, audits dependencies, builds the exact npm archive without lifecycle scripts, generates the SPDX SBOM, verifies checksums and archive contents, uploads a review-only artifact for 14 days, and writes a run summary with the prepared source SHA. It does not create tags, GitHub Releases, npm publications or OCI images. A freeze window or failed verification prevents the artifact from being produced. Manual dispatch remains available for a reviewed, branch-selected run.
+
+## Candidate promotion records
+
+
+Every successful non-publishing candidate preparation writes a separate `dist-promotion-record.json` beside the package bundle. The record binds the package name/version, source repository/ref/full commit SHA, preparation workflow path, Actions run ID/attempt/URL, UTC preparation time, and SHA-256 plus byte size for the npm archive, SPDX SBOM and `SHA256SUMS` file.
+
+Create and verify a record locally after building and verifying a candidate bundle:
+
+```bash
+npm run check
+npm pack --ignore-scripts --pack-destination dist
+npm sbom --sbom-format spdx > dist/forge.spdx.json
+(cd dist && sha256sum *.tgz *.spdx.json > SHA256SUMS && sha256sum --check SHA256SUMS)
+node scripts/verify-release-artifacts.js dist
+FORGE_CANDIDATE_SOURCE_SHA="$(git rev-parse HEAD)" \
+FORGE_CANDIDATE_SOURCE_REF="refs/heads/latest/development" \
+FORGE_CANDIDATE_WORKFLOW_PATH=".github/workflows/release-readiness.yml" \
+GITHUB_REPOSITORY="NetCore-Technologies/FORGE" \
+npm run release:record -- create dist dist-promotion-record.json
+npm run release:record -- verify dist dist-promotion-record.json
+```
+
+The record uses canonical JSON and a SHA-256 content digest/record ID. Verification reopens the current artifact files without following symlinks, rechecks the package/SBOM/checksum bundle, and compares all recorded sizes and hashes. The record is written exclusively; it refuses to overwrite an existing record and is stored outside the verified three-file artifact bundle.
+
+**A promotion record is not a digital signature, GitHub Environment approval, provenance attestation or publish authorization.** It records an unpublished candidate in the `candidate-review` state with zero approvals. Reviewers must still use the protected release environments and the independent two-person approval checks. A changed record or artifact fails verification; a party able to rewrite both the record and its digest can recompute the digest, so treat the record as portable integrity metadata rather than cryptographic proof.

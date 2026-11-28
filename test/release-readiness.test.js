@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -464,4 +464,35 @@ test('scheduled release preparation targets current development source and never
   const publishing = workflow + '\n      - run: npm publish dist/*.tgz\n';
   assert.ok(inspectScheduledReleasePreparationWorkflow(publishing)
     .some((message) => message.includes('must not perform publishing action')));
+});
+
+test('candidate promotion record is created and verified before the review artifact upload', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const promotionScript = readFileSync(path.join(root, 'scripts/release-promotion.js'), 'utf8');
+  const workflow = readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8');
+  const packageManifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  assert.deepEqual(inspectCandidatePromotionWorkflow({
+    promotionScript, workflow, packageScripts: packageManifest.scripts,
+  }), []);
+
+  const missingCreate = workflow.replace(
+    'npm run release:record -- create dist dist-promotion-record.json',
+    'echo skipped-create',
+  );
+  assert.ok(inspectCandidatePromotionWorkflow({
+    promotionScript, workflow: missingCreate, packageScripts: packageManifest.scripts,
+  }).some((message) => message.includes('created and independently verified')));
+
+  const wrongSource = workflow.replace(
+    'FORGE_CANDIDATE_SOURCE_SHA: ${{ steps.candidate-source.outputs.sha }}',
+    'FORGE_CANDIDATE_SOURCE_SHA: ${{ github.sha }}',
+  );
+  assert.ok(inspectCandidatePromotionWorkflow({
+    promotionScript, workflow: wrongSource, packageScripts: packageManifest.scripts,
+  }).some((message) => message.includes('actual prepared source commit')));
+
+  const missingSidecar = workflow.replace('            dist-promotion-record.json\n', '');
+  assert.ok(inspectCandidatePromotionWorkflow({
+    promotionScript, workflow: missingSidecar, packageScripts: packageManifest.scripts,
+  }).some((message) => message.includes('include the independently verified promotion record')));
 });
