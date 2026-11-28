@@ -176,6 +176,8 @@ test('verify streams structured JSON Lines without leaking child output', async 
   const f = fixture();
   try {
     await main(['init'], { cwd: f.cwd, ...f.io });
+    f.out.value = '';
+    f.err.value = '';
     writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
       name: 'stream-json-fixture',
       scripts: { test: 'node -e "process.stdout.write(\'do-not-leak\')"' },
