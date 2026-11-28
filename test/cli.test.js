@@ -391,6 +391,10 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     name: 'gui-plan-fixture',
     scripts: { lint: 'eslint .', test: 'node --test', audit: 'npm audit' },
   }));
+  mkdirSync(path.join(f.cwd, '.forge'), { recursive: true });
+  writeFileSync(path.join(f.cwd, '.forge', 'policy.json'), JSON.stringify({
+    version: 2, default: 'deny', allow: ['filesystem.*'], deny: ['filesystem.secret*'],
+  }));
   const server = createGuiServer(f.cwd);
   try {
     await new Promise((resolve, reject) => {
@@ -415,6 +419,19 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     const invalidPlan = await fetch(baseUrl + '/api/plan?profile=unsafe');
     assert.equal(invalidPlan.status, 400);
     assert.match((await invalidPlan.json()).error, /quick, standard, release/);
+    const allowedTool = await fetch(baseUrl + '/api/policy/evaluate?tool=filesystem.read');
+    assert.equal(allowedTool.status, 200);
+    const allowedDecision = await allowedTool.json();
+    assert.equal(allowedDecision.decision, 'allow');
+    assert.equal(allowedDecision.matchedRule, 'filesystem.*');
+    assert.equal(allowedDecision.readOnly, true);
+    const deniedTool = await fetch(baseUrl + '/api/policy/evaluate?tool=filesystem.secret.read');
+    assert.equal(deniedTool.status, 200);
+    assert.equal((await deniedTool.json()).reason, 'explicit-deny');
+    const invalidTool = await fetch(baseUrl + '/api/policy/evaluate?tool=../secret');
+    assert.equal(invalidTool.status, 400);
+    assert.match((await invalidTool.json()).error, /valid tool identifier/);
+    assert.equal(await import('node:fs').then(({ existsSync }) => existsSync(path.join(f.cwd, '.forge', 'events.jsonl'))), false);
     const mutation = await fetch(baseUrl + '/api/overview', { method: 'POST' });
     assert.equal(mutation.status, 405);
     const badHost = await new Promise((resolve, reject) => {
