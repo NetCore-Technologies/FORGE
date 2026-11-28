@@ -50,7 +50,7 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 4. Obtain the required maintainer approvals, then set the repository variable `FORGE_RELEASE_ENABLED=true`.
 5. Create and push the exact matching tag, for example: `git tag v0.1.1 && git push origin v0.1.1`.
 6. Confirm **Build and publish GitHub release assets** and **Publish npm package** both pass.
-7. Check that the GitHub Release contains the tarball, SPDX SBOM and `SHA256SUMS`; verify npm provenance after publish.
+7. Confirm each publishing job verifies GitHub SLSA provenance for every archive, SBOM, checksum and detached signature, with the signer workflow and source tag pinned. Check the GitHub Release assets and verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
 ## Detached artifact signatures (.asc)
@@ -110,3 +110,6 @@ A future real Python SDK would need a maintained package, `pyproject.toml`, whee
 ## Versioning
 
 FORGE is pre-1.0. Use semantic versioning with `0.y.z`: increment `z` for compatible fixes and `y` for new functionality that may change the pre-1.0 API. Document breaking CLI, GUI or configuration changes in release notes.
+
+
+For a local or downloaded candidate bundle, `npm run verify:provenance -- dist .github/workflows/release-assets.yml` verifies each subject with GitHub CLI against its repository, SLSA v1 predicate, signer workflow and source tag. It requires `GH_TOKEN`, `GITHUB_REPOSITORY`, and `GITHUB_REF` (or equivalent local environment values) and does not publish.

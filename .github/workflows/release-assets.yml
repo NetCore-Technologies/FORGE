@@ -85,6 +85,13 @@ jobs:
         uses: actions/attest-build-provenance@v3
         with:
           subject-path: 'dist/*'
+      - name: Verify provenance identity and SLSA predicate for every release subject
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/release-assets.yml
+        run: npm run verify:provenance -- dist
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:

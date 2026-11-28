@@ -137,6 +137,12 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish: unguardedContainer })
     .some((message) => message.includes('Versioned container publishing must be disabled')));
+  const provenanceNotChecked = npmPublish.replace(
+    'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/npm-publish.yml',
+    'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/other.yml',
+  );
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: provenanceNotChecked, releaseAssets, containerPublish })
+    .some((message) => message.includes('create and verify SLSA build provenance')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {

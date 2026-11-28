@@ -26,7 +26,8 @@
     "prepack": "npm run check",
     "check:docs": "node scripts/check-docs.js",
     "verify:artifacts": "node scripts/verify-release-artifacts.js",
-    "sign:artifacts": "node scripts/sign-release-artifacts.js"
+    "sign:artifacts": "node scripts/sign-release-artifacts.js",
+    "verify:provenance": "node scripts/verify-build-provenance.js"
   },
   "keywords": [
     "developer-tools",

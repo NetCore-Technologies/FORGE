@@ -173,6 +173,11 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!publishing.includes('FORGE_REQUIRE_ARTIFACT_SIGNATURES=true')) {
       errors.push(specification.name + ' must verify all detached artifact signatures before publishing.');
     }
+    if (!publishing.includes('attest-build-provenance@v3')
+      || !publishing.includes('verify:provenance -- dist')
+      || !publishing.includes('FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/')) {
+      errors.push(specification.name + ' must create and verify SLSA build provenance before publishing.');
+    }
     if (!publishing.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
       || !publishing.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
       errors.push(specification.name + ' must import the configured release public key and pin its fingerprint.');

@@ -231,7 +231,7 @@ test('release channel policy rejects cross-channel publication configuration', (
 });
 
 test('release channel outputs append only validated values to a regular workflow file', async () => {
-  const { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-channel-output-'));
