@@ -369,7 +369,7 @@ test('async verification retries only transient spawn errors and honours per-ste
       child.kill = () => true;
       child.stdout = null;
       child.stderr = null;
-      queueMicrotask(() => {
+      process.nextTick(() => {
         const key = args[0];
         calls[key] += 1;
         if (key === 'retry' && calls[key] <= 2) {
@@ -414,7 +414,7 @@ test('async verification does not retry ordinary non-zero process exits', async 
       child.kill = () => true;
       child.stdout = null;
       child.stderr = null;
-      queueMicrotask(() => child.emit('close', 17, null));
+      process.nextTick(() => child.emit('close', 17, null));
       return child;
     };
     const results = await runVerificationPlanAsync([{
