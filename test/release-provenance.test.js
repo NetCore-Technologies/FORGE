@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,6 +20,26 @@ function fixture() {
   ];
   for (const name of names) writeFileSync(path.join(directory, name), 'fixture:' + name);
   return { root, directory, names, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+function validAttestationOutput(name) {
+  const digest = createHash('sha256').update(Buffer.from('fixture:' + name)).digest('hex');
+  return JSON.stringify([{
+    attestation: { bundle: { mediaType: 'application/vnd.dev.sigstore.bundle+json;version=0.2' } },
+    verificationResult: {
+      signature: { certificate: { issuer: 'https://token.actions.githubusercontent.com', subject: 'workflow identity' } },
+      verifiedTimestamps: [{ kind: 'rekor', timestamp: '2026-11-28T00:00:00Z' }],
+      statement: {
+        _type: 'https://in-toto.io/Statement/v1',
+        subject: [{ name, digest: { sha256: digest } }],
+        predicateType: 'https://slsa.dev/provenance/v1',
+        predicate: {
+          buildDefinition: { buildType: 'https://github.com/actions/attest-build-provenance@v3' },
+          runDetails: { builder: { id: 'https://github.com/actions/runner' } },
+        },
+      },
+    },
+  }]);
 }
 
 const argsFor = (name) => [
@@ -43,7 +64,7 @@ test('provenance verifier checks every signed bundle subject against the exact r
       signerWorkflow: '.github/workflows/release-assets.yml',
       run: (command, args, options) => {
         calls.push({ command, args, options });
-        return { status: 0, stdout: '[{"verificationResult":{"statement":{"predicateType":"https://slsa.dev/provenance/v1"}}}]', stderr: '' };
+        return { status: 0, stdout: validAttestationOutput(args[2]), stderr: '' };
       },
     });
     assert.equal(report.ok, true);
@@ -102,6 +123,40 @@ test('provenance verifier rejects unsigned, incomplete and symlinked subject bun
     assert.equal(symlinked.ok, false);
     assert.ok(symlinked.errors.some((message) => message.includes('non-symlink')));
     assert.equal(calls, 0);
+  } finally { f.cleanup(); }
+});
+
+test('provenance verifier rejects a statement whose subject digest does not match the artifact bytes', () => {
+  const f = fixture();
+  try {
+    const tampered = JSON.parse(validAttestationOutput(f.names[0]));
+    tampered[0].verificationResult.statement.subject[0].digest.sha256 = '0'.repeat(64);
+    const report = verifyBuildProvenance({
+      directory: f.directory,
+      repository: 'NetCore-Technologies/FORGE',
+      sourceRef: 'refs/tags/v0.1.0',
+      signerWorkflow: '.github/workflows/release-assets.yml',
+      run: () => ({ status: 0, stdout: JSON.stringify(tampered), stderr: '' }),
+    });
+    assert.equal(report.ok, false);
+    assert.ok(report.errors.some((message) => message.includes('subject digest does not match')));
+  } finally { f.cleanup(); }
+});
+
+test('provenance verifier rejects missing trusted certificate evidence', () => {
+  const f = fixture();
+  try {
+    const missingCert = JSON.parse(validAttestationOutput(f.names[0]));
+    delete missingCert[0].verificationResult.signature.certificate;
+    const report = verifyBuildProvenance({
+      directory: f.directory,
+      repository: 'NetCore-Technologies/FORGE',
+      sourceRef: 'refs/tags/v0.1.0',
+      signerWorkflow: '.github/workflows/release-assets.yml',
+      run: () => ({ status: 0, stdout: JSON.stringify(missingCert), stderr: '' }),
+    });
+    assert.equal(report.ok, false);
+    assert.ok(report.errors.some((message) => message.includes('trusted certificate or transparency timestamp')));
   } finally { f.cleanup(); }
 });
 

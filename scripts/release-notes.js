@@ -261,6 +261,10 @@ function run() {
   const options = parseArguments(process.argv.slice(2));
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const directory = path.resolve(root, options['--directory'] || 'changes/unreleased');
+  const directoryRelative = path.relative(root, directory);
+  if (directoryRelative === '..' || directoryRelative.startsWith('..' + path.sep) || path.isAbsolute(directoryRelative)) {
+    throw new Error('Release fragment directory must stay inside the FORGE repository.');
+  }
   const loaded = loadReleaseFragments(directory);
   if (loaded.errors.length) {
     process.stderr.write(loaded.errors.join('\n') + '\n');

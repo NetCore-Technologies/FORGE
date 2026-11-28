@@ -1,6 +1,7 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024;
@@ -25,6 +26,8 @@ function validateArtifact(directory, name, maximumBytes) {
     if (!after.isFile() || after.size !== before.size || after.size > maximumBytes) {
       throw new Error('Provenance subject changed during validation: ' + name);
     }
+    const bytes = readFileSync(descriptor);
+    return createHash('sha256').update(bytes).digest('hex');
   } finally {
     closeSync(descriptor);
   }
@@ -83,16 +86,21 @@ export function verifyBuildProvenance({
     return { ok: false, repository, sourceRef, signerWorkflow, verified: [], errors: [cause.message] };
   }
 
+  const validatedSubjects = [];
   for (const subject of subjects) {
-    try { validateArtifact(directory, subject.name, subject.maximumBytes); }
-    catch (cause) { errors.push(cause.message); }
+    try {
+      const digest = validateArtifact(directory, subject.name, subject.maximumBytes);
+      validatedSubjects.push({ ...subject, digest });
+    } catch (cause) {
+      errors.push(cause.message);
+    }
   }
   if (errors.length) {
     return { ok: false, repository, sourceRef, signerWorkflow, verified: [], errors };
   }
 
   const verified = [];
-  for (const subject of subjects) {
+  for (const subject of validatedSubjects) {
     const args = [
       'attestation', 'verify', subject.name,
       '--repo', repository,
@@ -126,8 +134,44 @@ export function verifyBuildProvenance({
       errors.push('GitHub provenance verifier returned invalid JSON for ' + subject.name + ': ' + cause.message);
       continue;
     }
+    let subjectVerified = true;
+    for (const record of records) {
+      const verification = record?.verificationResult;
+      const statement = verification?.statement;
+      const certificate = verification?.signature?.certificate;
+      const timestamps = verification?.verifiedTimestamps;
+      const predicate = statement?.predicate;
+      const builder = predicate?.runDetails?.builder;
+      const buildDefinition = predicate?.buildDefinition;
+      if (!record?.attestation || !statement || statement.predicateType !== SLSA_PREDICATE) {
+        errors.push('Verified provenance result is missing the expected SLSA v1 statement for ' + subject.name + '.');
+        subjectVerified = false;
+        continue;
+      }
+      if (!certificate || typeof certificate !== 'object' || Object.keys(certificate).length === 0
+        || !Array.isArray(timestamps) || timestamps.length === 0) {
+        errors.push('Verified provenance result is missing trusted certificate or transparency timestamp evidence for ' + subject.name + '.');
+        subjectVerified = false;
+      }
+      if (typeof buildDefinition?.buildType !== 'string' || !buildDefinition.buildType.trim()
+        || typeof builder?.id !== 'string' || !builder.id.trim()) {
+        errors.push('SLSA v1 provenance statement is missing its build type or builder identity for ' + subject.name + '.');
+        subjectVerified = false;
+      }
+      const matchingSubject = Array.isArray(statement.subject) && statement.subject.some((entry) =>
+        typeof entry?.name === 'string'
+        && path.basename(entry.name) === subject.name
+        && entry.digest?.sha256 === subject.digest
+      );
+      if (!matchingSubject) {
+        errors.push('SLSA provenance subject digest does not match the actual artifact bytes for ' + subject.name + '.');
+        subjectVerified = false;
+      }
+    }
+    if (!subjectVerified) continue;
     verified.push({
       file: subject.name,
+      sha256: subject.digest,
       predicateType: SLSA_PREDICATE,
       signerWorkflow,
       sourceRef,
