@@ -77,7 +77,11 @@ test('support state changes according to the recorded full and security end date
   assert.throws(() => deriveSupportStatus({
     ...entry, securitySupportUntil: '2026-06-01',
   }, '2026-07-01'), /must be monotonic/);
-  assert.equal(deriveSupportStatus(release({ releasedAt: '2026-12-01' }), '2026-11-29'), 'planned');
+  assert.equal(deriveSupportStatus(release({
+    releasedAt: '2026-12-01',
+    fullSupportUntil: '2027-06-30',
+    securitySupportUntil: '2027-12-31',
+  }), '2026-11-29'), 'planned');
 });
 
 test('support registry accepts stable and prerelease channels with matching support tiers', () => {
@@ -92,7 +96,7 @@ test('support registry accepts stable and prerelease channels with matching supp
   assert.deepEqual(inspectSupportRegistry(registry([stable, beta]), { currentVersion: '1.3.0-beta.1' }), []);
 });
 
-test('support registry rejects tag, channel, commit, signer, URL, tier and duplicate errors', () => {
+test('support registry rejects tag, channel, signer, URL, tier and duplicate errors', () => {
   const bad = release({
     tag: 'v1.2.4',
     channel: 'beta',
@@ -122,7 +126,7 @@ test('support registry rejects non-monotonic and future dates and versioned supp
   assert.ok(errors.some((message) => message.includes('newer than the current package version')));
 });
 
-test('release support gate binds the exact verified tag commit and signer', () => {
+test('release support gate binds the exact signed tag and pinned signer', () => {
   const source = registry([release()]);
   const valid = verifyReleaseSupportRecord(source, {
     currentVersion,
@@ -132,17 +136,17 @@ test('release support gate binds the exact verified tag commit and signer', () =
   assert.equal(valid.ok, true, valid.errors.join(' '));
   assert.equal(valid.status, 'security-only');
   assert.equal(verifyReleaseSupportRecord(source, {
-    currentVersion, tag: 'v1.2.3'
+    currentVersion, tag: 'v1.2.4', signerFingerprint: signer,
   }).ok, false);
   assert.equal(verifyReleaseSupportRecord(source, {
-    currentVersion, tag: 'v1.2.3'
+    currentVersion, tag: 'v1.2.3', signerFingerprint: 'F'.repeat(40),
   }).ok, false);
   assert.equal(verifyReleaseSupportRecord(registry(), {
-    currentVersion, tag: 'v9.9.9'
+    currentVersion, tag: 'v9.9.9', signerFingerprint: signer,
   }).ok, false);
   const expired = registry([release()], { asOfDate: '2027-01-01' });
   const expiredReport = verifyReleaseSupportRecord(expired, {
-    currentVersion, tag: 'v1.2.3'
+    currentVersion, tag: 'v1.2.3', signerFingerprint: signer,
   });
   assert.equal(expiredReport.ok, false);
   assert.ok(expiredReport.errors.some((message) => message.includes('outside an active')));

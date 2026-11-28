@@ -598,7 +598,7 @@ test('release support windows are verified against the signed tag in all publica
   assert.deepEqual(inspectReleaseSupportWorkflows(input), []);
 
   const noNpmGate = npmPublish.replace(
-    'npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --commit "$GITHUB_SHA" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"',
+    'npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"',
     'echo skipped-support-window',
   );
   assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: noNpmGate })
