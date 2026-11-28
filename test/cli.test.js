@@ -307,6 +307,17 @@ test('doctor rejects Node.js versions below the supported minimum', async () => 
   } finally { f.cleanup(); }
 });
 
+test('doctor reports optional language and container toolchains without making them mandatory', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['doctor', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.deepEqual(report.toolchains.map((item) => item.name), ['Python', 'Go', 'Rust', 'Docker']);
+    assert.ok(report.toolchains.every((item) => ['ok', 'missing'].includes(item.status)));
+    assert.ok(report.checks.some((item) => item.name === 'Git'));
+  } finally { f.cleanup(); }
+});
+
 test('trace limit is validated', async () => {
   const f = fixture();
   try {
