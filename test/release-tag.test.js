@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSemanticVersions, inspectSignedTagEvidence, inspectVersionMonotonicity, verifyReleaseTag } from '../scripts/verify-release-tag.js';
+import { classifyReleaseChannel, compareSemanticVersions, inspectReleaseChannelPolicy, inspectSignedTagEvidence, inspectVersionMonotonicity, verifyReleaseTag, writeGitHubReleaseOutputs } from '../scripts/verify-release-tag.js';
 
 const fingerprint = 'A'.repeat(40);
 
@@ -57,6 +57,9 @@ test('tag verification requires ancestry to the pinned stable base without invok
   assert.equal(result.baseRef, 'refs/remotes/origin/main');
   assert.equal(result.latestPreviousTag, 'v0.1.0-rc.1');
   assert.equal(result.versionMonotonicityPassed, true);
+  assert.equal(result.channel, 'stable');
+  assert.equal(result.npmDistTag, 'latest');
+  assert.equal(result.githubPrerelease, false);
   assert.deepEqual(calls.map((call) => call.args[0]), ['cat-file', 'verify-tag', 'rev-parse', 'rev-parse', 'merge-base', 'tag']);
   assert.deepEqual(calls.at(-2).args, ['merge-base', '--is-ancestor', 'a'.repeat(40), 'b'.repeat(40)]);
   assert.ok(calls.every((call) => call.command === 'git' && call.options.shell === false));
@@ -175,4 +178,81 @@ test('tag verification rejects a release version that is not newer than main rel
   assert.equal(result.latestPreviousTag, 'v0.1.1');
   assert.ok(result.errors.some((error) => /strictly newer/.test(error)));
   assert.equal(calls.at(-1)[0], 'tag');
+});
+
+test('release channel classification routes stable and prerelease tags independently', () => {
+  const cases = [
+    ['v1.2.3', 'stable', 'latest', 'latest', false],
+    ['v1.2.3-alpha.1', 'alpha', 'alpha', 'alpha', true],
+    ['v1.2.3-a.2', 'alpha', 'alpha', 'alpha', true],
+    ['v1.2.3-beta.1', 'beta', 'beta', 'beta', true],
+    ['v1.2.3-b.4', 'beta', 'beta', 'beta', true],
+    ['v1.2.3-rc.2', 'rc', 'rc', 'rc', true],
+    ['v1.2.3-preview.1', 'preview', 'next', 'preview', true],
+    ['v1.2.3-nightly.20261128', 'nightly', 'nightly', 'nightly', true],
+    ['v1.2.3-snapshot.5', 'next', 'next', 'next', true],
+  ];
+  for (const [tagName, channel, npmDistTag, containerTag, githubPrerelease] of cases) {
+    const result = classifyReleaseChannel(tagName);
+    assert.equal(result.ok, true, tagName);
+    assert.deepEqual(
+      [result.channel, result.npmDistTag, result.containerTag, result.githubPrerelease],
+      [channel, npmDistTag, containerTag, githubPrerelease],
+    );
+    const policy = inspectReleaseChannelPolicy({
+      tagName, packageVersion: result.version, npmDistTag, containerTag, githubPrerelease,
+    });
+    assert.equal(policy.ok, true, tagName);
+  }
+  assert.equal(classifyReleaseChannel('v1.2.3-rc.01').ok, false);
+  assert.equal(classifyReleaseChannel('latest').ok, false);
+});
+
+test('release channel policy rejects cross-channel publication configuration', () => {
+  const stable = inspectReleaseChannelPolicy({
+    tagName: 'v1.2.3',
+    packageVersion: '1.2.3',
+    npmDistTag: 'next',
+    containerTag: 'latest',
+    githubPrerelease: true,
+  });
+  assert.equal(stable.ok, false);
+  assert.equal(stable.errors.length, 2);
+  const prerelease = inspectReleaseChannelPolicy({
+    tagName: 'v1.2.3-rc.1',
+    packageVersion: '1.2.3',
+    npmDistTag: 'latest',
+    containerTag: 'rc',
+    githubPrerelease: true,
+  });
+  assert.equal(prerelease.ok, false);
+  assert.ok(prerelease.errors.some((error) => /tag version does not match/.test(error)));
+  assert.ok(prerelease.errors.some((error) => /npm dist-tag must be/.test(error)));
+});
+
+test('release channel outputs append only validated values to a regular workflow file', async () => {
+  const { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const root = mkdtempSync(path.join(os.tmpdir(), 'forge-channel-output-'));
+  try {
+    const output = path.join(root, 'output');
+    writeFileSync(output, 'existing=true\n');
+    const policy = inspectReleaseChannelPolicy({
+      tagName: 'v1.2.3-rc.1',
+      packageVersion: '1.2.3-rc.1',
+      npmDistTag: 'rc',
+      containerTag: 'rc',
+      githubPrerelease: true,
+    });
+    assert.equal(writeGitHubReleaseOutputs(output, policy), true);
+    assert.match(readFileSync(output, 'utf8'), /npm_tag=rc/);
+    assert.match(readFileSync(output, 'utf8'), /github_prerelease=true/);
+    const link = path.join(root, 'link');
+    symlinkSync(output, link);
+    assert.throws(() => writeGitHubReleaseOutputs(link, policy), /non-symlink/);
+    assert.throws(() => writeGitHubReleaseOutputs(output, { ok: true, channel: 'bad\nvalue' }), /verified release-channel policy/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

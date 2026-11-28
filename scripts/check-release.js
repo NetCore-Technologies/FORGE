@@ -106,7 +106,7 @@ export function inspectPackageFiles(files) {
 export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }) {
   const errors = [];
   const specifications = [
-    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish dist/*.tgz --access public --provenance' },
+    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance' },
     { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
   ];
   for (const specification of specifications) {
@@ -150,6 +150,18 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!publishing.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
       errors.push(specification.name + ' must verify an annotated signed release tag before publishing.');
     }
+    if (!publishing.includes('id: verify-tag')) {
+      errors.push(specification.name + ' must expose verified release-channel outputs before publishing.');
+    }
+    if (specification.name === 'npm publishing'
+      && !publishing.includes('steps.verify-tag.outputs.npm_tag')) {
+      errors.push('npm publishing must use the verified channel-specific dist-tag.');
+    }
+    if (specification.name === 'GitHub Release creation'
+      && (!publishing.includes("steps.verify-tag.outputs.github_prerelease == 'true'")
+        || !publishing.includes("steps.verify-tag.outputs.github_prerelease != 'true'"))) {
+      errors.push('GitHub Release creation must classify prereleases and prevent them from becoming latest.');
+    }
     if (!publishing.includes('node scripts/sign-release-artifacts.js dist')
       && !publishing.includes('npm run sign:artifacts -- dist')) {
       errors.push(specification.name + ' must create detached ASCII-armored signatures for the release artifacts.');
@@ -178,6 +190,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     const job = publishJob.slice(start, end === -1 ? publishJob.length : end).join('\n');
     if (!job.includes("if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')")) {
       errors.push('Versioned container publishing must be disabled unless the explicit release switch is true.');
+    }
+    if (!job.includes('id: verify-tag') || !job.includes('steps.verify-tag.outputs.container_tag')) {
+      errors.push('Container publishing must use the verified release channel for prerelease image aliases.');
     }
     if (!job.includes('fetch-depth: 0') || !job.includes('git fetch --tags origin')) {
       errors.push('Container publishing must fetch complete history and all tags for version precedence checks.');

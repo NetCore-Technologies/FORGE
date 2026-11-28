@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -95,6 +95,115 @@ export function compareSemanticVersions(left, right) {
   }
   if (a.prerelease.length === b.prerelease.length) return 0;
   return a.prerelease.length < b.prerelease.length ? -1 : 1;
+}
+
+
+const RELEASE_CHANNELS = new Map([
+  ['alpha', 'alpha'], ['a', 'alpha'],
+  ['beta', 'beta'], ['b', 'beta'],
+  ['rc', 'rc'],
+  ['preview', 'preview'],
+  ['nightly', 'nightly'], ['dev', 'nightly'],
+]);
+
+export function classifyReleaseChannel(tagName) {
+  const version = typeof tagName === 'string' && tagName.startsWith('v') ? tagName.slice(1) : '';
+  const parsed = parseSemanticVersion(version);
+  if (!parsed) {
+    return {
+      ok: false,
+      tagName,
+      version,
+      channel: null,
+      npmDistTag: null,
+      containerTag: null,
+      githubPrerelease: null,
+      errors: ['Release channel classification requires a valid v-prefixed semantic version.'],
+    };
+  }
+  if (parsed.prerelease.length === 0) {
+    return {
+      ok: true,
+      tagName,
+      version,
+      channel: 'stable',
+      npmDistTag: 'latest',
+      containerTag: 'latest',
+      githubPrerelease: false,
+      prereleaseIdentifiers: [],
+      errors: [],
+    };
+  }
+  const first = parsed.prerelease[0].toLowerCase();
+  const channel = RELEASE_CHANNELS.get(first) || 'next';
+  const npmDistTag = channel === 'preview' ? 'next' : channel;
+  return {
+    ok: true,
+    tagName,
+    version,
+    channel,
+    npmDistTag,
+    containerTag: channel,
+    githubPrerelease: true,
+    prereleaseIdentifiers: parsed.prerelease,
+    errors: [],
+  };
+}
+
+export function inspectReleaseChannelPolicy({
+  tagName,
+  packageVersion,
+  npmDistTag,
+  containerTag,
+  githubPrerelease,
+} = {}) {
+  const errors = [];
+  const classification = classifyReleaseChannel(tagName);
+  if (!classification.ok) return { ...classification, errors: [...classification.errors] };
+  if (packageVersion !== classification.version) {
+    errors.push('Release channel tag version does not match package.json.');
+  }
+  if (npmDistTag !== classification.npmDistTag) {
+    errors.push('npm dist-tag must be "' + classification.npmDistTag + '" for the ' + classification.channel + ' channel.');
+  }
+  if (containerTag !== classification.containerTag) {
+    errors.push('Container tag must be "' + classification.containerTag + '" for the ' + classification.channel + ' channel.');
+  }
+  if (githubPrerelease !== classification.githubPrerelease) {
+    errors.push('GitHub prerelease flag must be ' + classification.githubPrerelease + ' for the ' + classification.channel + ' channel.');
+  }
+  return { ...classification, ok: errors.length === 0, errors };
+}
+
+export function writeGitHubReleaseOutputs(file, channel) {
+  if (typeof file !== 'string' || !file.trim()) throw new TypeError('GitHub output file path is required.');
+  if (!channel || channel.ok !== true
+    || !/^[a-z][a-z0-9-]{0,31}$/.test(channel.channel || '')
+    || !/^[a-z][a-z0-9-]{0,31}$/.test(channel.npmDistTag || '')
+    || !/^[a-z][a-z0-9-]{0,31}$/.test(channel.containerTag || '')
+    || typeof channel.githubPrerelease !== 'boolean') {
+    throw new TypeError('A verified release-channel policy is required.');
+  }
+  const before = lstatSync(file);
+  if (before.isSymbolicLink() || !before.isFile()) {
+    throw new Error('GitHub output destination must be a regular non-symlink file.');
+  }
+  const descriptor = openSync(file, constants.O_WRONLY | constants.O_APPEND | (constants.O_NOFOLLOW || 0));
+  try {
+    const after = fstatSync(descriptor);
+    if (!after.isFile()) throw new Error('GitHub output destination changed during validation.');
+    const lines = [
+      'channel=' + channel.channel,
+      'npm_tag=' + channel.npmDistTag,
+      'container_tag=' + channel.containerTag,
+      'github_prerelease=' + String(channel.githubPrerelease),
+      '',
+    ].join(String.fromCharCode(10));
+    writeFileSync(descriptor, lines);
+  } finally {
+    closeSync(descriptor);
+  }
+  return true;
 }
 
 export function inspectVersionMonotonicity({ tagName, previousTags = [] } = {}) {
@@ -216,12 +325,21 @@ export function verifyReleaseTag({
     previousTags: (priorTags.stdout || '').split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
   });
   const report = inspectSignedTagEvidence(evidence);
+  const rawChannel = classifyReleaseChannel(tagName);
+  const channelPolicy = inspectReleaseChannelPolicy({
+    tagName,
+    packageVersion,
+    npmDistTag: rawChannel.npmDistTag,
+    containerTag: rawChannel.containerTag,
+    githubPrerelease: rawChannel.githubPrerelease,
+  });
   return {
     ...report,
-    ok: report.ok && monotonicity.ok,
+    ...channelPolicy,
+    ok: report.ok && monotonicity.ok && channelPolicy.ok,
     latestPreviousTag: monotonicity.latestPreviousTag,
     versionMonotonicityPassed: monotonicity.ok,
-    errors: [...report.errors, ...monotonicity.errors],
+    errors: [...report.errors, ...monotonicity.errors, ...channelPolicy.errors],
   };
 }
 function run() {
@@ -239,6 +357,8 @@ function run() {
     return;
   }
   process.stdout.write(`Verified annotated signed tag ${report.tag} with pinned signer ${report.signerFingerprint}.\n`);
+  if (process.env.GITHUB_OUTPUT) writeGitHubReleaseOutputs(process.env.GITHUB_OUTPUT, report);
+  process.stdout.write('Release channel: ' + report.channel + ' · npm dist-tag: ' + report.npmDistTag + ' · container tag: ' + report.containerTag + '.\n');
   process.stdout.write('No release or publication action was performed.\n');
 }
 

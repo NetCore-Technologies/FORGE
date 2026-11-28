@@ -31,6 +31,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Verify signed annotated release tag
+        id: verify-tag
         env:
           FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
@@ -84,4 +85,4 @@ jobs:
           npm run sign:artifacts -- dist
           FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
       - name: Publish with npm trusted publishing and provenance
-        run: npm publish dist/*.tgz --access public --provenance
+        run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance

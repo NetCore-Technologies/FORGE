@@ -122,6 +122,15 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const unsignedArtifacts = releaseAssets.replace('npm run sign:artifacts -- dist', 'echo no artifact signatures');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unsignedArtifacts, containerPublish })
     .some((message) => message.includes('detached ASCII-armored signatures')));
+  const wrongNpmChannel = npmPublish.replace('steps.verify-tag.outputs.npm_tag', 'steps.other.outputs.npm_tag');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: wrongNpmChannel, releaseAssets, containerPublish })
+    .some((message) => message.includes('channel-specific dist-tag')));
+  const unclassifiedRelease = releaseAssets.replace("prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}", 'prerelease: false');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unclassifiedRelease, containerPublish })
+    .some((message) => message.includes('classify prereleases')));
+  const unclassifiedImage = containerPublish.replace('steps.verify-tag.outputs.container_tag', 'steps.other.outputs.container_tag');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish: unclassifiedImage })
+    .some((message) => message.includes('verified release channel')));
   const unguardedContainer = containerPublish.replace(
     "if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')",
     'if: always()',
