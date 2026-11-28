@@ -2,6 +2,8 @@ name: Release candidate readiness (no publish)
 on:
   push:
     branches: ['latest/development']
+  schedule:
+    - cron: '23 4 * * 1'
   workflow_dispatch:
     inputs:
       candidate_version:
@@ -28,6 +30,14 @@ jobs:
       FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'latest/development' || github.sha }}
+      - name: Record exact candidate source revision
+        id: candidate-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'sha=%s\n' "$(git rev-parse --verify HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
@@ -77,10 +87,27 @@ jobs:
       - name: Preserve candidate artifacts for review (not a release)
         uses: actions/upload-artifact@v6.0.0
         with:
-          name: forge-release-preflight-${{ github.sha }}
+          name: forge-release-preflight-${{ steps.candidate-source.outputs.sha }}
           path: |
             dist/*.tgz
             dist/*.spdx.json
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
+      - name: Summarise the review-only release preparation
+        if: always()
+        env:
+          FORGE_CANDIDATE_SOURCE_SHA: ${{ steps.candidate-source.outputs.sha || github.sha }}
+          FORGE_PREPARATION_RESULT: ${{ job.status }}
+          FORGE_PREPARATION_EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          {
+            echo "## FORGE release candidate preparation"
+            echo ""
+            echo "- Trigger: $FORGE_PREPARATION_EVENT"
+            echo "- Result: $FORGE_PREPARATION_RESULT"
+            echo "- Prepared source commit: $FORGE_CANDIDATE_SOURCE_SHA"
+            echo "- Review artifact: forge-release-preflight-$FORGE_CANDIDATE_SOURCE_SHA (14-day retention)"
+            echo "- No tag, GitHub Release, npm package, or OCI image was published."
+          } >> "$GITHUB_STEP_SUMMARY"

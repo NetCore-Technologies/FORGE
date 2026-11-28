@@ -15,7 +15,7 @@ The repository also runs CI, dedicated documentation validation, dependency revi
 
 Run the **Release candidate readiness (no publish)** GitHub Actions workflow from the Actions tab, optionally supplying the exact candidate version. It runs the full project checks, validates package, lockfile and version-matched changelog metadata, inspects the npm archive allowlist and runtime files, audits dependencies, builds the archive and SPDX SBOM, verifies SHA-256 checksums and stores the outputs as a short-lived workflow artifact.
 
-This workflow has read-only repository permissions. It does not push a tag, create a GitHub Release, publish to npm or change the package version. It runs automatically on every push to `latest/development`.
+This workflow has read-only repository permissions. It does not push a tag, create a GitHub Release, publish to npm or change the package version. It runs automatically on every push to `latest/development`. It also prepares a review candidate every Monday at 04:23 UTC after the workflow file is present on the repository's default branch. Because GitHub schedules execute the workflow file from the default branch, the scheduled run explicitly checks out the latest `latest/development` commit and records that exact SHA in the artifact name and workflow summary.
 
 Run the same checks locally:
 
@@ -233,3 +233,10 @@ FORGE_RELEASE_FREEZE_WINDOWS='[]' npm run check:release-freeze
 ```
 
 A configured active window returns a non-zero exit status and prints its ID, interval and reason. Invalid configuration also returns non-zero so a typo cannot silently disable the release gate.
+
+
+### Scheduled preparation lifecycle
+
+The weekly schedule is `23 4 * * 1` (Monday at 04:23 UTC, outside the top of the hour). GitHub only starts scheduled workflows when the workflow file is present on the default branch; after promotion there, the scheduled job checks out `latest/development` rather than building the default branch's potentially older source. Push-triggered development checks remain pinned to their triggering commit.
+
+Each run validates the project, audits dependencies, builds the exact npm archive without lifecycle scripts, generates the SPDX SBOM, verifies checksums and archive contents, uploads a review-only artifact for 14 days, and writes a run summary with the prepared source SHA. It does not create tags, GitHub Releases, npm publications or OCI images. A freeze window or failed verification prevents the artifact from being produced. Manual dispatch remains available for a reviewed, branch-selected run.

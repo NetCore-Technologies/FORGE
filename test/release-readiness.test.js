@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -435,4 +435,33 @@ test('release freeze windows are checked before authorization and every release 
     freezeScript, npmPublish, releaseAssets, releaseReadiness,
     containerPublish: lateContainerCheck,
   }).some((message) => message.toLowerCase().includes('versioned container publication')));
+});
+
+
+test('scheduled release preparation targets current development source and never publishes', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflow = readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8');
+  assert.deepEqual(inspectScheduledReleasePreparationWorkflow(workflow), []);
+
+  const unscheduled = workflow.replace("    - cron: '23 4 * * 1'\n", '');
+  assert.ok(inspectScheduledReleasePreparationWorkflow(unscheduled)
+    .some((message) => message.includes('weekly Monday')));
+
+  const wrongRef = workflow.replace(
+    "ref: ${{ github.event_name == 'schedule' && 'latest/development' || github.sha }}",
+    "ref: ${{ github.sha }}",
+  );
+  assert.ok(inspectScheduledReleasePreparationWorkflow(wrongRef)
+    .some((message) => message.includes('latest development branch')));
+
+  const wrongArtifactSource = workflow.replace(
+    'forge-release-preflight-${{ steps.candidate-source.outputs.sha }}',
+    'forge-release-preflight-${{ github.sha }}',
+  );
+  assert.ok(inspectScheduledReleasePreparationWorkflow(wrongArtifactSource)
+    .some((message) => message.includes('exact prepared source commit')));
+
+  const publishing = workflow + '\n      - run: npm publish dist/*.tgz\n';
+  assert.ok(inspectScheduledReleasePreparationWorkflow(publishing)
+    .some((message) => message.includes('must not perform publishing action')));
 });

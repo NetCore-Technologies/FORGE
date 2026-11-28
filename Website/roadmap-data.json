@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 42,
+  "completedFeatures": 43,
   "domains": [
     {
       "number": 1,
@@ -159,7 +159,7 @@
         },
         {
           "id": 31,
-          "complete": false,
+          "complete": true,
           "title": "Scheduled release preparation"
         },
         {

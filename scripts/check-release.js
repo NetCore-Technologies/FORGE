@@ -534,7 +534,7 @@ const ARTIFACT_RETENTION_POLICY = Object.freeze([
   {
     label: 'Release preflight',
     workflow: 'release-readiness.yml',
-    expectedName: 'forge-release-preflight-${{ github.sha }}',
+    expectedName: 'forge-release-preflight-${{ steps.candidate-source.outputs.sha }}',
     retentionDays: 14,
   },
   {
@@ -551,6 +551,54 @@ const ARTIFACT_RETENTION_POLICY = Object.freeze([
   },
 ]);
 
+
+export function inspectScheduledReleasePreparationWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) {
+    return ['Scheduled release preparation workflow is missing.'];
+  }
+  if (!source.includes("  schedule:\n    - cron: '23 4 * * 1'")) {
+    errors.push('Release preparation must have a weekly Monday 04:23 UTC schedule.');
+  }
+  if (!source.includes('workflow_dispatch:')) {
+    errors.push('Release preparation must remain manually dispatchable.');
+  }
+  if (!source.includes("ref: ${{ github.event_name == 'schedule' && 'latest/development' || github.sha }}")) {
+    errors.push('Scheduled preparation must check out the latest development branch and event-driven runs must stay pinned to their triggering commit.');
+  }
+  if (!source.includes('id: candidate-source')
+    || !source.includes('git rev-parse --verify HEAD')
+    || !source.includes('steps.candidate-source.outputs.sha')) {
+    errors.push('Release preparation must record and use the exact prepared source commit SHA.');
+  }
+  if (!source.includes('name: forge-release-preflight-${{ steps.candidate-source.outputs.sha }}')
+    || !source.includes('retention-days: 14')
+    || !source.includes('if-no-files-found: error')) {
+    errors.push('Release preparation must preserve its source-pinned review artifact with fail-closed 14-day retention.');
+  }
+  if (!source.includes('if: always()')
+    || !source.includes('GITHUB_STEP_SUMMARY')
+    || !source.includes('No tag, GitHub Release, npm package, or OCI image was published.')) {
+    errors.push('Release preparation must write a final no-publish workflow summary, including failure outcomes.');
+  }
+  const forbidden = [
+    'npm publish',
+    'softprops/action-gh-release',
+    'docker/build-push-action',
+    'gh release create',
+    'git push origin',
+  ];
+  for (const marker of forbidden) {
+    if (source.includes(marker)) errors.push('Scheduled release preparation must not perform publishing action: ' + marker + '.');
+  }
+  if (!source.includes('npm pack --ignore-scripts --pack-destination dist')
+    || !source.includes('npm sbom --sbom-format spdx')
+    || !source.includes('sha256sum --check SHA256SUMS')
+    || !source.includes('node scripts/verify-release-artifacts.js dist')) {
+    errors.push('Scheduled release preparation must build and independently verify the archive, SBOM and checksums.');
+  }
+  return errors;
+}
 
 export function inspectRegistryAvailabilityWorkflow(source) {
   const errors = [];
@@ -706,6 +754,9 @@ function run() {
     packagingValidation: readFileSync(path.join(root, '.github/workflows/packaging-validation.yml'), 'utf8'),
     aptCandidate: readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
   }));
+  report.errors.push(...inspectScheduledReleasePreparationWorkflow(
+    readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+  ));
   report.errors.push(...inspectRegistryAvailabilityWorkflow(
     readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
   ));
