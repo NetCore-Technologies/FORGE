@@ -27,10 +27,26 @@ function packageFiles() {
   ].map((file) => ({ path: file, size: 100 }));
 }
 
+function releaseNotes() {
+  return [
+    '# Changelog',
+    '',
+    '## [0.1.0] - Unreleased',
+    '',
+    '### Added',
+    '- A meaningful CLI feature.',
+    '- A meaningful GUI feature.',
+    '',
+    '### Security',
+    '- A security boundary verified by tests.',
+    '',
+  ].join(String.fromCharCode(10));
+}
+
 test('release preflight accepts matching package metadata and runtime files', () => {
   const report = inspectReleaseCandidate({
     manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles() },
-    candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: `${changelogFixture}`,
+    candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: releaseNotes(),
   });
   assert.equal(report.ok, true);
   assert.deepEqual(report.errors, []);
@@ -78,20 +94,10 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
 });
 
 test('release notes require a matching version and substantive populated sections', () => {
-  const notes = `# Changelog
-
-## [0.1.0] - Unreleased
-
-### Added
-- Feature one with meaningful implementation.
-- Feature two with tested integration.
-
-### Security
-- Security boundary is verified by automated tests.
-`;
+  const notes = releaseNotes();
   assert.deepEqual(inspectReleaseNotes(notes, '0.1.0'), []);
   assert.ok(inspectReleaseNotes(notes, '0.2.0').some((message) => message.includes('version-matched')));
-  assert.ok(inspectReleaseNotes(notes.replace('- Feature two with tested integration.', '- TODO: placeholder'), '0.1.0')
+  assert.ok(inspectReleaseNotes(notes.replace('- A meaningful GUI feature.', '- TODO: placeholder'), '0.1.0')
     .some((message) => message.includes('placeholder')));
   assert.ok(inspectReleaseNotes('## [0.1.0] - Unreleased\n\n### Added\n- one bullet only.\n', '0.1.0')
     .some((message) => message.includes('two populated sections')));
