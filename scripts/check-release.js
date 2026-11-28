@@ -180,10 +180,10 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     const disabled = jobBlock(specification.disabledJob);
     const expectedGate = "if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}";
     const expectedDisabledGate = "if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}";
-    if (!publishing.split('\n').some((line, index) => index === 1 && line.trim() === expectedGate)) {
+    if (!publishing.split('\n').some((line) => line === '    ' + expectedGate)) {
       errors.push(specification.name + ' must be gated at job level by FORGE_RELEASE_ENABLED == true.');
     }
-    if (!disabled.split('\n').some((line, index) => index === 1 && line.trim() === expectedDisabledGate)) {
+    if (!disabled.split('\n').some((line) => line === '    ' + expectedDisabledGate)) {
       errors.push(specification.name + ' must provide a visible disabled-by-default job.');
     }
     if (specification.name === 'GitHub Release creation' && !publishing.includes('dist/*.asc')) {
@@ -407,11 +407,13 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
     if (!authorizationJob.includes('FORGE_RELEASE_ENABLED ==')) {
       errors.push(environmentName + ' first authorization job must remain behind the release-enabled switch.');
     }
-    if (!authorizationJob.includes('environment:\\n      name: ' + environmentName)
+    if (!authorizationJob.includes('environment:\n      name: ' + environmentName)
       || !authorizationJob.includes('actions: read')
       || !authorizationJob.includes('FORGE_RELEASE_ENVIRONMENT: ' + environmentName)
       || !authorizationJob.includes('npm run verify:environment')
-      || !authorizationJob.includes('npm run verify:approvals')) {
+      || !authorizationJob.includes('npm run verify:approvals')
+      || !authorizationJob.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')
+      || authorizationJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS:')) {
       errors.push(environmentName + ' first authorization job must pass its own protected environment and verify its reviewer approval.');
     }
     if (!finalJob.includes('needs: ' + jobName)) {
@@ -419,6 +421,9 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
     }
     if (!finalJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: ' + publisherEnvironmentOrder)) {
       errors.push(publisherJob + ' must require distinct approvals in both npm and release environments.');
+    }
+    if (!finalJob.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')) {
+      errors.push(publisherJob + ' must identify the release-triggering actor when verifying independent approvals.');
     }
   };
   inspectAuthorizationJob(npmPublish, 'authorize-release', 'release', 'publish', 'npm,release');

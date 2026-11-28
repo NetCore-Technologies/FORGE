@@ -102,8 +102,8 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
   assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }), []);
   const unsafe = npmPublish.replace(
-    "    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
-    '    if: always()',
+    "  publish:\n    needs: authorize-release\n    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
+    "  publish:\n    needs: authorize-release\n    if: always()",
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets, containerPublish })
     .some((message) => message.includes('must be gated at job level')));
@@ -360,4 +360,37 @@ test('protected release workflows require the matching environment audit and a m
   const manualCanPublish = manualAudit + String.fromCharCode(10) + 'npm publish dist/*.tgz';
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit: manualCanPublish })
     .some((message) => message.includes('must never publish')));
+});
+
+
+test('two-person release approval waits for both protected environments in sequence', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const manualAudit = readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8');
+  assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
+
+  const firstAuthorization = npmPublish.slice(
+    npmPublish.indexOf('  authorize-release:'),
+    npmPublish.indexOf('  publish:'),
+  );
+  assert.match(firstAuthorization, /GITHUB_ACTOR_ID: \$\{\{ github\.actor_id \}\}/);
+  assert.doesNotMatch(firstAuthorization, /FORGE_REQUIRED_APPROVAL_ENVIRONMENTS:/);
+
+  const finalPublisher = npmPublish.slice(npmPublish.indexOf('  publish:'));
+  assert.match(finalPublisher, /FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release/);
+  assert.match(finalPublisher, /GITHUB_ACTOR_ID: \$\{\{ github\.actor_id \}\}/);
+
+  const earlyTwoEnvironmentCheck = npmPublish.replace(
+    'FORGE_RELEASE_ENVIRONMENT: release\n      GITHUB_ACTOR_ID:',
+    'FORGE_RELEASE_ENVIRONMENT: release\n      FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release\n      GITHUB_ACTOR_ID:',
+  );
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: earlyTwoEnvironmentCheck, releaseAssets, manualAudit })
+    .some((message) => message.includes('first authorization job')));
+
+  const releaseJobStart = releaseAssets.indexOf('  release:');
+  const missingActor = releaseAssets.slice(0, releaseJobStart) + releaseAssets.slice(releaseJobStart)
+    .replace('GITHUB_ACTOR_ID: \u0024{{ github.actor_id }}', 'GITHUB_ACTOR: \u0024{{ github.actor }}');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: missingActor, manualAudit })
+    .some((message) => message.includes('identify the release-triggering actor')));
 });

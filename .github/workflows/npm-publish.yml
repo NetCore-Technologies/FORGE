@@ -26,8 +26,8 @@ jobs:
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
       FORGE_RELEASE_ENVIRONMENT: release
+      GITHUB_ACTOR_ID: ${{ github.actor_id }}
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
-      FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -59,7 +59,9 @@ jobs:
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
       FORGE_RELEASE_ENVIRONMENT: npm
+      GITHUB_ACTOR_ID: ${{ github.actor_id }}
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
+      FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release
     steps:
       - uses: actions/checkout@v7.0.1
         with:
