@@ -187,10 +187,6 @@ export function runVerificationPlan(steps, projectRoot, {
     emit({ type: 'verification.check.started', name: step.name, attempt: 1 });
     let attempts = 0;
     while (attempts <= retryBudget) {
-      if (signal?.aborted) {
-        result = { status: 'cancelled', exitCode: null, signal: null, error: 'Verification cancelled before this retry could start.', errorCode: null, output: undefined };
-        break;
-      }
       attempts += 1;
       result = spawn(step.command, step.args, {
         cwd: projectRoot,
@@ -440,6 +436,10 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     emit({ type: 'verification.check.started', name: step.name, attempt: 1 });
 
     while (attempts <= retryBudget) {
+      if (signal?.aborted) {
+        result = { status: 'cancelled', exitCode: null, signal: null, error: 'Verification cancelled before this retry could start.', errorCode: null, output: undefined };
+        break;
+      }
       attempts += 1;
       result = await runVerificationChild(step, projectRoot, {
         capture, env, timeoutMs: stepTimeout, signal, maxOutputBytes, killGraceMs,
