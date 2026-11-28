@@ -113,3 +113,15 @@ FORGE is pre-1.0. Use semantic versioning with `0.y.z`: increment `z` for compat
 
 
 For a local or downloaded candidate bundle, `npm run verify:provenance -- dist .github/workflows/release-assets.yml` verifies each subject with GitHub CLI against its repository, SLSA v1 predicate, signer workflow and source tag. It requires `GH_TOKEN`, `GITHUB_REPOSITORY`, and `GITHUB_REF` (or equivalent local environment values) and does not publish.
+
+## Package size and reproducibility policy
+
+Every release candidate is checked against npm's measured archive metadata. The hard limits are 10 MiB compressed, 30 MiB unpacked, 5 MiB per file and 250 files. The checker validates `size`, `unpackedSize` and each file's byte count, and fails closed when npm omits measurements or the unpacked total is inconsistent. Any increase to these limits should be justified by a reviewed change to the release budget and changelog.
+
+The reproducibility gate runs `npm pack --ignore-scripts` twice into separate private temporary directories and compares the complete archive bytes and SHA-256 digests. The archive must be a regular non-symlink file under the 250 MiB safety ceiling. Temporary directories are removed even when packing or comparison fails. This runs as part of `npm run check`, including the non-publishing candidate workflow and both gated publishing jobs.
+
+Run the reproducibility check locally with:
+
+```bash
+npm run check:package-reproducible
+```

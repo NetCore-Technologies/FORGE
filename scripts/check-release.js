@@ -103,6 +103,58 @@ export function inspectPackageFiles(files) {
   return errors;
 }
 
+const PACKAGE_BUDGET = Object.freeze({
+  maxFiles: 250,
+  maxPackedBytes: 10 * 1024 * 1024,
+  maxUnpackedBytes: 30 * 1024 * 1024,
+  maxFileBytes: 5 * 1024 * 1024,
+});
+
+export function inspectPackageBudget(packlist, limits = PACKAGE_BUDGET) {
+  const errors = [];
+  if (!packlist || typeof packlist !== 'object' || !Array.isArray(packlist.files)) {
+    return ['Package budget cannot be evaluated without npm pack metadata and a files array.'];
+  }
+  const validLimit = (key) => Number.isSafeInteger(limits?.[key]) && limits[key] > 0;
+  for (const key of ['maxFiles', 'maxPackedBytes', 'maxUnpackedBytes', 'maxFileBytes']) {
+    if (!validLimit(key)) errors.push('Package budget limit ' + key + ' must be a positive safe integer.');
+  }
+  if (errors.length) return errors;
+  if (packlist.files.length > limits.maxFiles) {
+    errors.push('Package contains ' + packlist.files.length + ' files; budget is ' + limits.maxFiles + '.');
+  }
+  const measurements = [
+    ['size', limits.maxPackedBytes, 'packed'],
+    ['unpackedSize', limits.maxUnpackedBytes, 'unpacked'],
+  ];
+  for (const [key, maximum, label] of measurements) {
+    if (!Number.isSafeInteger(packlist[key]) || packlist[key] <= 0) {
+      errors.push('npm pack did not report a valid ' + label + ' package size.');
+    } else if (packlist[key] > maximum) {
+      errors.push('Package ' + label + ' size ' + packlist[key] + ' bytes exceeds the ' + maximum + '-byte budget.');
+    }
+  }
+  let measuredUnpacked = 0;
+  for (const file of packlist.files) {
+    if (!file || typeof file.path !== 'string' || !Number.isSafeInteger(file.size) || file.size < 0) {
+      errors.push('Package file entry must include a relative path and non-negative integer size.');
+      continue;
+    }
+    if (file.size > limits.maxFileBytes) {
+      errors.push('Package file ' + file.path + ' is ' + file.size + ' bytes; per-file budget is ' + limits.maxFileBytes + '.');
+    }
+    measuredUnpacked += file.size;
+    if (!Number.isSafeInteger(measuredUnpacked)) {
+      errors.push('Package file sizes exceed the safe integer range.');
+      break;
+    }
+  }
+  if (Number.isSafeInteger(packlist.unpackedSize) && measuredUnpacked !== packlist.unpackedSize) {
+    errors.push('npm unpackedSize does not match the sum of the package file sizes.');
+  }
+  return errors;
+}
+
 export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }) {
   const errors = [];
   const specifications = [
@@ -250,6 +302,7 @@ export function inspectReleaseCandidate({ manifest, lockfile, packlist, changelo
   const errors = [
     ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),
     ...inspectPackageFiles(packlist?.files),
+    ...inspectPackageBudget(packlist),
     ...inspectReleaseNotes(changelog, manifest?.version),
   ];
   return { ok: errors.length === 0, errors };
