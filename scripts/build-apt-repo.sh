@@ -27,11 +27,12 @@ ACTUAL_FINGERPRINT="$(gpg --batch --with-colons --list-secret-keys "$KEY_ID" \
 
 mkdir -p "$REPOSITORY_ROOT/pool/main/f/forge" \
   "$REPOSITORY_ROOT/dists/stable/main/binary-amd64" \
-  "$REPOSITORY_ROOT/dists/stable/main/binary-arm64"
+  "$REPOSITORY_ROOT/dists/stable/main/binary-arm64" \
+  "$REPOSITORY_ROOT/dists/stable/main/binary-all"
 cp "${DEBIAN_PACKAGES[@]}" "$REPOSITORY_ROOT/pool/main/f/forge/"
 (
   cd "$REPOSITORY_ROOT"
-  for architecture in amd64 arm64; do
+  for architecture in amd64 arm64 all; do
     dpkg-scanpackages --arch "$architecture" pool /dev/null \
       > "dists/stable/main/binary-$architecture/Packages"
     gzip -9 -c "dists/stable/main/binary-$architecture/Packages" \
@@ -42,19 +43,15 @@ cp "${DEBIAN_PACKAGES[@]}" "$REPOSITORY_ROOT/pool/main/f/forge/"
     -o APT::FTPArchive::Release::Label="FORGE" \
     -o APT::FTPArchive::Release::Suite="stable" \
     -o APT::FTPArchive::Release::Codename="stable" \
-    -o APT::FTPArchive::Release::Architectures="amd64 arm64" \
+    -o APT::FTPArchive::Release::Architectures="amd64 arm64 all" \
     -o APT::FTPArchive::Release::Components="main" \
     release dists/stable > dists/stable/Release
   if [[ -n "$PASSPHRASE" ]]; then
-    gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
-      --local-user "$KEY_ID" --clearsign --output dists/stable/InRelease dists/stable/Release
-    gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
-      --local-user "$KEY_ID" --detach-sign --armor --output dists/stable/Release.gpg dists/stable/Release
+    printf '%s\n' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$KEY_ID" --clearsign --output dists/stable/InRelease dists/stable/Release
+    printf '%s\n' "$PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$KEY_ID" --detach-sign --armor --output dists/stable/Release.gpg dists/stable/Release
   else
-    gpg --batch --yes --local-user "$KEY_ID" --clearsign \
-      --output dists/stable/InRelease dists/stable/Release
-    gpg --batch --yes --local-user "$KEY_ID" --detach-sign --armor \
-      --output dists/stable/Release.gpg dists/stable/Release
+    gpg --batch --yes --local-user "$KEY_ID" --clearsign --output dists/stable/InRelease dists/stable/Release
+    gpg --batch --yes --local-user "$KEY_ID" --detach-sign --armor --output dists/stable/Release.gpg dists/stable/Release
   fi
   gpg --batch --verify dists/stable/Release.gpg dists/stable/Release
 )
