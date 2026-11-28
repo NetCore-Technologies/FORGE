@@ -23,6 +23,25 @@ test('roadmap integrity accepts 20 domains with 50 sequential features each', ()
   assert.deepEqual(report.errors, []);
 });
 
+test('roadmap integrity reports completed features in their source domains', () => {
+  const source = validRoadmap()
+    .replace('- [ ] **F0001 —** Feature 1', '- [x] **F0001 —** Feature 1')
+    .replace('- [ ] **F0051 —** Feature 51', '- [x] **F0051 —** Feature 51');
+  const report = inspectRoadmap(source);
+  assert.equal(report.ok, true);
+  assert.equal(report.completedCount, 2);
+  assert.equal(report.sections[0].completed, 1);
+  assert.equal(report.sections[0].features[0].complete, true);
+  assert.equal(report.sections[1].completed, 1);
+});
+
+test('roadmap integrity reports orphan features instead of throwing', () => {
+  const source = '- [ ] **F0001 —** Orphan\\n' + validRoadmap();
+  const report = inspectRoadmap(source);
+  assert.equal(report.ok, false);
+  assert.ok(report.errors.some((message) => message.includes('outside a numbered roadmap section')));
+});
+
 test('roadmap integrity rejects missing and duplicate feature IDs', () => {
   const source = validRoadmap().replace('F0002 —', 'F0001 —').replace('F1000 —', 'F0999 —');
   const report = inspectRoadmap(source);
