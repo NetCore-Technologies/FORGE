@@ -4,6 +4,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -14,7 +15,7 @@ import os from 'node:os';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
-const MIN_NODE = [20, 11, 0];
+const MIN_NODE = [22, 14, 0];
 const CHECKS = ['lint', 'typecheck', 'test', 'build'];
 const TOOL_NAME = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
 const MAX_HOOK_BYTES = 5 * 1024 * 1024;
@@ -28,6 +29,7 @@ Usage:
 Core commands:
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
+  inspect [directory] [--json] Audit repository readiness without running project code
   verify [directory] [--json]  Run supported project quality scripts
   trace list [--limit N]       Inspect recent execution evidence
 
@@ -211,7 +213,7 @@ function versionAtLeast(actual, minimum) {
 function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = process.versions.node) {
   const checks = [];
   const nodeOk = versionAtLeast(parseNodeVersion(nodeVersion), MIN_NODE);
-  checks.push({ name: 'Node.js', status: nodeOk ? 'ok' : 'unsupported', detail: `v${nodeVersion}; requires >=20.11.0` });
+  checks.push({ name: 'Node.js', status: nodeOk ? 'ok' : 'unsupported', detail: `v${nodeVersion}; requires >=22.14.0` });
 
   const git = spawnSync(managerCommand('git'), ['--version'], { cwd: projectRoot, encoding: 'utf8', stdio: 'pipe', shell: process.platform === 'win32' });
   checks.push({ name: 'Git', status: git.status === 0 ? 'ok' : 'missing', detail: git.status === 0 ? git.stdout.trim() : 'Git was not found on PATH' });
@@ -399,6 +401,122 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
   return valid ? 0 : 1;
 }
 
+
+function runInspect(projectRoot, flags, io) {
+  const checks = [];
+  const add = (name, status, detail, targetPath) => checks.push({ name, status, detail, ...(targetPath ? { path: targetPath } : {}) });
+  const checkPath = (name, relativePath, kind = 'file') => {
+    const target = path.join(projectRoot, relativePath);
+    let present = false;
+    try {
+      const stat = statSync(target);
+      present = kind === 'directory' ? stat.isDirectory() : stat.isFile();
+    } catch {
+      present = false;
+    }
+    add(name, present ? 'pass' : 'warn', present ? 'Found' : `Missing recommended ${kind}`, relativePath);
+  };
+
+  checkPath('Project README', 'README.md');
+  checkPath('Open-source licence', 'LICENSE');
+  checkPath('Security policy', 'SECURITY.md');
+  checkPath('Contribution guide', 'CONTRIBUTING.md');
+  checkPath('Community code of conduct', 'CODE_OF_CONDUCT.md');
+  checkPath('Accessibility statement', 'ACCESSIBILITY.md');
+  checkPath('Documentation', 'docs', 'directory');
+  checkPath('Issue templates', '.github/ISSUE_TEMPLATE', 'directory');
+  checkPath('Pull request template', '.github/PULL_REQUEST_TEMPLATE.md');
+
+  const workflowDirectory = path.join(projectRoot, '.github', 'workflows');
+  let workflowCount = 0;
+  try {
+    workflowCount = readdirSync(workflowDirectory).filter((name) => name.endsWith('.yml') || name.endsWith('.yaml')).length;
+  } catch {
+    workflowCount = 0;
+  }
+  add('GitHub Actions automation', workflowCount > 0 ? 'pass' : 'warn',
+    workflowCount > 0 ? `${workflowCount} workflow file(s)` : 'No GitHub Actions workflows found',
+    '.github/workflows');
+
+  const packageFile = path.join(projectRoot, 'package.json');
+  if (existsSync(packageFile)) {
+    try {
+      const manifest = readJson(packageFile, 'package.json');
+      add('Package manifest', 'pass', 'Valid package.json', 'package.json');
+      for (const [name, value] of [
+        ['Package name', manifest.name],
+        ['Package version', manifest.version],
+        ['Package description', manifest.description],
+        ['Package licence metadata', manifest.license],
+      ]) {
+        add(name, typeof value === 'string' && value.trim() ? 'pass' : 'warn',
+          typeof value === 'string' && value.trim() ? value : 'Missing recommended package metadata',
+          'package.json');
+      }
+      const binConfigured = typeof manifest.bin === 'string'
+        ? Boolean(manifest.bin.trim())
+        : Boolean(manifest.bin && Object.keys(manifest.bin).length
+          && Object.values(manifest.bin).every((value) => typeof value === 'string' && value.trim()));
+      add('CLI executable metadata', binConfigured ? 'pass' : 'warn',
+        binConfigured ? 'A bin entry is configured' : 'No executable bin entry declared',
+        'package.json');
+      const hasScripts = manifest.scripts && Object.keys(manifest.scripts).length > 0;
+      add('Project scripts', hasScripts ? 'pass' : 'warn',
+        hasScripts ? `${Object.keys(manifest.scripts).length} script(s) declared` : 'No package scripts declared',
+        'package.json');
+      checkPath('Dependency lockfile', 'package-lock.json');
+    } catch (cause) {
+      add('Package manifest', 'fail', cause.message, 'package.json');
+    }
+  } else {
+    add('Package manifest', 'warn', 'No Node.js package.json found; package checks skipped', 'package.json');
+  }
+
+  if (existsSync(path.join(projectRoot, 'Website'))) {
+    for (const page of ['index.html', 'docs.html', 'security.html', 'roadmap.html', 'community.html']) {
+      checkPath(`Website page: ${page}`, path.join('Website', page));
+    }
+  }
+
+  const git = spawnSync('git', ['rev-parse', '--show-toplevel'], {
+    cwd: projectRoot, encoding: 'utf8', stdio: 'pipe',
+  });
+  if (git.status === 0) {
+    const status = spawnSync('git', ['status', '--short'], {
+      cwd: projectRoot, encoding: 'utf8', stdio: 'pipe',
+    });
+    add('Git repository', 'pass', git.stdout.trim() || 'Repository detected');
+    add('Working tree', status.status === 0 && !status.stdout.trim() ? 'pass' : 'warn',
+      status.status === 0 ? (status.stdout.trim() ? 'Uncommitted changes are present' : 'Working tree is clean') : 'Could not read Git status');
+  } else {
+    add('Git repository', 'warn', 'Directory is not inside a Git working tree');
+  }
+
+  const summary = checks.reduce((total, check) => {
+    total[check.status] += 1;
+    return total;
+  }, { pass: 0, warn: 0, fail: 0 });
+  const result = {
+    command: 'inspect',
+    project: projectRoot,
+    status: summary.fail ? 'failed' : summary.warn ? 'needs-attention' : 'ready',
+    summary,
+    checks,
+  };
+  if (flags.json) {
+    writeJson(io, result);
+  } else {
+    io.stdout.write(`FORGE repository inspection · ${projectRoot}\n\n`);
+    for (const check of checks) {
+      const marker = check.status === 'pass' ? '✓' : check.status === 'warn' ? '!' : '✗';
+      io.stdout.write(`  ${marker} ${check.name.padEnd(29)} ${check.detail}\n`);
+    }
+    io.stdout.write(`\n${summary.pass} passed · ${summary.warn} recommendations · ${summary.fail} errors\n`);
+    if (summary.warn) io.stdout.write('Improve missing repository basics before promoting this project. See docs/GROWTH_PLAYBOOK.md.\n');
+  }
+  return summary.fail ? 1 : 0;
+}
+
 export async function main(argv = process.argv.slice(2), overrides = {}) {
   const io = {
     stdout: overrides.stdout || process.stdout,
@@ -416,7 +534,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     const { positionals, flags } = parseArgs(argv);
     const command = positionals.shift();
-    const requestedProject = flags.project || (command === 'init' || command === 'verify' ? positionals[0] : '.');
+    const requestedProject = flags.project || (['init', 'verify', 'inspect'].includes(command) ? positionals[0] : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'init') {
       if (positionals[0] && positionals[0] !== requestedProject) throw new Error('unexpected extra argument');
@@ -424,6 +542,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
     if (command === 'verify') return runVerify(projectRoot, flags, io);
+    if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'trace') {
       if (positionals.shift() !== 'list') throw new Error('usage: forge trace list [--limit N]');
       return listTraces(projectRoot, flags, io);
