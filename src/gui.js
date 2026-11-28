@@ -10,6 +10,7 @@ const FILES = new Map([
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
   ['/assets/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
   ['/assets/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
+  ['/assets/forge-mark.svg', ['forge-mark.svg', 'image/svg+xml']],
 ]);
 
 function status(projectRoot, name, relativePath, directory = false) {
