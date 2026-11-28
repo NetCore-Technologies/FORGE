@@ -94,10 +94,46 @@ test('verify runs only supported scripts and records a trace without storing out
     assert.equal(await main(['verify', '.', '--json'], { cwd: f.cwd, ...f.io }), 0);
     const report = JSON.parse(f.out.value.trim());
     assert.equal(report.status, 'passed');
+    assert.match(report.correlationId, /^[0-9a-f-]{36}$/);
     assert.deepEqual(report.checks.map((check) => check.name), ['node:test']);
     const eventLines = readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8').trim().split('\n');
-    assert.equal(JSON.parse(eventLines.at(-1)).type, 'verification');
+    const event = JSON.parse(eventLines.at(-1));
+    assert.equal(event.type, 'verification');
+    assert.equal(event.correlationId, report.correlationId);
     assert.equal(eventLines.at(-1).includes('process.exit'), false);
+  } finally { f.cleanup(); }
+});
+
+test('trace list filters by event type and exports JSON or RFC-style CSV', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    await main(['guard', 'check', '--tool', 'network.fetch'], { cwd: f.cwd, ...f.io });
+    await main(['guard', 'allow', 'filesystem.read'], { cwd: f.cwd, ...f.io });
+    f.out.value = '';
+    assert.equal(await main(['trace', 'list', '--type', 'guard-decision', '--format', 'json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.count, 1);
+    assert.equal(report.totalMatches, 1);
+    assert.equal(report.events[0].type, 'guard-decision');
+    assert.equal(typeof report.events[0].correlationId, 'string');
+    f.out.value = '';
+    assert.equal(await main(['trace', 'list', '--type', 'policy-update', '--format', 'csv'], { cwd: f.cwd, ...f.io }), 0);
+    const rows = f.out.value.trim().split('\n');
+    assert.match(rows[0], /timestamp,id,correlationId,type,status/);
+    assert.equal(rows.length, 2);
+    assert.match(rows[1], /policy-update,updated/);
+  } finally { f.cleanup(); }
+});
+
+test('trace filters reject malformed dates and formats', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['trace', 'list', '--since', 'not-a-date'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /valid ISO date\/time/);
+    f.err.value = '';
+    assert.equal(await main(['trace', 'list', '--format', 'html'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /table, json or csv/);
   } finally { f.cleanup(); }
 });
 
