@@ -149,11 +149,11 @@ If you experience or witness behaviour that violates this Code of Conduct, repor
 
 For security vulnerabilities, use:
 
-https://github.com/manit6752025/FORGE-AI/blob/main/SECURITY.md
+https://github.com/netcore-technologies/FORGE/blob/main/SECURITY.md
 
 For general project issues, use:
 
-https://github.com/manit6752025/FORGE-AI/issues
+https://github.com/netcore-technologies/FORGE/issues
 
 Please provide enough context for the maintainers to understand what happened, while avoiding unnecessary disclosure of private information.
 
@@ -198,7 +198,7 @@ You do need to treat other people with respect.
 
 ## 11. Attribution
 
-This document is written for the FORGE project by @manit6752025 and @taxcollector23
+This document is written for the FORGE project by @manit6752025
 
 It is informed by common open-source community standards and adapted to the needs of an engineering-focused AI project.
 
