@@ -105,21 +105,60 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
   return { profile, steps };
 }
 
-export function runVerificationPlan(steps, projectRoot, { capture = false, env = process.env, timeoutMs } = {}) {
+const TRANSIENT_SPAWN_ERRORS = new Set(['EAGAIN', 'EMFILE', 'ENFILE', 'ENOMEM', 'EINTR']);
+
+function waitBeforeRetry(milliseconds) {
+  if (milliseconds > 0) {
+    const signal = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+    Atomics.wait(signal, 0, 0, milliseconds);
+  }
+}
+
+export function runVerificationPlan(steps, projectRoot, {
+  capture = false,
+  env = process.env,
+  timeoutMs,
+  retries = 0,
+  retryDelayMs = 100,
+  spawn = spawnSync,
+} = {}) {
+  if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
+    throw new RangeError('retries must be an integer between 0 and 5');
+  }
+  if (!Number.isSafeInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 5000) {
+    throw new RangeError('retryDelayMs must be an integer between 0 and 5000');
+  }
+  if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
+
   return steps.map((step) => {
     const started = Date.now();
-    const result = spawnSync(step.command, step.args, {
-      cwd: projectRoot, env, encoding: 'utf8',
-      stdio: capture ? 'pipe' : 'inherit',
-      timeout: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : step.timeoutMs || 120_000,
-      maxBuffer: 2 * 1024 * 1024, shell: step.shell,
-    });
+    let result;
+    let attempts = 0;
+    while (attempts <= retries) {
+      attempts += 1;
+      result = spawn(step.command, step.args, {
+        cwd: projectRoot,
+        env,
+        encoding: 'utf8',
+        stdio: capture ? 'pipe' : 'inherit',
+        timeout: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : step.timeoutMs || 120_000,
+        maxBuffer: 2 * 1024 * 1024,
+        shell: step.shell,
+      });
+      const transientSpawnFailure = result.error && TRANSIENT_SPAWN_ERRORS.has(result.error.code);
+      if (!transientSpawnFailure || attempts > retries) break;
+      const exponentialDelay = Math.min(1000, retryDelayMs * (2 ** (attempts - 1)));
+      const jitter = exponentialDelay > 0 ? Math.floor(Math.random() * Math.max(1, exponentialDelay / 2)) : 0;
+      waitBeforeRetry(exponentialDelay + jitter);
+    }
     return {
       name: step.name,
       status: result.error ? 'error' : result.status === 0 ? 'passed' : 'failed',
       exitCode: typeof result.status === 'number' ? result.status : null,
       signal: result.signal || null,
       durationMs: Date.now() - started,
+      attempts,
+      retryCount: attempts - 1,
       error: result.error?.message,
       output: capture ? `${result.stdout || ''}${result.stderr || ''}`.slice(-4000) : undefined,
     };

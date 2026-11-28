@@ -170,6 +170,25 @@ test('failed-only verification rejects missing history and conflicting selection
   } finally { f.cleanup(); }
 });
 
+
+test('verify exposes a bounded retry budget in dry-run plans', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'retry-plan-fixture', scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--retries', '2', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.equal(plan.checks[0].retryBudget, 2);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retries', '4', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 0 and 3/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retries', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 0 and 3/);
+  } finally { f.cleanup(); }
+});
+
 test('verify timeout limits are range-checked and shown in dry-run plans', async () => {
   const f = fixture();
   try {

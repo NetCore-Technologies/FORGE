@@ -43,8 +43,8 @@ Core commands:
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--junit FILE] [--json]
-                               Run selected checks or rerun the latest failed checks
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--junit FILE] [--json]
+                               Run selected checks with bounded timeouts and safe spawn retries
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
     --type TYPE                Filter by event type
@@ -69,6 +69,7 @@ Options:
   --project DIR                Select a project directory
   --json                       Print machine-readable JSON
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
+  --retries N                  Retry transient process-start errors (default: 0; maximum: 3)
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
   --failed-only                Rerun only failed/error checks from the latest verification
   --limit N                    Limit trace output (default: 20, maximum: 500)
@@ -82,6 +83,7 @@ Examples:
   forge doctor
   forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
   forge verify . --failed-only --dry-run
+  forge verify . --retries 2
   forge guard check --tool filesystem.read
   forge guard allow filesystem.read
   forge trace list --limit 10
@@ -455,6 +457,16 @@ function runInit(projectRoot, flags, io) {
 
 function runVerify(projectRoot, flags, io, env = process.env) {
   let timeoutMs;
+  let retries = 0;
+  if (flags.retries !== undefined) {
+    if (typeof flags.retries !== 'string' || !/^[0-9]+$/.test(flags.retries)) {
+      throw new Error('--retries must be an integer between 0 and 3');
+    }
+    retries = Number(flags.retries);
+    if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
+      throw new Error('--retries must be an integer between 0 and 3');
+    }
+  }
   if (flags.timeout !== undefined) {
     if (typeof flags.timeout !== 'string' || !/^[0-9]+$/.test(flags.timeout)) {
       throw new Error('--timeout must be an integer between 1 and 1800 seconds');
@@ -518,7 +530,7 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
-      checks: selectedSteps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000 })),
+      checks: selectedSteps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000, retryBudget: retries })),
       selectedChecks: selectedNames,
       selectionMode,
     };
@@ -532,7 +544,7 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   }
   const correlationId = randomUUID();
   const started = Date.now();
-  const checks = runVerificationPlan(selectedSteps, projectRoot, { capture: Boolean(flags.json || flags.junit), env, timeoutMs });
+  const checks = runVerificationPlan(selectedSteps, projectRoot, { capture: Boolean(flags.json || flags.junit), env, timeoutMs, retries });
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
@@ -543,7 +555,7 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   };
   recordEvent(projectRoot, {
     type: 'verification', status: result.status, profile: plan.profile, correlationId, selectionMode,
-    checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })),
+    checks: checks.map(({ name, status, exitCode, attempts, retryCount }) => ({ name, status, exitCode, attempts, retryCount })),
   });
   if (flags.junit) {
     const reportFile = path.resolve(projectRoot, flags.junit);
