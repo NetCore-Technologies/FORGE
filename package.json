@@ -22,7 +22,7 @@
     "check:website": "node scripts/check-website.js",
     "check:roadmap": "node scripts/check-roadmap.js",
     "check:release": "node scripts/check-release.js",
-    "check": "npm run lint && npm run check:docs && npm run check:website && npm run check:roadmap && npm run check:release-fragments && npm run check:deprecations && npm run check:support && npm run check:release-freeze && npm run check:release && npm run check:package-reproducible && npm test",
+    "check": "npm run lint && npm run check:docs && npm run check:website && npm run check:roadmap && npm run check:release-fragments && npm run check:deprecations && npm run check:support && npm run check:compatibility && npm run check:release-freeze && npm run check:release && npm run check:package-reproducible && npm test",
     "prepack": "npm run check",
     "check:docs": "node scripts/check-docs.js",
     "verify:artifacts": "node scripts/verify-release-artifacts.js",
@@ -43,7 +43,9 @@
     "deprecations": "node scripts/deprecation-notices.js",
     "check:deprecations": "node scripts/deprecation-notices.js --check",
     "support:windows": "node scripts/support-windows.js",
-    "check:support": "node scripts/support-windows.js --check"
+    "check:support": "node scripts/support-windows.js --check",
+    "compatibility:matrix": "node scripts/compatibility-matrix.js",
+    "check:compatibility": "node scripts/compatibility-matrix.js --check"
   },
   "keywords": [
     "developer-tools",

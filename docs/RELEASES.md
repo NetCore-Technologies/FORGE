@@ -339,3 +339,8 @@ npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer 
 ```
 
 Do not copy sample dates or signer fingerprints from tests into the production registry. The checked-in registry initially contains no release records because there are no independently approved support commitments to publish. `npm run check` verifies the generated page and ensures npm, GitHub Release and versioned container workflows all enforce the same gate before publication.
+
+
+## Platform compatibility contract
+
+The machine-readable platform contract is maintained in `support/compatibility.json` and rendered into [`docs/COMPATIBILITY.md`](COMPATIBILITY.md). It records the package Node.js engine range, actual CI-tested runtime majors, OS-specific installer evidence, Debian candidate status, OCI architectures and publisher tooling prerequisites. The `npm run check` gate cross-checks this contract against `package.json`, both source installers, CI and packaging workflows, the Dockerfile, OCI publication workflow and release documentation. Update the contract and regenerate its public page whenever one of those implementation details changes; do not upgrade the documented support level until the corresponding CI coverage exists.

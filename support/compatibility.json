@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-29",
+  "runtime": {
+    "packageEngine": ">=22.14.0",
+    "minimumNodeVersion": "22.14.0",
+    "ciTestedMajors": [
+      22,
+      24
+    ],
+    "containerNodeMajor": 24
+  },
+  "platforms": {
+    "linux-x64": {
+      "id": "linux-x64",
+      "name": "Linux x86_64",
+      "supportLevel": "ci-tested",
+      "runner": "ubuntu-latest",
+      "architecture": "x86_64",
+      "installer": "POSIX source installer (scripts/install.sh); Debian candidate build is separately verified",
+      "runtimeCiTested": true,
+      "notes": "The full CLI quality suite is run on Node.js 22 and 24. POSIX installer scripts pass Bash syntax validation and ShellCheck on Ubuntu."
+    },
+    "macos": {
+      "id": "macos",
+      "name": "macOS",
+      "supportLevel": "documented-not-ci-verified",
+      "runner": null,
+      "architecture": "Not yet verified by the project CI matrix",
+      "installer": "POSIX source installer (scripts/install.sh)",
+      "runtimeCiTested": false,
+      "notes": "The installation guide documents the Unix-like source installer for macOS, but no macOS-specific runner or runtime smoke test is currently configured."
+    },
+    "windows-x64": {
+      "id": "windows-x64",
+      "name": "Windows x86_64",
+      "supportLevel": "installer-syntax-verified",
+      "runner": "windows-latest",
+      "architecture": "x86_64",
+      "installer": "PowerShell source installer (scripts/install.ps1)",
+      "runtimeCiTested": false,
+      "notes": "Windows CI parses the PowerShell installer with the native PowerShell parser; it does not currently install FORGE or run the CLI on Windows."
+    },
+    "debian-package": {
+      "id": "debian-package",
+      "name": "Debian package",
+      "supportLevel": "candidate-verified",
+      "runner": "ubuntu-latest",
+      "architecture": "all",
+      "installer": "Architecture: all .deb package and locally signed APT repository candidate",
+      "runtimeCiTested": false,
+      "notes": "CI builds the Architecture: all package, creates and verifies signed APT Release/InRelease metadata, and inspects the local APT candidate index. It does not activate a public APT repository."
+    }
+  },
+  "containers": {
+    "baseImage": "node:24-alpine",
+    "nodeMajor": 24,
+    "platforms": [
+      "linux/amd64",
+      "linux/arm64"
+    ],
+    "developmentChannelPublished": true,
+    "stableTagsRequireReleaseGate": true
+  },
+  "distributions": {
+    "npm": "configured-not-published",
+    "debianPackage": "signed-candidate-only",
+    "publicApt": "not-active",
+    "oci": "development-images-published"
+  },
+  "releaseTooling": {
+    "minimumTrustedPublishingNpm": "11.5.1",
+    "minimumStagedPublishingNpm": "11.15.0",
+    "ciPublisherNodeMajor": 24
+  }
+}
