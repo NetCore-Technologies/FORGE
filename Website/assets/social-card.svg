@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+<title id="title">FORGE — Local-first developer workbench</title>
+<desc id="desc">Inspect repositories, verify projects, evaluate automation policy and validate webhook signatures with the FORGE command-line tool.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b1112"/><stop offset=".55" stop-color="#13201d"/><stop offset="1" stop-color="#0a1211"/></linearGradient>
+  <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffcf83"/><stop offset=".42" stop-color="#ff9248"/><stop offset=".72" stop-color="#df5c3a"/><stop offset="1" stop-color="#75d8bd"/></linearGradient>
+  <radialGradient id="flare"><stop stop-color="#ed7838" stop-opacity=".22"/><stop offset="1" stop-color="#ed7838" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<circle cx="930" cy="310" r="440" fill="url(#flare)"/>
+<path d="M0 520C260 430 480 700 760 510s350-130 440-230" stroke="#83c9ad" stroke-opacity=".10" stroke-width="2" fill="none"/>
+<path d="M0 560C250 460 480 700 760 540s350-110 440-210" stroke="#ef9357" stroke-opacity=".13" stroke-width="2" fill="none"/>
+<rect x="76" y="76" width="1048" height="478" rx="28" fill="#111b19" fill-opacity=".76" stroke="#b1c9ad" stroke-opacity=".20"/>
+<image href="forge-mark.svg" x="126" y="142" width="112" height="112"/>
+<text x="270" y="214" fill="#edf2ec" font-family="Space Grotesk,Arial,sans-serif" font-size="64" font-weight="700" letter-spacing="5">FORGE</text>
+<text x="130" y="326" fill="#f2eee3" font-family="Space Grotesk,Arial,sans-serif" font-size="54" font-weight="700">The local-first</text>
+<text x="130" y="390" fill="url(#glow)" font-family="Space Grotesk,Arial,sans-serif" font-size="54" font-weight="700">developer workbench.</text>
+<text x="132" y="448" fill="#aab8ae" font-family="Arial,sans-serif" font-size="23">Inspect repositories · Verify projects · Guard automation · Trace outcomes</text>
+<text x="132" y="510" fill="#75d8bd" font-family="monospace" font-size="17" letter-spacing="2">NODE.JS CLI  /  OPEN SOURCE  /  MIT</text>
+</svg>

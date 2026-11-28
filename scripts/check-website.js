@@ -12,13 +12,13 @@ for (const page of required) {
     continue;
   }
   const html = readFileSync(file, 'utf8');
-  for (const asset of ['styles.css', 'app.js', 'assets/forge-mark.svg']) {
+  for (const asset of ['styles.css', 'app.js', 'assets/forge-mark.svg', 'assets/social-card.svg']) {
     if (!html.includes(asset)) {
       process.stderr.write(`Website/${page}.html does not reference ${asset}\n`);
       failed = true;
     }
   }
-  if (!html.includes('id="main"') || !html.includes('class="nav"')) {
+  if (!html.includes('id="main"') || !html.includes('class="nav"') || !html.includes('property="og:image"')) {
     process.stderr.write(`Website/${page}.html is missing its shared page shell\n`);
     failed = true;
   }
