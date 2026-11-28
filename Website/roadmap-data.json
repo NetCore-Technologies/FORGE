@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 45,
+  "completedFeatures": 46,
   "domains": [
     {
       "number": 1,
@@ -174,7 +174,7 @@
         },
         {
           "id": 34,
-          "complete": false,
+          "complete": true,
           "title": "Staged registry promotion"
         },
         {

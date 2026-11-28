@@ -52,7 +52,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0031 —** Scheduled release preparation
 - [x] **F0032 —** Release candidate promotion records
 - [x] **F0033 —** Canary package publication mode
-- [ ] **F0034 —** Staged registry promotion
+- [x] **F0034 —** Staged registry promotion
 - [ ] **F0035 —** Release rollback manifest
 - [ ] **F0036 —** Previous-version restoration guide
 - [ ] **F0037 —** Deprecation notice generation
