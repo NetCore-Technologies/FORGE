@@ -221,3 +221,22 @@ button,a,input,select{font:inherit}
 .planner-field input{width:100%;min-width:0;min-height:37px;border:1px solid var(--line);border-radius:6px;background:#0b1311;color:#e3eee2;padding:8px 10px;font:10px var(--mono)}
 .planner-field input:focus{border-color:var(--teal);outline:0;box-shadow:0 0 0 2px #75d8bd22}
 .planner-field input::placeholder{color:#53665a}
+
+/* Language inventory filters and responsive form layout. */
+.language-tools{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(155px,1fr) auto;align-items:end;gap:9px;margin:16px 0 8px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0a100f}
+.language-tools label{display:grid;gap:6px;min-width:0;color:#8b9e91;font:8px var(--mono);letter-spacing:.08em}
+.language-tools input,.language-tools select{width:100%;min-width:0;min-height:36px;border:1px solid var(--line);border-radius:6px;background:#101917;color:#e3eee2;padding:8px 10px;font:10px var(--mono)}
+.language-tools input::placeholder{color:#53665a}
+.language-tools input:focus,.language-tools select:focus{border-color:var(--teal);outline:0;box-shadow:0 0 0 2px #75d8bd22}
+.language-tools button{min-height:36px;padding:8px 11px;border:1px solid #75d8bd44;border-radius:6px;background:#75d8bd0c;color:var(--teal);font:700 8px var(--mono);letter-spacing:.06em;cursor:pointer}
+.language-tools button:hover{border-color:var(--ember);color:var(--gold)}
+.language-tools button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.language-count{margin:8px 0 10px;color:#7d9184;font:8px var(--mono);letter-spacing:.04em}
+.language-entry{border-left:2px solid #75d8bd55;padding-left:9px}
+.language-entry.language-compiled{border-left-color:#e5a15d}
+.language-entry.language-scripting{border-left-color:#8b9ee0}
+.language-entry.language-web{border-left-color:#75d8bd}
+.language-entry.language-data{border-left-color:#d39bda}
+.language-entry.language-other{border-left-color:#809388}
+@media(max-width:760px){.language-tools{grid-template-columns:1fr 1fr}.language-tools label:first-child{grid-column:1/-1}.language-tools button{min-height:38px}}
+@media(max-width:560px){.language-tools{grid-template-columns:1fr}.language-tools label:first-child{grid-column:auto}.language-tools button{width:100%}}
