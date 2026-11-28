@@ -175,3 +175,15 @@ Release-note fragments live in `changes/unreleased/`. Use `npm run release:notes
 The release preflight also checks a bounded Actions-artifact retention policy (14 days for release candidates, 7 for packaging validation, and 14 for signed APT candidates).
 
 For a manually reviewed candidate version, the release-readiness workflow can check npm registry availability using `npm run check:registry -- --version VERSION`; this is read-only and does not reserve or publish the version.
+
+
+### Replicate verified release candidates
+
+Create two pre-provisioned, empty or previously mirrored directories and run:
+
+```bash
+mkdir -p /mnt/forge-mirror-a /mnt/forge-mirror-b
+npm run mirror:artifacts -- dist /mnt/forge-mirror-a /mnt/forge-mirror-b
+```
+
+The command verifies the source bundle first, rejects nested or symlinked directories and unrelated destination files, refuses conflicting overwrites, verifies each replica, and rolls back files it created if any destination fails. Re-running an identical mirror is safe and idempotent. Signed bundles are signature-verified when `FORGE_REQUIRE_ARTIFACT_SIGNATURES=true` and the pinned fingerprint is provided. This currently mirrors to local mounted directories; S3 and other remote storage adapters are separate future work.

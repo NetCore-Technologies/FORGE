@@ -171,3 +171,8 @@ The non-publishing release-readiness workflow accepts an optional candidate vers
 The release preflight statically audits `.github/workflows/npm-publish.yml` before a candidate can pass. It requires the gated `publish` job to use the protected `npm` environment, a job-scoped `id-token: write` permission, Node.js 24, the official npm registry, trusted-publisher-capable npm CLI, and provenance-enabled publication of the exact prebuilt tarball. It rejects repository npm-token secrets, injected `NODE_AUTH_TOKEN` values and legacy `.npmrc` authentication.
 
 This verifies the workflow configuration, not the live npm organisation settings. The maintainer must still create the `@netcore-technologies` npm scope, configure its Trusted Publisher for owner `NetCore-Technologies`, repository `FORGE`, workflow `npm-publish.yml`, and environment `npm`, and protect that GitHub environment with the required reviewers.
+
+
+## Artifact mirror and replication
+
+`npm run mirror:artifacts -- dist /mnt/mirror-a /mnt/mirror-b` replicates a verified release bundle into one or more pre-provisioned local directories. The source and all targets must be separate real directories. The command validates archive, SBOM, checksums and any detached signatures; refuses extra files, symlinks, changed content and conflicting destination files; confirms every mirrored byte; and rolls back newly created files if a later destination fails. Replication is idempotent when destination bytes already match. Remote object-store backends are not implied by this local-directory implementation.
