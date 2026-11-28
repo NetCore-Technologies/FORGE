@@ -34,10 +34,36 @@ test('init creates a private, default-deny workspace and refuses accidental repl
   const f = fixture();
   try {
     assert.equal(await main(['init'], { cwd: f.cwd, ...f.io }), 0);
+    const config = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.equal(config.version, 2);
+    assert.deepEqual(config.verification, { profile: 'standard' });
+    assert.deepEqual(config.retention, { maxEvents: 5000 });
     const policy = JSON.parse(readFileSync(path.join(f.cwd, '.forge/policy.json'), 'utf8'));
     assert.deepEqual(policy, { version: 2, default: 'deny', allow: [], deny: [] });
     assert.equal(await main(['init'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /already initialised/);
+  } finally { f.cleanup(); }
+});
+
+test('configuration migration upgrades v1 files and is idempotent', async () => {
+  const f = fixture();
+  try {
+    mkdirSync(path.join(f.cwd, '.forge'));
+    writeFileSync(path.join(f.cwd, '.forge/config.json'), JSON.stringify({
+      version: 1, project: 'legacy-project', createdAt: '2026-01-01T00:00:00.000Z', evidenceFile: '.forge/events.jsonl',
+    }));
+    f.out.value = '';
+    assert.equal(await main(['config', 'migrate', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.deepEqual(JSON.parse(f.out.value.trim()), {
+      command: 'config migrate', status: 'migrated', fromVersion: 1, version: 2,
+    });
+    const upgraded = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.equal(upgraded.project, 'legacy-project');
+    assert.deepEqual(upgraded.verification, { profile: 'standard' });
+    assert.deepEqual(upgraded.retention, { maxEvents: 5000 });
+    f.out.value = '';
+    assert.equal(await main(['config', 'migrate', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(JSON.parse(f.out.value.trim()).status, 'current');
   } finally { f.cleanup(); }
 });
 
