@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">FORGE mark</title>
+  <defs>
+    <linearGradient id="steel" x1="20" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D8E2EC"/>
+      <stop offset="1" stop-color="#7890A8"/>
+    </linearGradient>
+    <linearGradient id="heat" x1="55" y1="20" x2="78" y2="53" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD58A"/>
+      <stop offset="1" stop-color="#E58A43"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="29" fill="#111923"/>
+  <path d="M64 17 75 31 64 45 53 31 64 17Z" fill="url(#heat)"/>
+  <path d="M21 43h86L94 59H79v11H49V59H34L21 43Z" fill="url(#steel)"/>
+  <path d="M42 73h44l-7 12h14l12 15H23l12-15h14l-7-12Z" fill="url(#steel)"/>
+  <path d="M49 59h30v14H49z" fill="#A9BBCB"/>
+  <path d="M31 106h66" stroke="#E58A43" stroke-width="4" stroke-linecap="round"/>
+</svg>
