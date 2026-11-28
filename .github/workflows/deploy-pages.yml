@@ -16,6 +16,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -39,6 +40,25 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: Website
+          name: github-pages
+      - name: Wait for the uploaded Pages artifact to become visible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts"
+          for attempt in $(seq 1 20); do
+            count="$(gh api "$endpoint?per_page=100" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length')"
+            if [[ "$count" -ge 1 ]]; then
+              echo "Pages artifact is visible to the deployment API."
+              exit 0
+            fi
+            echo "Artifact metadata is not visible yet (attempt $attempt/20)."
+            sleep 3
+          done
+          echo "::error::The github-pages artifact did not become visible to the deployment API." >&2
+          exit 1
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v5
