@@ -2,23 +2,28 @@ import { spawnSync } from 'node:child_process';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import {
   appendFileSync,
+  closeSync,
+  constants,
   existsSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { startGui } from './gui.js';
+import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
+import { createVerificationPlan, runVerificationPlan } from './verify.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
 const MIN_NODE = [22, 14, 0];
-const CHECKS = ['lint', 'typecheck', 'test', 'build'];
-const TOOL_NAME = /^[a-z0-9][a-z0-9._:-]{0,127}$/;
 const MAX_HOOK_BYTES = 5 * 1024 * 1024;
 const EVENT_FILE = path.join('.forge', 'events.jsonl');
 
@@ -32,11 +37,13 @@ Core commands:
   doctor [--json]              Inspect the runtime and project environment
   inspect [directory] [--json] Audit repository readiness without running project code
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--json]  Run supported project quality scripts
+  verify [directory] [--profile quick|standard|release] [--json]
+                               Run language-aware project quality checks
   trace list [--limit N]       Inspect recent execution evidence
 
 Security and integrations:
   guard check --tool NAME      Evaluate a tool against the local policy
+  guard explain --tool NAME    Explain the matched rule and decision
   guard allow NAME             Explicitly allow a tool
   guard deny NAME              Explicitly deny a tool (deny always wins)
   guard policy show            Display the active policy
@@ -125,24 +132,10 @@ function writeJsonAtomic(file, value) {
   renameSync(temporary, file);
 }
 
-function defaultPolicy() {
-  return { version: 1, default: 'deny', allow: [], deny: [] };
-}
-
 function readPolicy(projectRoot) {
   const file = path.join(projectRoot, '.forge', 'policy.json');
-  if (!existsSync(file)) return defaultPolicy();
-  const policy = readJson(file, '.forge/policy.json');
-  if (!policy || policy.version !== 1 || !['allow', 'deny'].includes(policy.default)) {
-    throw new Error('policy must use version 1 and a default of "allow" or "deny"');
-  }
-  for (const key of ['allow', 'deny']) {
-    if (!Array.isArray(policy[key]) || policy[key].some((name) => typeof name !== 'string' || !TOOL_NAME.test(name))) {
-      throw new Error(`policy ${key} must be an array of valid tool names`);
-    }
-    policy[key] = [...new Set(policy[key])];
-  }
-  return policy;
+  if (!existsSync(file)) return createDefaultPolicy();
+  return normalizePolicy(readJson(file, '.forge/policy.json'));
 }
 
 function recordEvent(projectRoot, event) {
@@ -266,52 +259,67 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
   return result.ok ? 0 : 1;
 }
 
+function writeNewFile(file, content) {
+  const descriptor = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
+  try { writeFileSync(descriptor, content); } finally { closeSync(descriptor); }
+}
+
 function runInit(projectRoot, flags, io) {
   const forgeDirectory = path.join(projectRoot, '.forge');
   const configFile = path.join(forgeDirectory, 'config.json');
   const policyFile = path.join(forgeDirectory, 'policy.json');
-  const force = Boolean(flags.force);
-  if (!force && (existsSync(configFile) || existsSync(policyFile))) {
-    throw new Error('FORGE is already initialised here; use --force to replace its configuration and policy');
-  }
-  mkdirSync(forgeDirectory, { recursive: true, mode: 0o700 });
-  writeJsonAtomic(configFile, { version: 1, project: path.basename(projectRoot), createdAt: new Date().toISOString(), evidenceFile: EVENT_FILE });
-  writeJsonAtomic(policyFile, defaultPolicy());
   const eventFile = path.join(projectRoot, EVENT_FILE);
-  if (!existsSync(eventFile)) writeFileSync(eventFile, '', { mode: 0o600, flag: 'wx' });
+  mkdirSync(forgeDirectory, { recursive: true, mode: 0o700 });
+  const config = { version: 1, project: path.basename(projectRoot), createdAt: new Date().toISOString(), evidenceFile: EVENT_FILE };
+  if (flags.force) {
+    writeJsonAtomic(configFile, config);
+    writeJsonAtomic(policyFile, createDefaultPolicy());
+  } else {
+    const lockFile = path.join(forgeDirectory, '.init.lock');
+    let lock;
+    let createdConfig = false;
+    try {
+      lock = openSync(lockFile, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
+      writeNewFile(configFile, `${JSON.stringify(config, null, 2)}\n`);
+      createdConfig = true;
+      writeNewFile(policyFile, `${JSON.stringify(createDefaultPolicy(), null, 2)}\n`);
+    } catch (cause) {
+      if (createdConfig) {
+        try { unlinkSync(configFile); } catch { /* Do not mask the original initialisation failure. */ }
+      }
+      if (cause && cause.code === 'EEXIST') throw new Error('FORGE is already initialised here; use --force to replace its configuration and policy');
+      throw cause;
+    } finally {
+      if (lock !== undefined) {
+        closeSync(lock);
+        try { unlinkSync(lockFile); } catch { /* Lock cleanup must not hide the primary result. */ }
+      }
+    }
+  }
+  try { writeNewFile(eventFile, ''); } catch (cause) {
+    if (!cause || cause.code !== 'EEXIST') throw cause;
+  }
   io.stdout.write(`Initialised FORGE in ${forgeDirectory}\n`);
   io.stdout.write('Tool access defaults to deny. Explicitly allow only the tools your workflow needs.\n');
   return 0;
 }
 
-function runVerify(projectRoot, flags, io) {
-  const manifestFile = path.join(projectRoot, 'package.json');
-  if (!existsSync(manifestFile)) throw new Error('no package.json found; Node.js project verification is the first supported adapter');
-  const manifest = readJson(manifestFile, 'package.json');
-  if (!manifest.scripts || typeof manifest.scripts !== 'object') throw new Error('package.json does not define a scripts object');
-  const selected = CHECKS.filter((name) => typeof manifest.scripts[name] === 'string' && manifest.scripts[name].trim());
-  if (!selected.length) throw new Error(`no supported scripts found; add one or more of: ${CHECKS.join(', ')}`);
-  const manager = detectPackageManager(projectRoot, manifest);
-  const checks = [];
+function runVerify(projectRoot, flags, io, env = process.env) {
+  const plan = createVerificationPlan(projectRoot, { profile: flags.profile || 'standard' });
   const started = Date.now();
-  for (const name of selected) {
-    io.stdout.write(flags.json ? '' : `\n→ ${manager} run ${name}\n`);
-    const outcome = runScript(manager, name, projectRoot, Boolean(flags.json));
-    checks.push(outcome);
-    if (!flags.json && outcome.status !== 'passed') io.stderr.write(`\nforge: ${name} ${outcome.status}\n`);
-  }
-  const passed = checks.every((check) => check.status === 'passed');
+  const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json), env });
+  const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
-    command: 'verify',
-    project: projectRoot,
-    packageManager: manager,
-    status: passed ? 'passed' : 'failed',
-    durationMs: Date.now() - started,
+    command: 'verify', project: projectRoot, profile: plan.profile,
+    status: passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     checks: checks.map(({ output, ...check }) => check),
   };
-  recordEvent(projectRoot, { type: 'verification', status: result.status, checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })) });
+  recordEvent(projectRoot, {
+    type: 'verification', status: result.status, profile: plan.profile,
+    checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })),
+  });
   if (flags.json) writeJson(io, result);
-  else io.stdout.write(`\n${passed ? '✓' : '✗'} Verification ${result.status} · ${checks.filter((check) => check.status === 'passed').length}/${checks.length} checks passed\n`);
+  else io.stdout.write(`\n${passed ? '✓' : '✗'} Verification ${result.status} · ${checks.filter((check) => check.status === 'passed').length}/${checks.length} checks passed (${plan.profile})\n`);
   return passed ? 0 : 1;
 }
 
@@ -338,7 +346,7 @@ function listTraces(projectRoot, flags, io) {
 }
 
 function mutatePolicy(projectRoot, action, name, io) {
-  if (!name || !TOOL_NAME.test(name)) throw new Error('provide a valid tool name (letters, numbers, dot, underscore, colon or hyphen)');
+  if (!name || !isToolPattern(name)) throw new Error('provide a valid tool name or policy pattern');
   const policy = readPolicy(projectRoot);
   if (action === 'allow') {
     policy.deny = policy.deny.filter((item) => item !== name);
@@ -358,26 +366,24 @@ function mutatePolicy(projectRoot, action, name, io) {
 function runGuard(positionals, flags, projectRoot, io) {
   const subcommand = positionals.shift();
   if (subcommand === 'policy' && positionals.shift() === 'show') {
-    const policy = readPolicy(projectRoot);
-    writeJson(io, policy);
+    writeJson(io, readPolicy(projectRoot));
     return 0;
   }
   if (subcommand === 'allow' || subcommand === 'deny') {
-    const name = positionals.shift() || flags.tool;
-    return mutatePolicy(projectRoot, subcommand, name, io);
+    return mutatePolicy(projectRoot, subcommand, positionals.shift() || flags.tool, io);
   }
-  if (subcommand === 'check') {
+  if (subcommand === 'check' || subcommand === 'explain') {
     const name = flags.tool || positionals.shift();
-    if (!name || !TOOL_NAME.test(name)) throw new Error('usage: forge guard check --tool <name>');
-    const policy = readPolicy(projectRoot);
-    const allowed = policy.deny.includes(name) ? false : policy.allow.includes(name) ? true : policy.default === 'allow';
-    const result = { command: 'guard check', tool: name, decision: allowed ? 'allow' : 'deny', reason: policy.deny.includes(name) ? 'explicit-deny' : policy.allow.includes(name) ? 'explicit-allow' : `default-${policy.default}` };
-    recordEvent(projectRoot, { type: 'guard-decision', status: result.decision, tool: name, reason: result.reason });
-    if (flags.json) writeJson(io, result);
-    else io.stdout.write(`${result.decision === 'allow' ? 'ALLOW' : 'DENY'} ${name} (${result.reason})\n`);
-    return allowed ? 0 : 1;
+    if (!name || !isToolName(name)) throw new Error(`usage: forge guard ${subcommand} --tool <name>`);
+    const result = { command: `guard ${subcommand}`, tool: name, ...evaluateToolPolicy(readPolicy(projectRoot), name) };
+    if (subcommand === 'check') {
+      recordEvent(projectRoot, { type: 'guard-decision', status: result.decision, tool: name, reason: result.reason, matchedRule: result.matchedRule });
+    }
+    if (flags.json || subcommand === 'explain') writeJson(io, result);
+    else io.stdout.write(`${result.decision.toUpperCase()} ${name} (${result.reason}${result.matchedRule ? `: ${result.matchedRule}` : ''})\n`);
+    return subcommand === 'explain' || result.decision === 'allow' ? 0 : 1;
   }
-  throw new Error('usage: forge guard <check|allow|deny|policy show>');
+  throw new Error('usage: forge guard <check|explain|allow|deny|policy show>');
 }
 
 function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
@@ -390,11 +396,23 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
   const secret = env[secretName];
   if (typeof secret !== 'string' || Buffer.byteLength(secret) < 16) throw new Error(`environment variable ${secretName} must contain a webhook secret of at least 16 bytes`);
   const file = path.resolve(projectRoot, fileArgument);
-  if (!existsSync(file) || !statSync(file).isFile()) throw new Error(`payload file not found: ${file}`);
-  if (statSync(file).size > MAX_HOOK_BYTES) throw new Error(`payload exceeds the ${MAX_HOOK_BYTES} byte safety limit`);
   const suppliedHex = signature.startsWith('sha256=') ? signature.slice(7) : signature;
   if (!/^[a-fA-F0-9]{64}$/.test(suppliedHex)) throw new Error('signature must be a SHA-256 HMAC hex digest');
-  const payload = readFileSync(file);
+  let descriptor;
+  let payload;
+  try {
+    const safeFlags = constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0);
+    descriptor = openSync(file, safeFlags);
+    const info = fstatSync(descriptor);
+    if (!info.isFile()) throw new Error('payload path must refer to a regular file');
+    if (info.size > MAX_HOOK_BYTES) throw new Error(`payload exceeds the ${MAX_HOOK_BYTES} byte safety limit`);
+    payload = readFileSync(descriptor);
+  } catch (cause) {
+    if (cause && ['ENOENT', 'ELOOP', 'ENOTDIR'].includes(cause.code)) throw new Error(`payload file is missing or is a symbolic link: ${file}`);
+    throw cause;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
   const expected = createHmac('sha256', secret).update(payload).digest();
   const supplied = Buffer.from(suppliedHex, 'hex');
   const valid = supplied.length === expected.length && timingSafeEqual(supplied, expected);
@@ -544,7 +562,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       return runInit(projectRoot, flags, io);
     }
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
-    if (command === 'verify') return runVerify(projectRoot, flags, io);
+    if (command === 'verify') return runVerify(projectRoot, flags, io, overrides.env || process.env);
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') return await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
     if (command === 'trace') {
