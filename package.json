@@ -1,13 +1,20 @@
 {
   "name": "@netcore-technologies/forge",
   "version": "0.1.0",
-  "description": "A local-first developer workbench CLI for project checks, automation guardrails, webhook signatures and execution evidence.",
+  "description": "A local-first developer workbench CLI for repository readiness, project verification, automation guardrails, webhook signatures and execution evidence.",
   "type": "module",
   "bin": {
     "forge": "./bin/forge.js"
   },
-  "files": ["bin/", "src/", "README.md", "LICENSE"],
-  "engines": {"node": ">=20.11.0"},
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "scripts": {
     "test": "node --test",
     "lint": "node scripts/check.js",
@@ -15,10 +22,26 @@
     "check": "npm run lint && npm run check:website && npm test",
     "prepack": "npm run check"
   },
-  "keywords": ["developer-tools", "cli", "security", "webhooks", "verification", "local-first", "automation"],
+  "keywords": [
+    "developer-tools",
+    "cli",
+    "security",
+    "webhooks",
+    "verification",
+    "local-first",
+    "automation",
+    "repository-health"
+  ],
   "license": "MIT",
-  "repository": {"type": "git", "url": "https://github.com/NetCore-Technologies/FORGE"},
-  "homepage": "https://github.com/NetCore-Technologies/FORGE#readme",
-  "bugs": {"url": "https://github.com/NetCore-Technologies/FORGE/issues"},
-  "publishConfig": {"access": "public"}
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NetCore-Technologies/FORGE.git"
+  },
+  "homepage": "https://netcore-technologies.github.io/FORGE/",
+  "bugs": {
+    "url": "https://github.com/NetCore-Technologies/FORGE/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
