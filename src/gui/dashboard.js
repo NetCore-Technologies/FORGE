@@ -252,7 +252,7 @@
       const profile = el('plan-profile').value;
       const timeout = el('plan-timeout').value;
       const only = el('plan-only').value.trim();
-      const query = new URLSearchParams({ profile, timeout });
+      const query = new window.URLSearchParams({ profile, timeout });
       if (only) query.set('only', only);
       const response = await fetch('/api/plan?' + query.toString(), {
         cache: 'no-store',
