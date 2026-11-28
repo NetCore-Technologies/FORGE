@@ -5,6 +5,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 ## [0.1.0] - Unreleased
 
 ### Added
+- Per-release support-window registry, generated support-status page and signed-tag release gates for full maintenance and security-fix deadlines.
 - Structured deprecation lifecycle registry with semantic-version/date validation, deterministic notice generation and a CI drift gate.
 - Local-first Node.js CLI for repository inspection, environment diagnostics, configuration management, policy explanations and a loopback-only Control Center.
 - Deterministic verification plans for Node.js, Python, Go and Rust projects, with dry-run previews and bounded per-check timeouts.

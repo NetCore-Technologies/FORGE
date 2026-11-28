@@ -52,6 +52,11 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Verify the approved support window for the signed release
+        env:
+          FORGE_RELEASE_TAG: ${{ github.ref_name }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        run: npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
       - name: Audit the independent npm authorization environment
         env:
           GH_TOKEN: ${{ github.token }}

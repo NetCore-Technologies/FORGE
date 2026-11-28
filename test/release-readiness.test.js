@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -580,4 +580,46 @@ test('previous-version restoration runbook requires signed evidence, npm channel
   const automaticUnpublish = guide + '\nRun npm unpublish @netcore-technologies/forge@1.2.3 immediately.\n';
   assert.ok(inspectPreviousVersionRestorationGuide(automaticUnpublish)
     .some((message) => message.includes('must not unpublish packages')));
+});
+
+
+test('release support windows are verified against the signed tag in all publication workflows', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const supportScript = readFileSync(path.join(root, 'scripts/support-windows.js'), 'utf8');
+  const supportRegistry = readFileSync(path.join(root, 'support/registry.json'), 'utf8');
+  const packageManifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
+  const input = {
+    supportScript, supportRegistry, packageScripts: packageManifest.scripts,
+    packageVersion: packageManifest.version, npmPublish, releaseAssets, containerPublish,
+  };
+  assert.deepEqual(inspectReleaseSupportWorkflows(input), []);
+
+  const noNpmGate = npmPublish.replace(
+    'npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --commit "$GITHUB_SHA" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"',
+    'echo skipped-support-window',
+  );
+  assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: noNpmGate })
+    .some((message) => message.includes('npm must verify the approved support record')));
+
+  const wrongTag = releaseAssets.replace('--tag "$FORGE_RELEASE_TAG"', '--tag "v0.0.0"');
+  assert.ok(inspectReleaseSupportWorkflows({ ...input, releaseAssets: wrongTag })
+    .some((message) => message.includes('GitHub Release must verify the approved support record')));
+
+  const supportStepMarker = '      - name: Verify the approved support window for the signed release';
+  const supportStepIndex = containerPublish.indexOf(supportStepMarker);
+  const branchGate = containerPublish.slice(0, supportStepIndex)
+    + containerPublish.slice(supportStepIndex).replace("if: github.ref_type == 'tag'", 'if: always()');
+  assert.ok(inspectReleaseSupportWorkflows({ ...input, containerPublish: branchGate })
+    .some((message) => message.includes('OCI support gate must run only for versioned tag images')));
+
+  const otherFingerprint = 'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '$' + '{{ vars.OTHER_FINGERPRINT }}';
+  const wrongSigner = npmPublish.replace(
+    'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '$' + '{{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}',
+    otherFingerprint,
+  );
+  assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: wrongSigner })
+    .some((message) => message.includes('pinned release signer')));
 });

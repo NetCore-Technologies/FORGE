@@ -316,3 +316,26 @@ npm run check:deprecations
 ```
 
 `npm run check` runs the drift check in CI. The generated `docs/DEPRECATIONS.md` is a read-only public index; edit the JSON registry, not the generated page. Version/date ordering, state transitions, duplicate identifiers, unsafe links, placeholder copy and file boundaries fail validation. No deprecation is currently registered; the empty registry is intentional and prevents an invented deprecation notice from being published.
+
+
+## Release support windows
+
+Every public versioned release must have one approved record in `support/registry.json` before npm staging, GitHub Release publication or versioned GHCR image publication can proceed. Each record binds the exact `v`-prefixed tag, package version, classified channel and configured release signing-key fingerprint. The separately verified annotated tag authenticates the complete source commit and tree before this registry is consulted. It also records the release date, the inclusive last day of full maintenance support, the inclusive last day of security-fix support, support tier, covered scope, policy notes and the exact GitHub Release URL.
+
+The project does not infer support duration from a release channel or apply an assumed 6-, 12- or 24-month promise. Release administrators must approve actual dates and scope. The `asOfDate` field is the date used to calculate the public status. The generated `docs/SUPPORT.md` reports `full-support`, `security-only`, `end-of-life` and `planned` windows. A tag-triggered release is blocked when its matching entry is missing, does not match the verified tag identity or pinned signer, has not reached its release date, or is already outside its support window.
+
+Preview and regenerate the support page with:
+
+```bash
+npm run support:windows
+npm run support:windows -- --write
+npm run check:support
+```
+
+To verify a release after its annotated tag has been cryptographically validated, use:
+
+```bash
+npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
+```
+
+Do not copy sample dates or signer fingerprints from tests into the production registry. The checked-in registry initially contains no release records because there are no independently approved support commitments to publish. `npm run check` verifies the generated page and ensures npm, GitHub Release and versioned container workflows all enforce the same gate before publication.
