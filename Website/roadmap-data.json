@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 43,
+  "completedFeatures": 44,
   "domains": [
     {
       "number": 1,
@@ -164,7 +164,7 @@
         },
         {
           "id": 32,
-          "complete": false,
+          "complete": true,
           "title": "Release candidate promotion records"
         },
         {
