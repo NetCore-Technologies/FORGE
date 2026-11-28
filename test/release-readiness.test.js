@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -337,8 +337,12 @@ test('protected release workflows require the matching environment audit and a m
   const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
   const manualAudit = readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8');
   assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
-  const missingAudit = npmPublish.replace('npm run verify:environment', 'echo skipped');
-  const missingApprovalEvidenceStep = npmPublish.replace('npm run verify:approvals', 'echo skipped-approval-check');
+  const publisherStartForAudit = npmPublish.indexOf('  publish:');
+  const missingAudit = npmPublish.slice(0, publisherStartForAudit)
+    + npmPublish.slice(publisherStartForAudit).replace('npm run verify:environment', 'echo skipped');
+  const publishStart = npmPublish.indexOf('  publish:');
+  const missingApprovalEvidenceStep = npmPublish.slice(0, publishStart)
+    + npmPublish.slice(publishStart).replace('npm run verify:approvals', 'echo skipped-approval-check');
   const missingTwoPersonAuthorizationJob = npmPublish.replace('  authorize-release:', '  authorize-release-disabled:');
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingTwoPersonAuthorizationJob, releaseAssets, manualAudit })
     .some((message) => message.includes('two-person authorization job is missing')));
@@ -393,4 +397,40 @@ test('two-person release approval waits for both protected environments in seque
     .replace('GITHUB_ACTOR_ID: \u0024{{ github.actor_id }}', 'GITHUB_ACTOR: \u0024{{ github.actor }}');
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: missingActor, manualAudit })
     .some((message) => message.includes('identify the release-triggering actor')));
+});
+
+
+test('release freeze windows are checked before authorization and every release publication path', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const freezeScript = readFileSync(path.join(root, 'scripts/release-freeze.js'), 'utf8');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const releaseReadiness = readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8');
+  const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
+  assert.deepEqual(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish, releaseAssets, releaseReadiness, containerPublish,
+  }), []);
+
+  const missingFreeze = npmPublish.replace('node scripts/release-freeze.js', 'echo skipped-freeze');
+  assert.ok(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish: missingFreeze, releaseAssets, releaseReadiness, containerPublish,
+  }).some((message) => message.includes('release-freeze-check')));
+
+  const missingReadinessVariable = releaseReadiness.replace(
+    'FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}',
+    'FORGE_RELEASE_FREEZE_WINDOWS: []',
+  );
+  assert.ok(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish, releaseAssets,
+    releaseReadiness: missingReadinessVariable, containerPublish,
+  }).some((message) => message.includes('candidate readiness')));
+
+  const lateContainerCheck = containerPublish.replace(
+    'node scripts/release-freeze.js',
+    'echo skipped-freeze',
+  );
+  assert.ok(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish, releaseAssets, releaseReadiness,
+    containerPublish: lateContainerCheck,
+  }).some((message) => message.includes('versioned container publication')));
 });

@@ -25,6 +25,7 @@ jobs:
     env:
       FORGE_CANDIDATE_VERSION: ${{ github.event.inputs.candidate_version }}
       FORGE_RELEASE_TAG: ${{ github.event.inputs.release_tag }}
+      FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0

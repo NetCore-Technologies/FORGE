@@ -203,3 +203,33 @@ After a gated job passes its GitHub Environment protection, it reads the current
 ## Two-person release authorization
 
 Each publishing path passes through two separate protected GitHub Environments in sequence. The npm workflow first requires an independent reviewer for the `release` environment, then a different reviewer for `npm`. The GitHub Release workflow uses the reverse order. Before publishing, the current workflow-run approval-history verifier requires an approved record for both environments and rejects any reviewer ID reused across the two approvals or matching the release-tag pusher. This is enforced from the GitHub API approval history, not merely by checking that reviewers are configured. Configure disjoint reviewer groups for the `npm` and `release` environments in repository Settings → Environments.
+
+
+## Scheduled release freeze windows
+
+Formal release publishing is blocked during configured maintenance, security-response or incident windows. Configure the repository variable `FORGE_RELEASE_FREEZE_WINDOWS` as a JSON array. The variable may be empty or omitted when no freeze is scheduled.
+
+Each entry requires a unique lowercase `id`, canonical UTC `start` and `end` timestamps, and a plain-text `reason`:
+
+```json
+[
+  {
+    "id": "holiday-maintenance",
+    "start": "2026-12-24T00:00:00.000Z",
+    "end": "2027-01-02T00:00:00.000Z",
+    "reason": "Holiday change freeze; security fixes remain handled through the incident process."
+  }
+]
+```
+
+A window is active when the current UTC time is greater than or equal to its start and strictly earlier than its end. Intervals must be valid, unique and non-overlapping. The validator accepts at most 64 windows and 32 KiB of configuration, rejects unknown fields and malformed timestamps, and fails closed when configuration is invalid. There is no workflow input or environment-variable override that bypasses an active freeze.
+
+The same verifier runs before the first protected release approval in both publishing workflows, again as part of the full candidate/package checks, on candidate-readiness runs, and before a versioned OCI image is published. Development-branch image builds are not release publications and are not blocked by a release freeze.
+
+Validate configuration locally:
+
+```bash
+FORGE_RELEASE_FREEZE_WINDOWS='[]' npm run check:release-freeze
+```
+
+A configured active window returns a non-zero exit status and prints its ID, interval and reason. Invalid configuration also returns non-zero so a typo cannot silently disable the release gate.
