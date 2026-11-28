@@ -35,6 +35,8 @@ Usage:
 Core commands:
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
+  config show                  Display local FORGE configuration
+  config migrate [--json]      Upgrade local configuration schema
   inspect [directory] [--json] Audit repository readiness without running project code
   gui [directory] [--port N]   Start the read-only local Control Center
   verify [directory] [--profile quick|standard|release] [--json]
@@ -196,7 +198,11 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
   if (existsSync(configFile)) {
     try {
       const config = readJson(configFile, '.forge/config.json');
-      checks.push({ name: 'FORGE configuration', status: config.version === 1 ? 'ok' : 'invalid', detail: config.version === 1 ? 'Version 1 configuration loaded' : 'Unsupported configuration version' });
+      checks.push({
+        name: 'FORGE configuration',
+        status: [1, 2].includes(config.version) ? (config.version === 1 ? 'legacy' : 'ok') : 'invalid',
+        detail: config.version === 1 ? 'Version 1 configuration loaded; run forge config migrate' : config.version === 2 ? 'Version 2 configuration loaded' : 'Unsupported configuration version',
+      });
     } catch (cause) {
       checks.push({ name: 'FORGE configuration', status: 'invalid', detail: cause.message });
     }
@@ -228,6 +234,40 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
   return result.ok ? 0 : 1;
 }
 
+function runConfig(projectRoot, positionals, flags, io) {
+  const action = positionals.shift();
+  const file = path.join(projectRoot, '.forge', 'config.json');
+  if (!existsSync(file)) throw new Error('FORGE is not initialised here; run forge init first');
+  const config = readJson(file, '.forge/config.json');
+  if (action === 'show') {
+    writeJson(io, config);
+    return 0;
+  }
+  if (action !== 'migrate') throw new Error('usage: forge config <show|migrate>');
+  if (config.version === 2) {
+    const result = { command: 'config migrate', status: 'current', version: 2 };
+    if (flags.json) writeJson(io, result);
+    else io.stdout.write('FORGE configuration is already at version 2.\\n');
+    return 0;
+  }
+  if (config.version !== 1) throw new Error('unsupported FORGE configuration version; refusing to rewrite it');
+  const migrated = {
+    ...config,
+    version: 2,
+    verification: config.verification && typeof config.verification === 'object'
+      ? config.verification
+      : { profile: 'standard' },
+    retention: config.retention && typeof config.retention === 'object'
+      ? config.retention
+      : { maxEvents: 5000 },
+  };
+  writeJsonAtomic(file, migrated);
+  const result = { command: 'config migrate', status: 'migrated', fromVersion: 1, version: 2 };
+  if (flags.json) writeJson(io, result);
+  else io.stdout.write('Migrated FORGE configuration from version 1 to version 2.\\n');
+  return 0;
+}
+
 function writeNewFile(file, content) {
   const descriptor = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
   try { writeFileSync(descriptor, content); } finally { closeSync(descriptor); }
@@ -239,7 +279,14 @@ function runInit(projectRoot, flags, io) {
   const policyFile = path.join(forgeDirectory, 'policy.json');
   const eventFile = path.join(projectRoot, EVENT_FILE);
   mkdirSync(forgeDirectory, { recursive: true, mode: 0o700 });
-  const config = { version: 1, project: path.basename(projectRoot), createdAt: new Date().toISOString(), evidenceFile: EVENT_FILE };
+  const config = {
+    version: 2,
+    project: path.basename(projectRoot),
+    createdAt: new Date().toISOString(),
+    evidenceFile: EVENT_FILE,
+    verification: { profile: 'standard' },
+    retention: { maxEvents: 5000 },
+  };
   if (flags.force) {
     writeJsonAtomic(configFile, config);
     writeJsonAtomic(policyFile, createDefaultPolicy());
@@ -586,6 +633,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       return runInit(projectRoot, flags, io);
     }
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
+    if (command === 'config') return runConfig(projectRoot, positionals, flags, io);
     if (command === 'verify') return runVerify(projectRoot, flags, io, overrides.env || process.env);
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') {
