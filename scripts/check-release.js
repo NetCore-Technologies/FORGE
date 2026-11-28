@@ -168,10 +168,14 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   if (typeof npmPublish === 'string' && (!npmPublish.includes('id-token: write') || !npmPublish.includes('name: npm'))) {
     errors.push('npm publishing must use the protected npm environment and OIDC trusted publishing.');
   }
-  if (typeof releaseAssets === 'string' && (!releaseAssets.includes('permissions:\\n      contents: write\\n      id-token: write\\n      attestations: write')
-    || !releaseAssets.includes('uses: actions/attest-build-provenance@v3')
-    || !releaseAssets.includes("subject-path: 'dist/*'"))) {
-    errors.push('GitHub release assets must be independently verified and receive scoped provenance attestations.');
+  if (typeof releaseAssets === 'string') {
+    const releaseStart = releaseAssets.indexOf('  release:');
+    const releaseJob = releaseStart >= 0 ? releaseAssets.slice(releaseStart) : '';
+    if (!releaseJob.includes('permissions:\\n      contents: write\\n      id-token: write\\n      attestations: write')
+      || !releaseJob.includes('uses: actions/attest-build-provenance@v3')
+      || !releaseJob.includes("subject-path: 'dist/*'")) {
+      errors.push('GitHub release assets must be independently verified and receive scoped provenance attestations.');
+    }
   }
   return errors;
 }
