@@ -270,6 +270,12 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
     { name: 'Go', commands: ['go'], args: ['version'] },
     { name: 'Rust', commands: ['cargo'], args: ['--version'] },
     { name: 'Java JDK', commands: ['javac'], args: ['--version'] },
+    { name: 'TypeScript', commands: ['tsc'], args: ['--version'] },
+    { name: 'Ruby', commands: ['ruby'], args: ['--version'] },
+    { name: 'PHP', commands: ['php'], args: ['--version'] },
+    { name: 'C/C++', commands: ['cc', 'gcc', 'clang', 'c++', 'g++'], args: ['--version'] },
+    { name: 'Swift', commands: ['swift'], args: ['--version'] },
+    { name: 'Kotlin', commands: ['kotlinc'], args: ['-version'] },
     { name: 'Docker', commands: ['docker'], args: ['--version'] },
   ];
   for (const probe of probes) {
@@ -297,6 +303,9 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
     ['Cargo.toml', 'Rust'], ['pom.xml', 'Java/Maven'],
     ['build.gradle', 'Java/Gradle'], ['build.gradle.kts', 'Java/Gradle'],
     ['Gemfile', 'Ruby'], ['tsconfig.json', 'TypeScript'],
+    ['composer.json', 'PHP'], ['Package.swift', 'Swift'],
+    ['CMakeLists.txt', 'C/C++'], ['Makefile', 'Native build'],
+    ['build.zig', 'Zig'],
   ]) {
     if (existsSync(path.join(projectRoot, file))) projectTypes.push(label);
   }
