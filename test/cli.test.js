@@ -203,6 +203,34 @@ test('trace filters reject malformed dates and formats', async () => {
   } finally { f.cleanup(); }
 });
 
+test('trace prune keeps the configured newest evidence count and reports totals', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    for (let index = 0; index < 7; index += 1) {
+      await main(['guard', 'check', '--tool', 'network.fetch'], { cwd: f.cwd, ...f.io });
+    }
+    f.out.value = '';
+    assert.equal(await main(['trace', 'prune', '--keep', '3', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.removed, 4);
+    assert.equal(result.retained, 3);
+    assert.equal(result.total, 7);
+    f.out.value = '';
+    assert.equal(await main(['trace', 'list', '--format', 'json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(JSON.parse(f.out.value.trim()).count, 3);
+  } finally { f.cleanup(); }
+});
+
+test('trace prune validates retention limits', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    assert.equal(await main(['trace', 'prune', '--keep', '0'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /--keep must be an integer/);
+  } finally { f.cleanup(); }
+});
+
 test('inspect returns an actionable repository-readiness report without executing project scripts', async () => {
   const f = fixture();
   try {
