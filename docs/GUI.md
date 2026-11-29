@@ -82,3 +82,8 @@ The Control Center is local-first and single-owner. It is not a cloud/team ident
 The Verify planner reports whether \`.forge/verification-manifest.json\` is active, how many checks have dependencies, which checks branch on terminal outcomes and which checks are excluded by path/platform conditions. A manifest can reorder and select existing adapter-discovered checks, but it cannot introduce arbitrary command strings. Package-defined custom checks remain governed by the exact per-profile script allowlist in \`package.json\`.
 
 Selecting a downstream check automatically includes its prerequisite chain; the resolved plan records those extra checks before execution. A \`runWhen\` branch can deliberately respond to a failed, errored, skipped or cancelled prerequisite, while all other prerequisites still have to pass. The planner shows these edges and branch rules alongside the exact command so they can be reviewed before starting a run.
+
+
+## Deployment target matrix
+
+The Deployments page shows separate local preflight results for npm, Debian, OCI and signed APT. Each target carries its own required gate list, blockers, pending approvals and next action; one target can be blocked without hiding which other target gates are configured. The engine and UI always report \`preflight-only\` with \`publishPerformed: false\`. Actual publication remains in protected workflows requiring a human approval; local candidate creation and verification do not publish.
