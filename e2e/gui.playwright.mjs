@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -54,9 +54,17 @@ await writeFile(path.join(project, 'package.json'), JSON.stringify({
   name: 'forge-browser-fixture',
   version: '1.2.3',
   scripts: {
-    lint: 'node -e "process.exit(0)"',
+    lint: 'node -e "const fs=require(\'node:fs\');process.exit(fs.existsSync(\'forge-pre-hook.marker\')?0:1)"',
     test: 'node -e "process.exit(0)"',
     build: 'node -e "process.exit(0)"',
+    'prepare:verification': 'node -e "require(\'node:fs\').writeFileSync(\'forge-pre-hook.marker\',\'ready\')"',
+    'cleanup:verification': 'node -e "require(\'node:fs\').writeFileSync(\'forge-post-hook.marker\',\'done\')"',
+  },
+  forge: {
+    hooks: {
+      preVerification: ['prepare:verification'],
+      postVerification: ['cleanup:verification'],
+    },
   },
 }));
 await writeFile(path.join(project, 'README.md'), '# FORGE browser fixture\n');
@@ -321,11 +329,16 @@ try {
   }, null, { timeout: 20000 });
   assert.match(await page.locator('.run-overview').innerText(), /Project script: test/);
 
-  // Planner execution uses native project checks and persists an inspectable trace.
+  // Planner previews declared pre/post hooks and executes them in the traced lifecycle.
+  await rm(path.join(project, 'forge-pre-hook.marker'), { force: true });
+  await rm(path.join(project, 'forge-post-hook.marker'), { force: true });
   await page.locator('a[data-route="/planner"]').first().click();
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
+  await page.getByText('Verification lifecycle hooks', { exact: true }).waitFor();
+  await page.getByText('hook:preVerification:prepare:verification', { exact: false }).waitFor();
+  await page.getByText('hook:postVerification:cleanup:verification', { exact: false }).waitFor();
   const planDownloadPromise = page.waitForEvent('download');
   await page.locator('[data-action="export-plan"]').click();
   const planDownload = await planDownloadPromise;
@@ -335,6 +348,10 @@ try {
   await page.waitForURL('**/execution');
   const firstPlannerRun = await waitForAdditionalTerminalRun(page, runsBeforeFirstPlannerRun);
   assert.equal(firstPlannerRun.status, 'passed', JSON.stringify(firstPlannerRun));
+  assert.ok(firstPlannerRun.checks.some((check) => check.name === 'hook:preVerification:prepare:verification'));
+  assert.ok(firstPlannerRun.checks.some((check) => check.name === 'hook:postVerification:cleanup:verification'));
+  assert.equal(await readFile(path.join(project, 'forge-pre-hook.marker'), 'utf8'), 'ready');
+  assert.equal(await readFile(path.join(project, 'forge-post-hook.marker'), 'utf8'), 'done');
   const firstPlannerTraceId = firstPlannerRun.traceId;
   assert.match(firstPlannerTraceId, /^[0-9a-f-]{36}$/i);
   await page.waitForFunction(() => (
