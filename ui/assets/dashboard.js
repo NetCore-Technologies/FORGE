@@ -160,6 +160,9 @@
 
   function showAuth(setupRequired, message = '') {
     window.clearTimeout(state.runTimer);
+    state.runTimer = null;
+    state.activeRunId = null;
+    state.currentRun = null;
     clearCredentialVaultMemory();
     appShell.hidden = true;
     authShell.hidden = false;
