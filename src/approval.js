@@ -1,4 +1,3 @@
-const ACTOR = /^[A-Za-z0-9][A-Za-z0-9 ._@+-]{0,79}$/;
 const METHOD = new Set(['control-center', 'cli-flag', 'python-sdk']);
 const SCOPE = new Set(['verification-run', 'saved-profile', 'engine-run']);
 
@@ -9,8 +8,9 @@ export function createApprovalReceipt({
   approvedAt = new Date().toISOString(),
   note = '',
 } = {}) {
-  if (typeof actor !== 'string' || !ACTOR.test(actor.trim())) {
-    throw new TypeError('Approval actor must be a non-empty local account or operating-system user identifier.');
+  if (typeof actor !== 'string' || !actor.trim() || actor.trim().length > 80
+    || /[\u0000-\u001f\u007f]/.test(actor)) {
+    throw new TypeError('Approval actor must be a non-empty local account or operating-system user identifier without control characters (maximum 80 characters).');
   }
   if (!METHOD.has(method)) throw new TypeError('Approval method must be control-center, cli-flag or python-sdk.');
   if (!SCOPE.has(scope)) throw new TypeError('Approval scope is not supported.');
