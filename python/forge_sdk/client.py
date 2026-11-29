@@ -248,6 +248,16 @@ class ForgeClient:
         """List validated local candidate manifests and artifact checksums."""
         return self._request("/api/deployment/candidates").get("candidates", [])
 
+    def verify_release_candidate(self, candidate_id: str) -> dict[str, Any]:
+        """Re-hash a local candidate and validate its CycloneDX and SLSA metadata."""
+        if not candidate_id or len(candidate_id) > 64:
+            raise ValueError("candidate_id must be a valid candidate identifier.")
+        return self._request(
+            "/api/deployment/verify-candidate",
+            method="POST",
+            payload={"candidateId": candidate_id},
+        )["verification"]
+
     def build_release_candidate(
         self,
         *,
