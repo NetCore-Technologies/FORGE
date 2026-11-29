@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { startGui } from './gui.js';
+import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile } from './gui.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
@@ -47,6 +47,12 @@ Core commands:
   config migrate [--json]      Upgrade local configuration schema
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
+  files list [directory]       Browse safe workspace folders and files
+  files read PATH              Read a bounded UTF-8 project file
+  files preview PATH --content-file FILE
+                               Preview an edit without changing the project
+  files write PATH --content-file FILE --expected-sha HASH --apply
+                               Save a reviewed edit after hash and confirmation checks
   gui [directory] [--port N]   Start the local Control Center and verification runner
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
@@ -1327,6 +1333,63 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         return plan.ready ? 0 : 1;
       }
       throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy>');
+    }
+    if (command === 'files') {
+      const action = positionals.shift();
+      if (action === 'list') {
+        const directory = positionals.shift() || '';
+        if (positionals.length) throw new Error('usage: forge files list [DIRECTORY] [--json]');
+        const result = workspaceDirectoryListing(projectRoot, directory);
+        if (flags.json) writeJson(io, result);
+        else {
+          io.stdout.write('FORGE workspace files · ' + (result.path || '.') + '\n');
+          for (const entry of result.directories) io.stdout.write('  [DIR]  ' + entry.path + '\n');
+          for (const entry of result.files) io.stdout.write('  [FILE] ' + entry.path + '  ' + entry.size + ' bytes\n');
+          if (result.truncated) io.stdout.write('  Showing the first 150 directories and 250 files.\n');
+        }
+        return 0;
+      }
+      if (action === 'read') {
+        const target = positionals.shift();
+        if (!target || positionals.length) throw new Error('usage: forge files read PATH [--json]');
+        const file = readWorkspaceTextFile(projectRoot, target);
+        if (flags.json) writeJson(io, file);
+        else io.stdout.write(file.content);
+        return 0;
+      }
+      if (action === 'preview' || action === 'write') {
+        const target = positionals.shift();
+        const contentFile = flags['content-file'];
+        if (!target || positionals.length || typeof contentFile !== 'string' || !contentFile.trim()) {
+          throw new Error('usage: forge files ' + action + ' PATH --content-file FILE'
+            + (action === 'write' ? ' --expected-sha HASH --apply' : ''));
+        }
+        const proposed = readBoundedText(path.resolve(cwd, contentFile), 512 * 1024);
+        if (proposed === null) throw new Error('The content file is missing, not regular text, or exceeds 512 KiB.');
+        const current = readWorkspaceTextFile(projectRoot, target);
+        if (action === 'preview') {
+          if (flags['expected-sha'] !== undefined && flags['expected-sha'] !== current.sha256) {
+            throw new Error('The original file changed. Re-open it and generate a new preview.');
+          }
+          const diff = createTextDiff(current.content, proposed, current.path);
+          const result = { path: current.path, originalSha256: current.sha256, ...diff };
+          if (flags.json) writeJson(io, result);
+          else io.stdout.write(result.diff + '\n');
+          return 0;
+        }
+        if (flags.apply !== true) {
+          throw new Error('No file was changed. Review forge files preview first, then pass --expected-sha HASH --apply.');
+        }
+        if (typeof flags['expected-sha'] !== 'string') {
+          throw new Error('Saving requires --expected-sha from the reviewed original file.');
+        }
+        const saved = saveWorkspaceTextFile(projectRoot, target, proposed, flags['expected-sha']);
+        const result = { saved: true, file: saved };
+        if (flags.json) writeJson(io, result);
+        else io.stdout.write('Saved ' + saved.path + ' · SHA-256 ' + saved.sha256 + '\n');
+        return 0;
+      }
+      throw new Error('usage: forge files <list|read|preview|write>');
     }
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') {
