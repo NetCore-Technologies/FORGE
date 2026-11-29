@@ -691,7 +691,7 @@ test('GUI overview reports project, policy rules, configuration and latest verif
   } finally { f.cleanup(); }
 });
 
-test('GUI is loopback-only and exposes only read-only routes', async () => {
+test('GUI is loopback-only, restricts writes to verification routes and exposes read-only overview APIs', async () => {
   const f = fixture();
   writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
     name: 'gui-plan-fixture',
