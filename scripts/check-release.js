@@ -502,7 +502,11 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
       || authorizationJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS:')) {
       errors.push(environmentName + ' first authorization job must pass its own protected environment and verify its reviewer approval.');
     }
-    if (!finalJob.includes('needs: ' + jobName)) {
+    const needsLine = finalJob.match(/^\s{4}needs:\s*(?:\[(.*?)\]|([A-Za-z0-9_-]+))\s*$/m);
+    const requiredDependencies = needsLine
+      ? (needsLine[1] ? needsLine[1].split(',').map((item) => item.trim()) : [needsLine[2]])
+      : [];
+    if (!requiredDependencies.includes(jobName)) {
       errors.push(publisherJob + ' must depend on the first protected environment approval job.');
     }
     if (!finalJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: ' + publisherEnvironmentOrder)) {
