@@ -29,7 +29,7 @@
             <label>DISPLAY NAME<input name="displayName" maxlength="80" autocomplete="name" placeholder="Your name" required></label>
             <label>USERNAME<input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}" autocomplete="username" placeholder="forge-owner" required></label>
           </div>
-          <label>WORKSPACE FOLDER<input name="workspacePath" id="setup-workspace" maxlength="1024" autocomplete="off" required></label>
+          <label>WORKSPACE FOLDER<span class="path-picker"><input name="workspacePath" id="setup-workspace" maxlength="1024" autocomplete="off" required><button id="setup-workspace-browse" type="button" class="button button-secondary">BROWSE…</button></span></label>
           <div class="form-grid">
             <label>PASSWORD<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="At least 12 characters" required></label>
             <label>CONFIRM PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="Repeat password" required></label>
