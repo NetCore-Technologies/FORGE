@@ -73,7 +73,7 @@ FORGE is organised around a small local execution core:
 - **Execution coordinator** — runs declared checks with consistent timeout, retry, cancellation and result semantics.
 - **Policy evaluator** — resolves tool access requests into explicit decisions without claiming to enforce operating-system isolation.
 - **Evidence journal** — stores bounded event metadata and verification outcomes without persisting secrets, webhook payloads or child-process output.
-- **Control Center** — exposes a fixed, read-only local view over the platform's current repository and evidence state.
+- **Control Center** — provides an authenticated multi-page local workspace for readiness inspection, project-script execution, verification runs, trace analysis, guarded file edits, credentials, policy configuration and deployment preflight.
 - **Supply-chain controls** — validate release identities, signatures, checksums, attestations and immutable container digests before promotion.
 
 The architecture favours small, auditable components and explicit trust boundaries. Local inspection remains separate from network-dependent operations such as registry and signature verification.
