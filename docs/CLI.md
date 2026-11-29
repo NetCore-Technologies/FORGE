@@ -38,6 +38,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge credentials reveal ID` / `delete ID` | Reveal or remove one vault entry after re-authentication |
 | `forge gui [directory] [--port N]` | Start the authenticated local multi-page Control Center |
 | `forge verify [directory] [--profile quick|standard|release] [--concurrency 1..8] [--junit FILE] [--json]` | Run discovered language-aware project checks with a bounded worker pool |
+| `forge engine plan [directory] [--concurrency 1..8]` / `forge engine run [directory] [--concurrency 1..8]` | Preview or run the traced quality-gate engine with a bounded worker pool |
 | `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
 | `forge guard explain --tool NAME` | Explain the matching rule that determined the decision |
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
