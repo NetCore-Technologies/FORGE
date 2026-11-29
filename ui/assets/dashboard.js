@@ -228,7 +228,7 @@
     const panels = [...form.querySelectorAll('[data-onboarding-step]')];
     const labels = ['Your profile', 'Choose your workspace', 'Protect your account', 'Make it yours'];
     const safeIndex = Math.max(0, Math.min(panels.length - 1, index));
-    form.dataset.onboardingStep = String(safeIndex);
+    form.dataset.currentStep = String(safeIndex);
     panels.forEach((panel, panelIndex) => {
       panel.hidden = panelIndex !== safeIndex;
     });
@@ -279,7 +279,7 @@
 
   function moveSetupStep(direction) {
     const form = $('#setup-form');
-    const current = Number(form.dataset.onboardingStep || 0);
+    const current = Number(form.dataset.currentStep || 0);
     if (direction > 0 && !validateSetupStep(current)) return;
     setSetupStep(current + direction);
     $('#auth-message').hidden = true;
@@ -289,7 +289,7 @@
     event.preventDefault();
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) throw new Error('Credential form is unavailable.');
-    const currentStep = Number(form.dataset.onboardingStep || 0);
+    const currentStep = Number(form.dataset.currentStep || 0);
     if (currentStep !== 3) {
       moveSetupStep(1);
       return;
