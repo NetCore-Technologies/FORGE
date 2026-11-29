@@ -448,10 +448,17 @@ export function createGuiServer(projectRoot) {
       send(response, method, 421, 'text/plain; charset=utf-8', 'Use the local FORGE address printed in the terminal.');
       return;
     }
-    const isVerificationAction = method === 'POST' && (
-      request.url === '/api/verification-runs'
-      || /^\\/api\\/verification-runs\\/[0-9a-f-]{36}\\/cancel(?:\\?.*)?$/i.test(request.url || '')
-    );
+    const requestPath = (request.url || '/').split('?', 1)[0];
+    const requestSegments = requestPath.split('/');
+    const isRunCollection = requestSegments.length === 3
+      && requestSegments[1] === 'api'
+      && requestSegments[2] === 'verification-runs';
+    const isRunCancellation = requestSegments.length === 5
+      && requestSegments[1] === 'api'
+      && requestSegments[2] === 'verification-runs'
+      && /^[0-9a-f-]{36}$/i.test(requestSegments[3])
+      && requestSegments[4] === 'cancel';
+    const isVerificationAction = method === 'POST' && (isRunCollection || isRunCancellation);
     if (isVerificationAction && request.headers.origin !== expectedOrigin) {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
         error: 'A same-origin browser request is required for local verification actions.',
