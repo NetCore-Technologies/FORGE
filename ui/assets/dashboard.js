@@ -1212,7 +1212,11 @@
     const action = String(data.get('action') || '');
     const profile = String(data.get('profile') || 'standard');
     const timeoutSeconds = Math.min(1800, Math.max(1, Number(data.get('timeout')) || 120));
-    const concurrency = Math.min(8, Math.max(1, Number(data.get('concurrency')) || 1));
+    const concurrency = Number(data.get('concurrency') || 1);
+    if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+      notify('Parallel workers must be a whole number from 1 to 8.', 'error');
+      return;
+    }
     const tool = String(data.get('tool') || '').trim();
     if (action === 'engine-run' && !window.confirm(
       'Run the selected FORGE checks in this workspace? Project test/build commands may execute.'
