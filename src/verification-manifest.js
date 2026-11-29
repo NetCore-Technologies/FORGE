@@ -235,3 +235,50 @@ export function extendVerificationSteps({
 
   return topologicallyOrder([...steps, ...custom]);
 }
+
+
+/**
+ * Select checks by name while retaining every prerequisite required by a selected
+ * check. The returned steps stay in their original manifest order.
+ */
+export function selectVerificationSteps(steps, names = null) {
+  if (!Array.isArray(steps) || steps.length > 500) {
+    throw new TypeError('Verification steps must be an array containing no more than 500 checks.');
+  }
+  const byName = new Map();
+  for (const step of steps) {
+    if (!step || typeof step.name !== 'string' || !CHECK_NAME.test(step.name) || byName.has(step.name)) {
+      throw new TypeError('Verification check names must be valid and unique before selection.');
+    }
+    byName.set(step.name, step);
+  }
+  const requested = names === null || names === undefined
+    ? [...byName.keys()]
+    : names;
+  if (!Array.isArray(requested) || requested.length < 1 || requested.length > 100
+    || requested.some((name) => typeof name !== 'string' || !CHECK_NAME.test(name))
+    || new Set(requested).size !== requested.length) {
+    throw new TypeError('Selected verification checks must be a unique list of 1–100 valid check names.');
+  }
+  const included = new Set();
+  const visiting = new Set();
+  const include = (name) => {
+    if (!byName.has(name)) {
+      throw new Error('Selected verification check is unavailable: ' + name + '.');
+    }
+    if (included.has(name)) return;
+    if (visiting.has(name)) throw new Error('Verification dependencies contain a cycle at ' + name + '.');
+    visiting.add(name);
+    const dependencies = byName.get(name).dependsOn || [];
+    if (!Array.isArray(dependencies) || dependencies.length > 100
+      || dependencies.some((dependency) => typeof dependency !== 'string')
+      || new Set(dependencies).size !== dependencies.length) {
+      throw new Error('Verification dependencies for ' + name + ' are invalid.');
+    }
+    for (const dependency of dependencies) include(dependency);
+    visiting.delete(name);
+    included.add(name);
+  };
+  for (const name of requested) include(name);
+  return steps.filter((step) => included.has(step.name));
+}
