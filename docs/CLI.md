@@ -22,6 +22,10 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
 | `forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]` | Search and filter the canonical 1,000-feature roadmap |
 | `forge backends [directory] [--profile quick|standard|release] [--json]` | Show detected project backends and the exact checks each profile will execute |
+| `forge profiles list [directory]` | List saved execution profiles for a workspace |
+| `forge profiles save NAME [directory] [--profile ...] [--only CHECK,...]` | Save a named pack of discovered checks with bounded timeout and retries |
+| `forge profiles run NAME [directory]` | Revalidate and execute a saved check pack with a trace |
+| `forge profiles delete NAME [directory]` | Delete a saved execution profile |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
@@ -58,6 +62,19 @@ forge roadmap --search "Java Maven" --json
 ```
 
 The output reports the total, implemented and planned counts, matching results and whether the requested result limit truncated the response. The authenticated Control Center and Python SDK use the same API and canonical source.
+
+## Reusable execution profiles
+
+Save a named pack of checks that FORGE has discovered in the current project. Omitting `--only` includes every discovered check in the chosen base profile:
+
+~~~bash
+forge profiles save pre-merge --profile quick --timeout 90 --retries 1 --only node:lint,node:test
+forge profiles list
+forge profiles run pre-merge
+forge profiles delete pre-merge
+~~~
+
+Profiles are workspace-local, capped at 50 entries and persisted in `.forge/profiles.json`. A profile stores check identifiers and bounded options, never shell commands. The CLI and Control Center regenerate the trusted plan and reject checks that are no longer discovered when running the profile.
 
 ## Configuration
 
