@@ -336,6 +336,122 @@ export function readExecutionTrace(projectRoot, traceId) {
   }
 }
 
+export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTraceId) {
+  if (baselineTraceId === candidateTraceId) {
+    throw new TypeError('Baseline and candidate trace IDs must be different.');
+  }
+  const baseline = readExecutionTrace(projectRoot, baselineTraceId);
+  const candidate = readExecutionTrace(projectRoot, candidateTraceId);
+  const checkEvents = (trace) => {
+    const checks = new Map();
+    for (const event of trace.events) {
+      if (!event || typeof event.type !== 'string') continue;
+      const data = event.data && typeof event.data === 'object' ? event.data : {};
+      if (event.type === 'verification.check.completed' || event.type === 'verification.check.cancelled') {
+        if (typeof data.name !== 'string' || !data.name) continue;
+        checks.set(data.name, {
+          name: data.name,
+          status: event.type === 'verification.check.cancelled' ? 'cancelled' : data.status || 'unknown',
+          durationMs: Number.isFinite(data.durationMs) && data.durationMs >= 0 ? data.durationMs : null,
+          attempts: Number.isSafeInteger(data.attempts) && data.attempts >= 0 ? data.attempts : null,
+          retryCount: Number.isSafeInteger(data.retryCount) && data.retryCount >= 0 ? data.retryCount : null,
+          exitCode: Number.isSafeInteger(data.exitCode) ? data.exitCode : null,
+          errorCode: typeof data.errorCode === 'string' ? data.errorCode : null,
+        });
+      } else if (event.type === 'verification.check.skipped' && typeof data.name === 'string' && data.name) {
+        checks.set(data.name, {
+          name: data.name,
+          status: 'skipped',
+          durationMs: 0,
+          attempts: 0,
+          retryCount: 0,
+          exitCode: null,
+          errorCode: null,
+        });
+      }
+    }
+    return checks;
+  };
+  const baselineChecks = checkEvents(baseline);
+  const candidateChecks = checkEvents(candidate);
+  const passed = (check) => check?.status === 'passed';
+  const regressions = [];
+  const improvements = [];
+  const unchanged = [];
+  const added = [];
+  const removed = [];
+
+  for (const [name, previous] of baselineChecks) {
+    const current = candidateChecks.get(name);
+    if (!current) {
+      removed.push({ name, previous });
+    } else if (passed(previous) && !passed(current)) {
+      regressions.push({ name, previous, current });
+    } else if (!passed(previous) && passed(current)) {
+      improvements.push({ name, previous, current });
+    } else {
+      unchanged.push({
+        name,
+        previous,
+        current,
+        durationDeltaMs: previous.durationMs !== null && current.durationMs !== null
+          ? current.durationMs - previous.durationMs : null,
+      });
+    }
+  }
+  for (const [name, current] of candidateChecks) {
+    if (!baselineChecks.has(name)) added.push({ name, current });
+  }
+
+  const baselineScore = Number.isFinite(baseline.evaluation?.score) ? baseline.evaluation.score : null;
+  const candidateScore = Number.isFinite(candidate.evaluation?.score) ? candidate.evaluation.score : null;
+  const baselineDuration = baseline.events.find((event) => event.type === 'engine.run.completed')?.data?.durationMs ?? null;
+  const candidateDuration = candidate.events.find((event) => event.type === 'engine.run.completed')?.data?.durationMs ?? null;
+  const baselineGate = baseline.evaluation?.qualityGate === true;
+  const candidateGate = candidate.evaluation?.qualityGate === true;
+
+  return {
+    schemaVersion: 1,
+    baseline: {
+      traceId: baseline.traceId,
+      status: baseline.status,
+      startedAt: baseline.startedAt,
+      completedAt: baseline.completedAt,
+      score: baselineScore,
+      qualityGate: baselineGate,
+      durationMs: Number.isFinite(baselineDuration) ? baselineDuration : null,
+      checkCount: baselineChecks.size,
+    },
+    candidate: {
+      traceId: candidate.traceId,
+      status: candidate.status,
+      startedAt: candidate.startedAt,
+      completedAt: candidate.completedAt,
+      score: candidateScore,
+      qualityGate: candidateGate,
+      durationMs: Number.isFinite(candidateDuration) ? candidateDuration : null,
+      checkCount: candidateChecks.size,
+    },
+    scoreDelta: baselineScore !== null && candidateScore !== null ? candidateScore - baselineScore : null,
+    durationDeltaMs: Number.isFinite(baselineDuration) && Number.isFinite(candidateDuration)
+      ? candidateDuration - baselineDuration : null,
+    qualityGateRegressed: baselineGate && !candidateGate,
+    statusChanged: baseline.status !== candidate.status,
+    summary: {
+      regressions: regressions.length,
+      improvements: improvements.length,
+      unchanged: unchanged.length,
+      added: added.length,
+      removed: removed.length,
+    },
+    regressions,
+    improvements,
+    unchanged,
+    added,
+    removed,
+  };
+}
+
 export function listExecutionTraces(projectRoot, limit = 20) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
     throw new RangeError('trace limit must be between 1 and 100');
