@@ -136,6 +136,115 @@ test('password changes revoke every existing session and only the new password w
   }
 });
 
+test('credential vault encrypts secrets at rest and requires owner password to list or reveal', () => {
+  const f = fixture();
+  try {
+    const auth = createGuiAuth({ stateDirectory: f.state, workspacePath: f.root });
+    setup(auth, f.root);
+    const login = auth.login({ username: 'forge-owner', password: PASSWORD });
+    const session = auth.getUser(login.cookie.split(';', 1)[0]);
+    const created = auth.saveCredential({
+      session,
+      currentPassword: PASSWORD,
+      label: 'GitHub access token',
+      username: 'forge-owner',
+      secret: 'ghp_super_secret_value_for_tests',
+      notes: 'Local automation account',
+    });
+    assert.equal(created.label, 'GitHub access token');
+    assert.equal(created.secretLength, 'ghp_super_secret_value_for_tests'.length);
+    assert.equal(Object.hasOwn(created, 'secret'), false);
+
+    const vaultPath = path.join(f.state, 'credentials.enc.json');
+    const encrypted = readFileSync(vaultPath, 'utf8');
+    assert.ok(encrypted.includes('aes-256-gcm'));
+    assert.equal(encrypted.includes('ghp_super_secret_value_for_tests'), false);
+    assert.equal(encrypted.includes('Local automation account'), false);
+
+    assert.throws(() => auth.listCredentials({ session, currentPassword: 'wrong-password-value' }), /Owner password is incorrect/);
+    const listed = auth.listCredentials({ session, currentPassword: PASSWORD });
+    assert.equal(listed.length, 1);
+    assert.equal(Object.hasOwn(listed[0], 'secret'), false);
+
+    const revealed = auth.revealCredential({
+      session,
+      currentPassword: PASSWORD,
+      id: created.id,
+    });
+    assert.equal(revealed.secret, 'ghp_super_secret_value_for_tests');
+    assert.equal(revealed.username, 'forge-owner');
+
+    const updated = auth.saveCredential({
+      session,
+      currentPassword: PASSWORD,
+      id: created.id,
+      label: 'GitHub production token',
+      username: 'automation',
+      secret: 'updated_secret_value',
+      notes: 'Rotated',
+    });
+    assert.equal(updated.id, created.id);
+    assert.equal(auth.revealCredential({
+      session,
+      currentPassword: PASSWORD,
+      id: created.id,
+    }).secret, 'updated_secret_value');
+
+    assert.throws(() => auth.deleteCredential({
+      session,
+      currentPassword: 'incorrect-owner-password',
+      id: created.id,
+    }), /Owner password is incorrect/);
+    assert.deepEqual(auth.deleteCredential({
+      session,
+      currentPassword: PASSWORD,
+      id: created.id,
+    }), { deleted: true, id: created.id });
+    assert.deepEqual(auth.listCredentials({ session, currentPassword: PASSWORD }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('credential vault is re-encrypted when the owner password changes', () => {
+  const f = fixture();
+  try {
+    const auth = createGuiAuth({ stateDirectory: f.state, workspacePath: f.root });
+    setup(auth, f.root);
+    const login = auth.login({ username: 'forge-owner', password: PASSWORD });
+    const session = auth.getUser(login.cookie.split(';', 1)[0]);
+    const item = auth.saveCredential({
+      session,
+      currentPassword: PASSWORD,
+      label: 'Signing key passphrase',
+      secret: 'never-write-this-in-plaintext',
+    });
+    const before = JSON.parse(readFileSync(path.join(f.state, 'credentials.enc.json'), 'utf8'));
+
+    auth.changePassword({
+      session,
+      currentPassword: PASSWORD,
+      newPassword: 'forge-rotated-owner-password',
+      confirmPassword: 'forge-rotated-owner-password',
+    });
+    assert.equal(auth.sessionCount(), 0);
+    const after = JSON.parse(readFileSync(path.join(f.state, 'credentials.enc.json'), 'utf8'));
+    assert.notEqual(after.salt, before.salt);
+    assert.notEqual(after.ciphertext, before.ciphertext);
+
+    assert.throws(() => auth.login({ username: 'forge-owner', password: PASSWORD }), /incorrect/);
+    const nextLogin = auth.login({ username: 'forge-owner', password: 'forge-rotated-owner-password' });
+    const nextSession = auth.getUser(nextLogin.cookie.split(';', 1)[0]);
+    assert.equal(auth.revealCredential({
+      session: nextSession,
+      currentPassword: 'forge-rotated-owner-password',
+      id: item.id,
+    }).secret, 'never-write-this-in-plaintext');
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('account storage refuses a symbolic-link state directory', { skip: process.platform === 'win32' }, () => {
   const f = fixture();
   try {
