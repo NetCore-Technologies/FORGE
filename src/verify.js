@@ -301,6 +301,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
   correlationId,
   signal,
   failFast = false,
+  concurrency = 1,
   maxOutputBytes = 2 * 1024 * 1024,
   killGraceMs = 1000,
   spawn = spawnProcess,
@@ -322,42 +323,52 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     throw new TypeError('signal must be an AbortSignal');
   }
   if (typeof failFast !== 'boolean') throw new TypeError('failFast must be a boolean');
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new RangeError('concurrency must be an integer between 1 and 8');
+  }
+  for (const step of steps) {
+    const retryBudget = step.retryBudget === undefined ? retries : step.retryBudget;
+    if (!Number.isSafeInteger(retryBudget) || retryBudget < 0 || retryBudget > 5) {
+      throw new RangeError('step retryBudget must be an integer between 0 and 5');
+    }
+  }
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
 
   const emit = (event) => {
     if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
   };
-  const results = [];
+  const results = new Array(steps.length);
+  let nextIndex = 0;
   let hasFailed = false;
-  let wasCancelled = false;
+  let cancellationObserved = false;
 
-  for (const step of steps) {
-    if (signal?.aborted || wasCancelled) {
-      wasCancelled = true;
-      const skipped = {
-        name: step.name, status: 'skipped', exitCode: null, signal: null,
-        durationMs: 0, attempts: 0, retryCount: 0,
-        error: 'Skipped because verification was cancelled.', output: undefined,
-      };
-      results.push(skipped);
-      emit({ type: 'verification.check.skipped', name: step.name, reason: 'cancelled' });
-      continue;
+  const skip = (index, reason) => {
+    const step = steps[index];
+    const skipped = {
+      name: step.name, status: 'skipped', exitCode: null, signal: null,
+      durationMs: 0, attempts: 0, retryCount: 0,
+      error: reason === 'fail-fast'
+        ? 'Skipped because an earlier verification check failed.'
+        : 'Skipped because verification was cancelled.',
+      output: undefined,
+    };
+    results[index] = skipped;
+    emit({ type: 'verification.check.skipped', name: step.name, status: 'skipped', reason });
+  };
+
+  const executeStep = async (index) => {
+    const step = steps[index];
+    if (signal?.aborted || cancellationObserved) {
+      cancellationObserved = true;
+      skip(index, 'cancelled');
+      return;
     }
     if (failFast && hasFailed) {
-      const skipped = {
-        name: step.name, status: 'skipped', exitCode: null, signal: null,
-        durationMs: 0, attempts: 0, retryCount: 0,
-        error: 'Skipped because an earlier verification check failed.', output: undefined,
-      };
-      results.push(skipped);
-      emit({ type: 'verification.check.skipped', name: step.name, reason: 'fail-fast' });
-      continue;
+      skip(index, 'fail-fast');
+      return;
     }
 
     const retryBudget = step.retryBudget === undefined ? retries : step.retryBudget;
-    if (!Number.isSafeInteger(retryBudget) || retryBudget < 0 || retryBudget > 5) {
-      throw new RangeError('step retryBudget must be an integer between 0 and 5');
-    }
     const stepTimeout = Number.isSafeInteger(timeoutMs) && timeoutMs > 0
       ? timeoutMs
       : step.timeoutMs || 120_000;
@@ -399,7 +410,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       errorCode: result.errorCode,
       output: result.output,
     };
-    results.push(completed);
+    results[index] = completed;
     emit({
       type: completed.status === 'cancelled' ? 'verification.check.cancelled' : 'verification.check.completed',
       name: step.name,
@@ -411,7 +422,18 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       errorCode: completed.errorCode,
     });
     if (completed.status === 'failed' || completed.status === 'error') hasFailed = true;
-    if (completed.status === 'cancelled') wasCancelled = true;
-  }
+    if (completed.status === 'cancelled') cancellationObserved = true;
+  };
+
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= steps.length) return;
+      await executeStep(index);
+    }
+  };
+  const workerCount = Math.min(concurrency, Math.max(1, steps.length));
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
   return results;
 }
