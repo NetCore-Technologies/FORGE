@@ -20,6 +20,8 @@ import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget, updateProjectResourceBudget } from './resource-budget.js';
+import { applyVerificationManifest } from './engine/manifest.js';
+import { selectVerificationSteps } from './verification-manifest.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -525,7 +527,9 @@ function createGuiPlan(projectRoot, options = {}) {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
     throw new Error('concurrency must be an integer between 1 and 8');
   }
-  const plan = createVerificationPlan(projectRoot, { profile });
+  const detectedPlan = createVerificationPlan(projectRoot, { profile });
+  const manifest = applyVerificationManifest(projectRoot, detectedPlan.steps);
+  const plan = { ...detectedPlan, steps: manifest.steps, manifest };
   const hooks = discoverVerificationHooks(projectRoot, { timeoutSeconds });
   let steps = plan.steps;
   let selectedChecks = null;
@@ -541,8 +545,7 @@ function createGuiPlan(projectRoot, options = {}) {
     if (unknown.length) {
       throw new Error('unknown check(s): ' + unknown.join(', ') + '. Available: ' + [...available].join(', '));
     }
-    const selected = new Set(selectedChecks);
-    steps = plan.steps.filter((step) => selected.has(step.name));
+    steps = selectVerificationSteps(plan.steps, selectedChecks);
   }
   const resourceBudget = getProjectResourceBudget(projectRoot);
   if (steps.length + hooks.total > resourceBudget.maxChecksPerRun) {
@@ -563,14 +566,32 @@ function createGuiPlan(projectRoot, options = {}) {
     concurrency,
     selectedChecks,
     selectionMode: selectedChecks ? 'manual' : null,
+    manifest: {
+      applied: manifest.applied,
+      path: manifest.path,
+      checkCount: plan.steps.length,
+    },
+    prerequisiteChecks: selectedChecks
+      ? steps.filter((step) => !selectedChecks.includes(step.name)).map((step) => step.name)
+      : [],
     approvalRequired: hooks.requireApproval === true,
     hooks: {
       preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
       postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
     },
     executeCommand: executeArgs.join(' '),
-    checks: steps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({
-      adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000, retryBudget: retries,
+    checks: steps.map((step) => ({
+      adapter: step.adapter,
+      name: step.name,
+      command: step.command,
+      args: step.args,
+      timeoutMs: timeoutSeconds * 1000 || step.timeoutMs || 120000,
+      retryBudget: retries,
+      enabled: step.enabled !== false,
+      ...(step.skipReason ? { skipReason: step.skipReason } : {}),
+      ...(step.condition ? { condition: step.condition } : {}),
+      ...(step.runWhen ? { runWhen: { ...step.runWhen } } : {}),
+      ...(step.dependsOn?.length ? { dependsOn: [...step.dependsOn] } : {}),
     })),
   };
   return { plan: payload, steps, profile, timeoutMs: timeoutSeconds * 1000, retries, concurrency, hooks };
