@@ -46,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--timeout", type=int, default=120)
     run.add_argument("--retries", type=int, default=0)
     run.add_argument("--concurrency", type=int, default=1, help="Maximum simultaneous checks (1..8)")
+    run.add_argument("--approve", action="store_true", help="Approve a workspace-protected run after reviewing its plan")
     run.add_argument("--only", action="append", metavar="CHECK", help="Run one discovered check (repeat to select multiple)")
     run.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the execution")
     run.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
@@ -107,6 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_profile = profile_commands.add_parser("run", help="Run a saved execution profile")
     run_profile.add_argument("name")
     run_profile.add_argument("--no-wait", action="store_true")
+    run_profile.add_argument("--approve", action="store_true", help="Approve a workspace-protected saved profile run")
     run_profile.add_argument("--wait-timeout", type=int, default=3600)
     delete_profile = profile_commands.add_parser("delete", help="Delete a saved execution profile")
     delete_profile.add_argument("name")
@@ -173,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
                 retries=args.retries,
                 concurrency=args.concurrency,
                 only=args.only,
+                approved=args.approve,
             )
             result = accepted if args.no_wait else client.wait_for_run(
                 accepted["id"], timeout_seconds=args.wait_timeout
@@ -269,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
             elif args.profiles_action == "run":
                 if not 1 <= args.wait_timeout <= 86400:
                     raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
-                accepted = client.run_execution_profile(args.name)
+                accepted = client.run_execution_profile(args.name, approved=args.approve)
                 result = accepted if args.no_wait else client.wait_for_run(
                     accepted["id"], timeout_seconds=args.wait_timeout,
                 )
