@@ -404,7 +404,10 @@ function runConfig(projectRoot, positionals, flags, io) {
   if (!existsSync(file)) throw new Error('FORGE is not initialised here; run forge init first');
   const config = readJson(file, '.forge/config.json');
   if (action === 'show') {
-    writeJson(io, { ...config, verification: { ...config.verification, resourceBudget: getProjectResourceBudget(projectRoot) } });
+    const display = config.version === 2
+      ? { ...config, verification: { ...config.verification, resourceBudget: getProjectResourceBudget(projectRoot) } }
+      : config;
+    writeJson(io, display);
     return 0;
   }
   if (action === 'set') {
