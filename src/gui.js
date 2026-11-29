@@ -509,11 +509,15 @@ function createGuiPlan(projectRoot, options = {}) {
   const profile = options.profile === undefined ? 'standard' : options.profile;
   const timeoutSeconds = options.timeoutSeconds === undefined ? 120 : options.timeoutSeconds;
   const retries = options.retries === undefined ? 0 : options.retries;
+  const concurrency = options.concurrency === undefined ? 1 : options.concurrency;
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
     throw new Error('timeout must be an integer between 1 and 1800 seconds');
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
     throw new Error('retries must be an integer between 0 and 3');
+  }
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new Error('concurrency must be an integer between 1 and 8');
   }
   const plan = createVerificationPlan(projectRoot, { profile });
   let steps = plan.steps;
@@ -536,6 +540,7 @@ function createGuiPlan(projectRoot, options = {}) {
   const executeArgs = ['forge', 'verify', '.', '--profile', profile];
   if (timeoutSeconds !== 120) executeArgs.push('--timeout', String(timeoutSeconds));
   if (retries > 0) executeArgs.push('--retries', String(retries));
+  if (concurrency > 1) executeArgs.push('--concurrency', String(concurrency));
   if (selectedChecks) executeArgs.push('--only', selectedChecks.join(','));
   const payload = {
     project: projectRoot,
@@ -544,6 +549,7 @@ function createGuiPlan(projectRoot, options = {}) {
     timeoutSeconds,
     timeoutMs: timeoutSeconds * 1000,
     retries,
+    concurrency,
     selectedChecks,
     selectionMode: selectedChecks ? 'manual' : null,
     executeCommand: executeArgs.join(' '),
@@ -551,7 +557,7 @@ function createGuiPlan(projectRoot, options = {}) {
       adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000, retryBudget: retries,
     })),
   };
-  return { plan: payload, steps, profile, timeoutMs: timeoutSeconds * 1000, retries };
+  return { plan: payload, steps, profile, timeoutMs: timeoutSeconds * 1000, retries, concurrency };
 }
 
 function publicRun(run) {
@@ -579,6 +585,8 @@ function publicRun(run) {
     failed: checks.filter((check) => check.status === 'failed').length,
     errors: checks.filter((check) => check.status === 'error').length,
     activeCheck: run.activeCheck,
+    activeChecks: run.activeChecks || [],
+    concurrency: run.concurrency || 1,
     checks,
     evidenceSaved: run.evidenceSaved,
     kind: run.kind || 'verification',
@@ -703,6 +711,7 @@ export function createGuiServer(projectRoot, options = {}) {
         steps: run.steps,
         timeoutMs: run.timeoutMs,
         retries: run.retries,
+        concurrency: run.concurrency,
         signal: run.controller.signal,
         traceId: run.id,
         source: run.source || 'control-center',
@@ -711,7 +720,8 @@ export function createGuiServer(projectRoot, options = {}) {
           if (!check) return;
           if (event.type === 'verification.check.started') {
             check.status = 'running';
-            run.activeCheck = event.name;
+            run.activeChecks = [...new Set([...(run.activeChecks || []), event.name])];
+            run.activeCheck = run.activeChecks.join(', ');
           } else if (event.type === 'verification.check.retrying') {
             check.status = 'running';
             check.retryCount = event.attempt;
@@ -724,6 +734,8 @@ export function createGuiServer(projectRoot, options = {}) {
             check.retryCount = event.retryCount || check.retryCount || 0;
             check.exitCode = event.exitCode ?? null;
             check.errorCode = event.errorCode || null;
+            run.activeChecks = (run.activeChecks || []).filter((name) => name !== event.name);
+            run.activeCheck = run.activeChecks.length ? run.activeChecks.join(', ') : null;
           }
         },
       });
@@ -740,11 +752,12 @@ export function createGuiServer(projectRoot, options = {}) {
       run.error = cause instanceof Error ? cause.message : String(cause);
     } finally {
       run.activeCheck = null;
+      run.activeChecks = [];
       run.completedAt = new Date().toISOString();
     }
   };
 
-  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, kind = 'verification', scriptName = null, source = 'control-center' }) => {
+  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, concurrency = 1, kind = 'verification', scriptName = null, source = 'control-center' }) => {
     const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
     if (active) throw requestError(409, 'An execution is already active (' + active.id + ').');
     const id = randomUUID();
@@ -755,6 +768,7 @@ export function createGuiServer(projectRoot, options = {}) {
       profile,
       timeoutMs,
       retries,
+      concurrency,
       steps,
       kind,
       scriptName,
@@ -764,6 +778,7 @@ export function createGuiServer(projectRoot, options = {}) {
         name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
       })),
       activeCheck: null,
+      activeChecks: [],
       startedAt: null,
       completedAt: null,
       evidenceSaved: false,
@@ -1615,13 +1630,15 @@ export function createGuiServer(projectRoot, options = {}) {
       try {
         const timeoutText = requestUrl.searchParams.get('timeout') || '120';
         const retriesText = requestUrl.searchParams.get('retries') || '0';
-        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText)) {
-          throw new Error('timeout and retries must be whole numbers');
+        const concurrencyText = requestUrl.searchParams.get('concurrency') || '1';
+        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText) || !/^[0-9]+$/.test(concurrencyText)) {
+          throw new Error('timeout, retries and concurrency must be whole numbers');
         }
         const plan = inferExecutionPlan(root, {
           profile: requestUrl.searchParams.get('profile') || 'standard',
           timeoutSeconds: Number(timeoutText),
           retries: Number(retriesText),
+          concurrency: Number(concurrencyText),
           only: requestUrl.searchParams.has('only') ? requestUrl.searchParams.get('only') : null,
         });
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(plan));
@@ -1767,7 +1784,7 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/verification-runs' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'only', 'profileName']);
+        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'concurrency', 'only', 'profileName']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
         let options = body;
@@ -1781,6 +1798,7 @@ export function createGuiServer(projectRoot, options = {}) {
             profile: saved.profile,
             timeoutSeconds: saved.timeoutSeconds,
             retries: saved.retries,
+            concurrency: 1,
             only: saved.only.join(','),
           };
           source = 'saved-profile';
@@ -1791,6 +1809,7 @@ export function createGuiServer(projectRoot, options = {}) {
           steps: configured.steps,
           timeoutMs: configured.timeoutMs,
           retries: configured.retries,
+          concurrency: configured.concurrency,
           source,
         });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
