@@ -48,7 +48,6 @@ test('compatibility contract rejects runtime version drift and incomplete CI cov
   };
   assert.ok(inspectCompatibilityMatrix(matrix, unsafePackaging)
     .some((message) => message.includes('Cross-platform static evidence')));
-  const input = evidence();
   const changedRuntime = JSON.parse(JSON.stringify(matrix));
   changedRuntime.runtime.minimumNodeVersion = '20.0.0';
   assert.ok(inspectCompatibilityMatrix(changedRuntime, input)
