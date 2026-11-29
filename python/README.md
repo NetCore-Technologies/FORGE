@@ -41,7 +41,7 @@ client.logout()
 - `setup(...)` creates the first local owner account when the Control Center has not yet been configured.
 - `login(...)` and `logout()` manage the loopback session.
 - `overview()`, `settings()` and `update_settings(...)` expose local workspace state.
-- `plan(...)`, `run_verification(...)`, `runs()`, `traces()`, `trace(...)` and `compare_traces(baseline, candidate)` expose the engine. Trace comparisons report quality/runtime deltas and check-level regressions and improvements.
+- `plan(...)`, `run_verification(...)`, `runs()`, `traces()`, `trace(...)` and `compare_traces(baseline, candidate)` expose the engine. Trace comparisons report quality/runtime deltas and check-level regressions and improvements; pass `max_regressions`, `max_score_drop` and `max_runtime_increase_percent` to configure the gate budgets.
 - `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
 - `deployment_plan()` inspects protected release readiness without publishing.
 - `release_candidate_plan()`, `release_candidates()`, `build_release_candidate(confirmed=True)` and `verify_release_candidate(candidate_id)` plan, list, build and verify unsigned local package candidates. Artifact hashes, CycloneDX SBOM and in-toto SLSA provenance are checked; explicit confirmation is required and no public release or APT publication occurs.
