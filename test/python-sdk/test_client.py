@@ -141,6 +141,17 @@ class ForgeClientTests(unittest.TestCase):
         self.assertEqual(client._request.call_args_list[0].args[0], "/api/deployment/candidate-plan")
         self.assertEqual(client._request.call_args_list[1].args[0], "/api/deployment/candidates")
 
+    def test_verify_candidate_uses_authenticated_verification_api(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={"verification": {"valid": True, "candidateId": "candidate-1"}})
+        result = client.verify_release_candidate("candidate-1")
+        self.assertTrue(result["valid"])
+        client._request.assert_called_once_with(
+            "/api/deployment/verify-candidate",
+            method="POST",
+            payload={"candidateId": "candidate-1"},
+        )
+
     def test_invalid_timeout_is_rejected(self):
         with self.assertRaises(ValueError):
             ForgeClient(timeout=0)
