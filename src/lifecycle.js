@@ -55,7 +55,10 @@ export async function runVerificationLifecycleAsync(steps, projectRoot, options 
     : Number.isSafeInteger(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
 
   const runHookPhase = async (phase, hookSteps) => {
-    if (!hookSteps.length) return [];
+    if (!hookSteps.length) {
+      emit({ type: 'verification.hooks.phase.completed', phase, count: 0, outcome: 'not-configured' });
+      return [];
+    }
     emit({ type: 'verification.hooks.phase.started', phase, count: hookSteps.length });
     const results = await runVerificationPlanAsync(hookSteps, projectRoot, {
       ...runnerOptions,
