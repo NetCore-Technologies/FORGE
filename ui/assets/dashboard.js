@@ -1341,7 +1341,16 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && $('#dialog-root').firstChild) closeWorkspaceBrowser();
+    if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
   });
+
+  document.addEventListener('pointerdown', () => {
+    if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
+  }, { passive: true });
+
+  document.addEventListener('input', () => {
+    if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
+  }, { passive: true });
 
   document.addEventListener('click', (event) => {
     const route = event.target.closest('[data-route]');
