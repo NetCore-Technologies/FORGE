@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  createReadStream,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -21,7 +22,13 @@ const COMMAND_TIMEOUT_MS = 180_000;
 const MAX_COMMAND_OUTPUT = 2 * 1024 * 1024;
 
 function sha256File(file) {
-  return createHash('sha256').update(readFileSync(file)).digest('hex');
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    const stream = createReadStream(file);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.once('error', reject);
+    stream.once('end', () => resolve(hash.digest('hex')));
+  });
 }
 
 function runCommand(command, args, options = {}) {
@@ -104,11 +111,6 @@ function ensureSafeOutputDirectory(projectRoot, relativePath) {
   return absolute;
 }
 
-function gitValue(root, args) {
-  const result = requireGit(root, args);
-  return result.trim();
-}
-
 function requireGit(root, args) {
   const command = process.platform === 'win32' ? 'git.exe' : 'git';
   return new Promise((resolve, reject) => {
@@ -124,7 +126,7 @@ function requireGit(root, args) {
   });
 }
 
-function npmInvocation(args, cwd, tempDirectory) {
+function npmInvocation(args, cwd) {
   const npmCli = process.env.npm_execpath;
   if (npmCli && path.isAbsolute(npmCli)) {
     return { command: process.execPath, args: [npmCli, ...args], cwd };
@@ -174,17 +176,16 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
   const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z');
   const candidateId = randomUUID();
   const shortCommit = commit.trim().slice(0, 8);
-  const outputDirectory = ensureSafeOutputDirectory(
-    root,
-    path.join('dist', 'candidates', manifest.version + '-' + compactTimestamp + '-' + shortCommit)
-  );
+  const candidatesDirectory = ensureSafeOutputDirectory(root, path.join('dist', 'candidates'));
+  const candidateName = manifest.version + '-' + compactTimestamp + '-' + shortCommit + '-' + candidateId.slice(0, 8);
+  const outputDirectory = path.join(candidatesDirectory, candidateName);
+  mkdirSync(outputDirectory, { mode: 0o700 });
   const temporary = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
 
   try {
     const pack = npmInvocation(
       ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary],
       root,
-      temporary
     );
     const packed = await runCommand(pack.command, pack.args, { cwd: root });
     let packMetadata;
@@ -211,7 +212,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
       name: tarballName,
       format: 'npm-tarball',
       sizeBytes: statSync(tarballTarget).size,
-      sha256: sha256File(tarballTarget),
+      sha256: await sha256File(tarballTarget),
     });
 
     let debianStatus = 'not-available-on-this-platform';
@@ -219,7 +220,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
       const builder = path.join(root, 'scripts', 'build-deb.sh');
       const builderInfo = lstatSync(builder);
       if (builderInfo.isFile() && !builderInfo.isSymbolicLink()) {
-        const built = await runCommand('bash', [builder, temporary], { cwd: root });
+        await runCommand('bash', [builder, temporary], { cwd: root });
         const debian = readdirSync(temporary).find((name) => name.endsWith('_all.deb'));
         if (!debian) throw new Error('Debian package builder finished without producing an all-architecture .deb.');
         const debianPath = path.join(temporary, debian);
@@ -234,11 +235,10 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
           name: debian,
           format: 'debian-package',
           sizeBytes: statSync(target).size,
-          sha256: sha256File(target),
+          sha256: await sha256File(target),
           metadata: { package: metadata[0], version: metadata[1], architecture: metadata[2] },
         });
         debianStatus = 'built';
-        void built;
       }
     }
 
