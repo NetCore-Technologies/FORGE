@@ -303,7 +303,7 @@ test('execution engine enforces project-specific worker, timeout and output budg
       }),
       /budget of 1 checks per run/,
     );
-    assert.throws(
+    await assert.rejects(
       () => runExecutionEngine({
         projectRoot: f.root,
         concurrency: 1,
@@ -312,7 +312,7 @@ test('execution engine enforces project-specific worker, timeout and output budg
       }),
       /maxOutputBytes must be between/,
     );
-    assert.throws(
+    await assert.rejects(
       () => runExecutionEngine({
         projectRoot: f.root,
         concurrency: 1,
@@ -320,7 +320,7 @@ test('execution engine enforces project-specific worker, timeout and output budg
       }),
       /positive integer within this project's resource budget/,
     );
-    assert.throws(
+    await assert.rejects(
       () => runExecutionEngine({
         projectRoot: f.root,
         concurrency: 1,
