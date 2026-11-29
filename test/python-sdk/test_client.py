@@ -357,6 +357,38 @@ class ForgeClientTests(unittest.TestCase):
             client.update_profile("")
         client._request.assert_not_called()
 
+    def test_ai_plan_draft_uses_local_review_route_and_validates_inputs(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={"draft": {
+            "profile": "quick", "executed": False, "approvalRequired": True,
+            "selectedChecks": [{"name": "node:test"}],
+        }})
+        result = client.ai_plan_draft("qwen2.5-coder:7b", "Run focused tests", profile="quick")
+        self.assertFalse(result["executed"])
+        self.assertTrue(result["approvalRequired"])
+        self.assertEqual(client._request.call_args.args[0], "/api/ai/plan-draft")
+        self.assertEqual(client._request.call_args.kwargs["payload"], {
+            "model": "qwen2.5-coder:7b", "goal": "Run focused tests", "profile": "quick",
+        })
+        for args in [
+            ("", "Run tests", "quick"),
+            ("qwen", "", "quick"),
+            ("qwen", "Run tests", "unknown"),
+        ]:
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    client.ai_plan_draft(args[0], args[1], profile=args[2])
+
+    def test_python_cli_exposes_ai_plan_draft_command(self):
+        parser = build_parser()
+        parsed = parser.parse_args([
+            "ai-plan", "--model", "qwen2.5-coder:7b", "--profile", "quick", "--goal", "Run tests",
+        ])
+        self.assertEqual(parsed.command, "ai-plan")
+        self.assertEqual(parsed.model, "qwen2.5-coder:7b")
+        self.assertEqual(parsed.profile, "quick")
+        self.assertEqual(parsed.goal, "Run tests")
+
     def test_python_cli_exposes_matching_control_plane_commands(self):
         parser = build_parser()
         parsed = parser.parse_args(["compare-traces", "baseline", "candidate", "--max-regressions", "2"])

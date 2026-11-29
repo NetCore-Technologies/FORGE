@@ -53,7 +53,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Project scripts** lists only package scripts present in the selected package.json. Starting a script displays the exact package-manager command and requires browser confirmation.
 - **Guardrails** edits the local allow/deny policy and evaluates a tool decision. An explicit deny takes precedence over allow.
 - **Activity** shows local evidence and event history.
-- **AI assistant** optionally connects to Ollama at 127.0.0.1:11434. Prompts are sent only to that loopback service. Model responses are advisory and never execute commands or apply changes by themselves.
+- **AI assistant** optionally connects to Ollama at 127.0.0.1:11434. It can draft a verification selection using only check names and adapter types FORGE already discovered. The response is validated against that catalog and handed to the Planner for human review; model output cannot add commands or execute checks.
 - **CLI commands** provides a live allowlisted runner backed by FORGE's own CLI entry point. It invokes structured arguments without a browser-supplied shell string; engine execution requires explicit confirmation.
 - **Python SDK** documents the standard-library Python client.
 - **Installations** presents user-level installers and the current signed APT archive state.
@@ -87,7 +87,7 @@ The local policy page evaluates policy rules; it is not an operating-system sand
 
 ## Local AI
 
-The assistant probes http://127.0.0.1:11434/api/tags and sends generation requests to http://127.0.0.1:11434/api/generate. It does not use hosted model providers. Local model outputs are untrusted suggestions: they do not bypass the normal confirmation controls for project scripts, file changes or publication.
+The assistant probes http://127.0.0.1:11434/api/tags and sends generation requests to http://127.0.0.1:11434/api/generate. It does not use hosted model providers. The plan drafter sends only the user's goal and a bounded catalog of FORGE-discovered check names/adapters—not source files, credentials, environment variables or executable command strings. The server rejects invalid JSON, unknown or duplicate check names and malformed risk notes, then maps accepted names back to trusted commands discovered by FORGE. The draft remains unexecuted and requires a human to review it in the Planner and separately start selected checks.
 
 ## Python SDK
 
@@ -97,7 +97,7 @@ Install from the repository root:
 python -m pip install -e ./python
 ~~~
 
-Use ForgeClient from forge_sdk or the forge-sdk command. The SDK restricts its endpoint to http://127.0.0.1:<port> and uses the same session-protected HTTP API as the GUI.
+Use ForgeClient from forge_sdk or the forge-sdk command. `ai_plan_draft(model, goal, profile='standard')` and `forge-sdk ai-plan --model MODEL --goal 'Run focused tests'` request a local draft; they never execute it. The SDK restricts its endpoint to http://127.0.0.1:<port> and uses the same session-protected HTTP API as the GUI.
 
 ## Current limitations
 
