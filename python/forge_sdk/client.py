@@ -1,0 +1,276 @@
+"""Standard-library client for the local FORGE Control Center."""
+
+from __future__ import annotations
+
+import http.cookiejar
+import json
+import os
+import pathlib
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any
+
+
+class ForgeError(RuntimeError):
+    """Raised when the local FORGE API rejects a request."""
+
+
+class ForgeClient:
+    """Authenticated client for a loopback FORGE Control Center.
+
+    The base URL is deliberately restricted to 127.0.0.1. The client stores
+    only the session cookie (never the password) in an optional 0600 cookie
+    jar so the command-line entry point can reuse a login.
+    """
+
+    def __init__(
+        self,
+        base_url: str = "http://127.0.0.1:4820",
+        *,
+        timeout: float = 30.0,
+        cookie_file: str | os.PathLike[str] | None = None,
+    ) -> None:
+        parsed = urllib.parse.urlsplit(base_url)
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname != "127.0.0.1"
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+            or parsed.port is None
+        ):
+            raise ValueError("FORGE SDK accepts only http://127.0.0.1:<port> loopback URLs.")
+        if not 0 < parsed.port < 65536:
+            raise ValueError("Control Center port must be between 1 and 65535.")
+        if timeout <= 0:
+            raise ValueError("timeout must be greater than zero.")
+
+        self.base_url = f"http://127.0.0.1:{parsed.port}"
+        self.timeout = float(timeout)
+        self.cookie_file = pathlib.Path(cookie_file).expanduser() if cookie_file else None
+        self.cookie_jar = http.cookiejar.CookieJar()
+        if self.cookie_file and self.cookie_file.exists():
+            self._load_cookies()
+        self.opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(self.cookie_jar)
+        )
+
+    def _load_cookies(self) -> None:
+        assert self.cookie_file is not None
+        # MozillaCookieJar is compatible with the standard CookieJar handler.
+        jar = http.cookiejar.MozillaCookieJar(str(self.cookie_file))
+        try:
+            jar.load(ignore_discard=True, ignore_expires=True)
+        except (OSError, http.cookiejar.LoadError):
+            return
+        for cookie in jar:
+            self.cookie_jar.set_cookie(cookie)
+
+    def _save_cookies(self) -> None:
+        if not self.cookie_file:
+            return
+        self.cookie_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            os.chmod(self.cookie_file.parent, 0o700)
+        except OSError:
+            pass
+        jar = http.cookiejar.MozillaCookieJar(str(self.cookie_file))
+        for cookie in self.cookie_jar:
+            jar.set_cookie(cookie)
+        jar.save(ignore_discard=True, ignore_expires=True)
+        try:
+            os.chmod(self.cookie_file, 0o600)
+        except OSError:
+            pass
+
+    def _request(
+        self,
+        endpoint: str,
+        *,
+        method: str = "GET",
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not endpoint.startswith("/") or endpoint.startswith("//"):
+            raise ValueError("API endpoint must be an absolute local path.")
+        body = None if payload is None else json.dumps(payload).encode("utf-8")
+        headers = {
+            "Accept": "application/json",
+            "Origin": self.base_url,
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            self.base_url + endpoint,
+            data=body,
+            headers=headers,
+            method=method,
+        )
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                content = response.read(2 * 1024 * 1024 + 1)
+                if len(content) > 2 * 1024 * 1024:
+                    raise ForgeError("FORGE API response exceeded the 2 MiB client safety limit.")
+                result = json.loads(content.decode("utf-8")) if content else {}
+                self._save_cookies()
+                if not isinstance(result, dict):
+                    raise ForgeError("FORGE API returned an unexpected response.")
+                return result
+        except urllib.error.HTTPError as error:
+            content = error.read(64 * 1024)
+            try:
+                details = json.loads(content.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                details = {}
+            message = details.get("error") if isinstance(details, dict) else None
+            if error.code == 401:
+                raise ForgeError(message or "Sign in to the local FORGE Control Center first.") from error
+            raise ForgeError(message or f"FORGE API returned HTTP {error.code}.") from error
+        except urllib.error.URLError as error:
+            raise ForgeError(f"Could not connect to {self.base_url}: {error.reason}") from error
+
+    def status(self) -> dict[str, Any]:
+        return self._request("/api/auth/status")
+
+    def setup(
+        self,
+        username: str,
+        display_name: str,
+        password: str,
+        *,
+        workspace_path: str | os.PathLike[str] | None = None,
+        theme: str = "auto",
+        session_timeout_minutes: int = 60,
+        confirm_password: str | None = None,
+    ) -> dict[str, Any]:
+        selected_path = str(pathlib.Path(workspace_path or pathlib.Path.cwd()).expanduser().resolve())
+        return self._request(
+            "/api/auth/setup",
+            method="POST",
+            payload={
+                "username": username,
+                "displayName": display_name,
+                "password": password,
+                "confirmPassword": confirm_password if confirm_password is not None else password,
+                "settings": {
+                    "workspacePath": selected_path,
+                    "theme": theme,
+                    "sessionTimeoutMinutes": session_timeout_minutes,
+                },
+            },
+        )
+
+    def login(self, username: str, password: str) -> dict[str, Any]:
+        return self._request(
+            "/api/auth/login",
+            method="POST",
+            payload={"username": username, "password": password},
+        )
+
+    def logout(self) -> dict[str, Any]:
+        result = self._request("/api/auth/logout", method="POST", payload={})
+        self.cookie_jar.clear()
+        if self.cookie_file:
+            try:
+                self.cookie_file.unlink()
+            except FileNotFoundError:
+                pass
+        return result
+
+    def me(self) -> dict[str, Any]:
+        return self._request("/api/auth/me")
+
+    def overview(self) -> dict[str, Any]:
+        return self._request("/api/overview")
+
+    def settings(self) -> dict[str, Any]:
+        return self._request("/api/settings")["settings"]
+
+    def update_settings(self, **settings: Any) -> dict[str, Any]:
+        return self._request("/api/settings", method="PUT", payload=settings)["settings"]
+
+    def plan(
+        self,
+        *,
+        profile: str = "standard",
+        timeout: int = 120,
+        retries: int = 0,
+        only: list[str] | None = None,
+    ) -> dict[str, Any]:
+        query = urllib.parse.urlencode({
+            "profile": profile,
+            "timeout": timeout,
+            "retries": retries,
+            **({"only": ",".join(only)} if only else {}),
+        })
+        return self._request("/api/engine/plan?" + query)
+
+    def run_verification(
+        self,
+        *,
+        profile: str = "standard",
+        timeout_seconds: int = 120,
+        retries: int = 0,
+        only: list[str] | None = None,
+    ) -> dict[str, Any]:
+        return self._request(
+            "/api/verification-runs",
+            method="POST",
+            payload={
+                "profile": profile,
+                "timeoutSeconds": timeout_seconds,
+                "retries": retries,
+                **({"only": ",".join(only)} if only else {}),
+            },
+        )["run"]
+
+    def runs(self) -> list[dict[str, Any]]:
+        return self._request("/api/verification-runs").get("runs", [])
+
+    def traces(self, limit: int = 20) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 100:
+            raise ValueError("limit must be between 1 and 100.")
+        return self._request("/api/traces?limit=" + str(limit)).get("traces", [])
+
+    def trace(self, trace_id: str) -> dict[str, Any]:
+        return self._request("/api/traces/" + urllib.parse.quote(trace_id, safe="-"))["trace"]
+
+    def deployment_plan(self) -> dict[str, Any]:
+        return self._request("/api/deployment/plan")
+
+    def scripts(self) -> list[dict[str, Any]]:
+        return self._request("/api/tasks").get("scripts", [])
+
+    def run_script(
+        self,
+        name: str,
+        *,
+        confirmed: bool = False,
+        timeout_seconds: int = 600,
+        retries: int = 0,
+    ) -> dict[str, Any]:
+        if not confirmed:
+            raise ValueError("Set confirmed=True after reviewing the declared script command.")
+        return self._request(
+            "/api/tasks/run",
+            method="POST",
+            payload={
+                "name": name,
+                "confirmed": True,
+                "timeoutSeconds": timeout_seconds,
+                "retries": retries,
+            },
+        )["run"]
+
+    def ai_status(self) -> dict[str, Any]:
+        return self._request("/api/ai/status")
+
+    def ai_explain(self, model: str, prompt: str) -> str:
+        result = self._request(
+            "/api/ai/explain",
+            method="POST",
+            payload={"model": model, "prompt": prompt},
+        )
+        return str(result.get("response", ""))
