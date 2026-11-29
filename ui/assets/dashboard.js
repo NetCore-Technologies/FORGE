@@ -117,14 +117,23 @@
   }
 
   async function exportCurrentPlan() {
-    const options = state.planner || { profile: 'standard', timeout: 120, retries: 0, concurrency: 1 };
+    const form = $('#planner-form');
+    const options = form ? {
+      profile: form.elements.profile.value,
+      timeout: Number(form.elements.timeout.value),
+      retries: Number(form.elements.retries.value),
+      concurrency: Number(form.elements.concurrency.value),
+    } : (state.planner || { profile: 'standard', timeout: 120, retries: 0, concurrency: 1 });
+    const selected = form
+      ? $('input[name="selected-check"]:checked').map((input) => input.value)
+      : [];
+    if (form && !selected.length) throw new Error('Select at least one discovered check to export.');
     const query = new URLSearchParams({
       profile: options.profile || 'standard',
       timeout: String(options.timeout || 120),
       retries: String(options.retries || 0),
       concurrency: String(options.concurrency || 1),
     });
-    const selected = $$('input[name="selected-check"]:checked').map((input) => input.value);
     if (selected.length) query.set('only', selected.join(','));
     const result = await api('/api/export/plan?' + query.toString());
     downloadTextFile(result.filename, result.content, result.contentType);
