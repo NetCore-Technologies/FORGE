@@ -430,7 +430,7 @@ test('async verification scheduler enforces its worker cap and preserves discove
   const f = fixture();
   let active = 0;
   let maximumActive = 0;
-  const spawn = (_command, args) => {
+  const spawn = () => {
     const child = new EventEmitter();
     child.pid = undefined;
     child.kill = () => true;
