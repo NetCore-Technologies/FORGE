@@ -1405,7 +1405,8 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           io.stdout.write('FORGE saved execution profiles · ' + profiles.length + '/50\n');
           for (const item of profiles) {
             io.stdout.write('  ' + item.name + ' · ' + item.profile + ' · ' + item.only.length
-              + ' check(s) · ' + item.timeoutSeconds + 's · retries ' + item.retries + '\n');
+              + ' check(s) · ' + item.timeoutSeconds + 's · retries ' + item.retries
+              + ' · workers ' + (item.concurrency || 1) + '\n');
             if (item.description) io.stdout.write('    ' + item.description + '\n');
           }
         }
@@ -1414,7 +1415,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       if (action === 'save') {
         const name = positionals.shift();
         if (!name || positionals.length > 1) {
-          throw new Error('usage: forge profiles save NAME [directory] [--profile quick|standard|release] [--timeout SECONDS] [--retries N] [--only CHECK,...]');
+          throw new Error('usage: forge profiles save NAME [directory] [--profile quick|standard|release] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--only CHECK,...]');
         }
         const baseProfile = flags.profile || 'standard';
         const timeoutSeconds = Number(flags.timeout === undefined ? 120 : flags.timeout);
