@@ -52,7 +52,8 @@ less forge-install-apt.sh
 sudo env FORGE_APT_KEY_SHA256='@@FORGE_APT_KEY_SHA256@@' \
   FORGE_APT_KEY_FINGERPRINT='@@FORGE_APT_KEY_FINGERPRINT@@' \
   bash forge-install-apt.sh</pre></div></div></article>
-<article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download forge_0.0.1_all.deb from the release. Verify SHA256SUMS and the detached .asc signature before installation.</p><div class="terminal-window"><pre>sha256sum --check SHA256SUMS
+<article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download forge_0.0.1_all.deb from the release. Verify the extra-asset manifest and the detached .asc signature before installation.</p><div class="terminal-window"><pre>gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
+sha256sum --check SHA256SUMS-extra
 gpg --verify forge_0.0.1_all.deb.asc forge_0.0.1_all.deb
 sudo apt install ./forge_0.0.1_all.deb</pre></div></div></article>
 </div>
@@ -79,13 +80,15 @@ forge --version</pre></div>
 <div class="section-head"><div class="eyebrow">05 / VERIFY BEFORE INSTALL</div><h2>Trust the bytes.<br><span class="gradient-text">Not just the download.</span></h2><p>Release downloads include a SHA-256 manifest, detached OpenPGP signatures, the public signing key, and an SPDX software bill of materials.</p></div>
 <div class="principle-grid">
 <article class="feature-card"><span class="feature-index">01 / IDENTITY</span><h3>Check the fingerprint</h3><p>Compare the full signing-key fingerprint with the fingerprint published by FORGE through a separate trusted channel.</p></article>
-<article class="feature-card"><span class="feature-index">02 / SIGNATURE</span><h3>Verify the manifest</h3><p>Use GPG to verify SHA256SUMS.asc against SHA256SUMS before hashing the downloaded files.</p></article>
-<article class="feature-card"><span class="feature-index">03 / INTEGRITY</span><h3>Check every asset</h3><p>Use sha256sum --check SHA256SUMS and verify each file's own detached signature when provided.</p></article>
+<article class="feature-card"><span class="feature-index">02 / SIGNATURE</span><h3>Verify the manifest</h3><p>Verify SHA256SUMS.asc and SHA256SUMS-extra.asc separately; each signed manifest covers its own set of release files.</p></article>
+<article class="feature-card"><span class="feature-index">03 / INTEGRITY</span><h3>Check every asset</h3><p>Run sha256sum --check on both manifests, then verify each file's detached signature when provided.</p></article>
 </div>
 <div class="terminal-window wide"><pre>gpg --import forge-release-signing-public-key.asc
 gpg --fingerprint
 gpg --verify SHA256SUMS.asc SHA256SUMS
-sha256sum --check SHA256SUMS</pre></div>
+sha256sum --check SHA256SUMS
+gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
+sha256sum --check SHA256SUMS-extra</pre></div>
 <p class="fine-print">A mathematically valid signature is trusted only when its signing fingerprint matches the independently pinned FORGE release key.</p>
 </section>
 <section class="section">
