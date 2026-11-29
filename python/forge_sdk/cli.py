@@ -91,6 +91,7 @@ def build_parser() -> argparse.ArgumentParser:
     save_profile.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
     save_profile.add_argument("--timeout", type=int, default=120)
     save_profile.add_argument("--retries", type=int, default=0)
+    save_profile.add_argument("--concurrency", type=int, choices=range(1, 9), default=1, help="Maximum checks running in parallel (1–8)")
     save_profile.add_argument("--only", action="append", metavar="CHECK", help="Include one discovered check (repeat to select multiple)")
     run_profile = profile_commands.add_parser("run", help="Run a saved execution profile")
     run_profile.add_argument("name")
@@ -223,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
                     profile=args.profile,
                     timeout_seconds=args.timeout,
                     retries=args.retries,
+                    concurrency=args.concurrency,
                     only=args.only,
                 ))
             elif args.profiles_action == "delete":
