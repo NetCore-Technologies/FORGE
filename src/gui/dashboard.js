@@ -7,6 +7,9 @@
   let languageInventory = [];
   let latestPlan = [];
   let refreshInFlight = false;
+  let activeRunId = null;
+  let runPollTimer = null;
+  let runPollInFlight = false;
 
   function notify(message) {
     toast.textContent = message;
@@ -249,6 +252,7 @@
     el('plan-check-count').textContent = String(count).padStart(2, '0');
     el('plan-execute-command').textContent = data.executeCommand || 'forge verify . --profile ' + data.profile;
     el('copy-plan').disabled = count === 0;
+    if (!activeRunId) el('run-verification').disabled = count === 0;
     if (!count) {
       root.append(node('p', 'empty-state', 'No checks are declared for this project profile.'));
       return;
@@ -266,6 +270,174 @@
       row.append(number, details, copy);
       root.append(row);
     });
+  }
+
+  const terminalRunStates = new Set(['passed', 'failed', 'cancelled', 'error']);
+
+  function renderVerificationRun(run) {
+    const status = el('run-status');
+    const detail = el('run-detail');
+    const count = el('run-count');
+    const fill = el('run-progress-fill');
+    const track = el('run-progress-track');
+    const root = el('run-checks');
+    root.replaceChildren();
+    if (!run) {
+      status.textContent = 'READY';
+      status.className = 'run-state';
+      detail.textContent = 'No verification has been run from this Control Center yet.';
+      count.textContent = '0/0';
+      fill.style.width = '0%';
+      track.setAttribute('aria-valuenow', '0');
+      root.append(node('p', 'empty-state', 'Preview the commands, then start a local run.'));
+      el('run-verification').disabled = latestPlan.length === 0;
+      el('cancel-verification').disabled = true;
+      return;
+    }
+    const active = !terminalRunStates.has(run.status);
+    const completed = Number(run.completed || 0);
+    const total = Number(run.total || 0);
+    const percent = total ? Math.round(completed / total * 100) : 0;
+    status.textContent = String(run.status || 'unknown').toUpperCase();
+    status.className = 'run-state run-state-' + run.status;
+    count.textContent = completed + '/' + total;
+    fill.style.width = percent + '%';
+    track.setAttribute('aria-valuenow', String(percent));
+    const started = run.startedAt ? formatTime(run.startedAt) : 'Queued';
+    detail.textContent = (run.profile || 'standard').toUpperCase() + ' PROFILE · '
+      + (run.activeCheck ? 'RUNNING ' + run.activeCheck : started)
+      + (run.evidenceSaved ? ' · EVIDENCE SAVED' : '');
+    (run.checks || []).forEach((check, index) => {
+      const row = node('div', 'run-step run-step-' + check.status);
+      const marker = node('span', 'run-step-marker',
+        check.status === 'passed' ? '✓'
+          : check.status === 'running' ? '↻'
+            : check.status === 'failed' || check.status === 'error' ? '!'
+              : check.status === 'cancelled' ? '×' : String(index + 1).padStart(2, '0'));
+      const description = node('div', 'run-step-description');
+      description.append(node('b', '', check.name));
+      const timing = [];
+      if (check.durationMs) timing.push((check.durationMs / 1000).toFixed(1) + 's');
+      if (check.attempts > 1) timing.push(check.attempts + ' attempts');
+      if (check.errorCode) timing.push(check.errorCode);
+      if (check.error) timing.push(check.error);
+      if (timing.length) description.append(node('small', '', timing.join(' · ')));
+      row.append(marker, description, node('em', '', String(check.status || 'queued').toUpperCase()));
+      root.append(row);
+    });
+    if (run.error) root.append(node('p', 'run-warning', run.error));
+    if (run.evidenceWarning) root.append(node('p', 'run-warning', 'Run finished, but evidence could not be saved: ' + run.evidenceWarning));
+    if (!run.checks || !run.checks.length) root.append(node('p', 'empty-state', 'No checks were included in this run.'));
+    el('run-verification').disabled = active || latestPlan.length === 0;
+    el('cancel-verification').disabled = !active;
+  }
+
+  function scheduleRunPoll(runId, milliseconds = 800) {
+    window.clearTimeout(runPollTimer);
+    runPollTimer = window.setTimeout(() => { void pollVerificationRun(runId); }, milliseconds);
+  }
+
+  async function pollVerificationRun(runId) {
+    if (runPollInFlight || !runId) return;
+    runPollInFlight = true;
+    try {
+      const response = await fetch('/api/verification-runs/' + encodeURIComponent(runId), {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Verification status request failed');
+      const run = data.run;
+      renderVerificationRun(run);
+      if (!terminalRunStates.has(run.status)) {
+        activeRunId = runId;
+        scheduleRunPoll(runId, document.hidden ? 1800 : 700);
+      } else {
+        activeRunId = null;
+        window.clearTimeout(runPollTimer);
+        await refresh();
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not retrieve verification progress');
+      if (activeRunId === runId) scheduleRunPoll(runId, 1800);
+    } finally {
+      runPollInFlight = false;
+    }
+  }
+
+  async function loadLatestRun() {
+    try {
+      const response = await fetch('/api/verification-runs', {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error('Verification history request failed');
+      const data = await response.json();
+      const latest = (data.runs || [])[0] || null;
+      renderVerificationRun(latest);
+      if (latest && !terminalRunStates.has(latest.status)) {
+        activeRunId = latest.id;
+        scheduleRunPoll(latest.id, 250);
+      }
+    } catch {
+      renderVerificationRun(null);
+    }
+  }
+
+  async function startVerification() {
+    const button = el('run-verification');
+    if (button.disabled) return;
+    button.disabled = true;
+    el('cancel-verification').disabled = true;
+    el('run-status').textContent = 'STARTING';
+    el('run-detail').textContent = 'Submitting the selected verification profile…';
+    try {
+      const only = el('plan-only').value.trim();
+      const payload = {
+        profile: el('plan-profile').value,
+        timeoutSeconds: Number(el('plan-timeout').value),
+        retries: Number(el('plan-retries').value),
+        only: only || null,
+      };
+      const response = await fetch('/api/verification-runs', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not start verification');
+      activeRunId = data.run.id;
+      renderVerificationRun(data.run);
+      scheduleRunPoll(activeRunId, 250);
+      notify('Local verification started');
+    } catch (error) {
+      el('run-status').textContent = 'NOT STARTED';
+      el('run-detail').textContent = error instanceof Error ? error.message : 'Verification could not start';
+      button.disabled = latestPlan.length === 0;
+      notify(error instanceof Error ? error.message : 'Could not start verification');
+    }
+  }
+
+  async function cancelVerification() {
+    if (!activeRunId) return;
+    const button = el('cancel-verification');
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/verification-runs/' + encodeURIComponent(activeRunId) + '/cancel', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Could not cancel verification');
+      renderVerificationRun(data.run);
+      scheduleRunPoll(activeRunId, 250);
+      notify('Cancellation requested');
+    } catch (error) {
+      button.disabled = false;
+      notify(error instanceof Error ? error.message : 'Could not cancel verification');
+    }
   }
 
   async function previewPlan() {
@@ -371,6 +543,8 @@
   });
   el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
   el('preview-plan').addEventListener('click', previewPlan);
+  el('run-verification').addEventListener('click', startVerification);
+  el('cancel-verification').addEventListener('click', cancelVerification);
   el('plan-profile').addEventListener('change', previewPlan);
   el('plan-timeout').addEventListener('change', previewPlan);
   el('plan-retries').addEventListener('change', previewPlan);
@@ -393,8 +567,13 @@
   activateNavigation();
   refresh();
   previewPlan();
+  renderVerificationRun(null);
+  loadLatestRun();
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refresh();
+    if (!document.hidden) {
+      refresh();
+      if (activeRunId) scheduleRunPoll(activeRunId, 100);
+    }
   });
   window.setInterval(() => {
     if (!document.hidden) refresh();
