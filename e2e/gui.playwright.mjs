@@ -248,7 +248,11 @@ try {
   await page.locator('.trace-row').first().click();
   await page.locator('.event-stream').waitFor();
   assert.match(await page.locator('#trace-detail').innerText(), /engine\.run\.completed/);
-  await page.locator('#trace-baseline option').nth(1).waitFor();
+  await page.waitForFunction(() => (
+    document.querySelectorAll('#trace-baseline option').length >= 2
+  ), null, { timeout: 10000 });
+  assert.ok(await page.locator('#trace-baseline option').count() >= 2,
+    'the trace explorer must expose two persisted runs for comparison');
   await page.locator('#trace-candidate').selectOption({ index: 0 });
   await page.locator('#trace-baseline').selectOption({ index: 1 });
   await page.locator('#trace-max-runtime-increase').fill('10000');
