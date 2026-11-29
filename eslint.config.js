@@ -4,8 +4,11 @@ export default [{
     ecmaVersion: 'latest',
     sourceType: 'module',
     globals: {
+      AbortController: 'readonly',
       Buffer: 'readonly',
+      Response: 'readonly',
       URL: 'readonly',
+      setImmediate: 'readonly',
       console: 'readonly',
       document: 'readonly',
       fetch: 'readonly',
