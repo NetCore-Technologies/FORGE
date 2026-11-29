@@ -49,8 +49,8 @@ curl --fail --location --proto '=https' --tlsv1.2 \
 less forge-install-apt.sh
 
 # Supply the exact pins shown in apt/key-info.json
-sudo env FORGE_APT_KEY_SHA256='&lt;published-key-sha256&gt;' \
-  FORGE_APT_KEY_FINGERPRINT='&lt;published-full-fingerprint&gt;' \
+sudo env FORGE_APT_KEY_SHA256='@@FORGE_APT_KEY_SHA256@@' \
+  FORGE_APT_KEY_FINGERPRINT='@@FORGE_APT_KEY_FINGERPRINT@@' \
   bash forge-install-apt.sh</pre></div></div></article>
 <article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download forge_0.0.1_all.deb from the release. Verify SHA256SUMS and the detached .asc signature before installation.</p><div class="terminal-window"><pre>sha256sum --check SHA256SUMS
 gpg --verify forge_0.0.1_all.deb.asc forge_0.0.1_all.deb
