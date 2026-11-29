@@ -949,6 +949,51 @@
     }
   }
 
+  async function executeCliCommand(form) {
+    const data = new FormData(form);
+    const action = String(data.get('action') || '');
+    const profile = String(data.get('profile') || 'standard');
+    const timeoutSeconds = Math.min(1800, Math.max(1, Number(data.get('timeout')) || 120));
+    const tool = String(data.get('tool') || '').trim();
+    if (action === 'engine-run' && !window.confirm(
+      'Run the selected FORGE checks in this workspace? Project test/build commands may execute.'
+    )) return;
+    const button = form.querySelector('button[type="submit"]');
+    const target = $('#cli-command-output');
+    if (button) { button.disabled = true; button.textContent = 'EXECUTING…'; }
+    if (target) { target.hidden = false; target.textContent = 'Starting local FORGE CLI…'; }
+    try {
+      const result = await api('/api/cli/execute', {
+        method: 'POST',
+        body: {
+          action,
+          profile,
+          timeoutSeconds,
+          ...(action === 'policy-evaluate' ? { tool } : {}),
+          ...(action === 'engine-run' ? { confirmed: true } : {}),
+        },
+      });
+      const sections = [
+        'forge ' + action,
+        'Exit code: ' + result.exitCode,
+        result.stdout || '',
+        result.stderr ? '\\n[stderr]\\n' + result.stderr : '',
+        result.outputTruncated ? '\\n[output truncated at the safety limit]' : '',
+      ].filter(Boolean);
+      if (target) target.textContent = sections.join('\\n');
+      notify(result.status === 'passed' ? 'FORGE command completed.' : 'FORGE command exited with code ' + result.exitCode,
+        result.status === 'passed' ? 'success' : 'error');
+      if (action === 'engine-run') {
+        await refresh();
+      }
+    } catch (error) {
+      if (target) target.textContent = error.message;
+      notify(error.message, 'error');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'RUN FORGE COMMAND ↗'; }
+    }
+  }
+
   function renderCli() {
     const commands = [
       ['Start Control Center', 'forge gui'],
@@ -972,9 +1017,21 @@
       ['Evaluate a guardrail', 'forge guard check --tool filesystem.read'],
       ['Link the local command', 'npm run link:cli'],
     ];
-    pageContent.innerHTML = pageHeader('09 / TERMINAL', 'CLI commands', 'The GUI and CLI use the same project engine, policy layer and local evidence store.')
+    const actions = [
+      ['doctor', 'Runtime diagnostics'],
+      ['inspect', 'Workspace inspection'],
+      ['backends', 'Detected verification adapters'],
+      ['engine-plan', 'Infer execution plan'],
+      ['engine-run', 'Run execution engine (confirmation required)'],
+      ['engine-deploy', 'Deployment preflight (no publishing)'],
+      ['trace-list', 'List recent traces'],
+      ['policy-show', 'Show guardrail policy'],
+      ['policy-evaluate', 'Evaluate a tool policy'],
+    ];
+    pageContent.innerHTML = pageHeader('09 / TERMINAL', 'CLI commands', 'Run a curated set of native FORGE CLI operations against the selected workspace. No browser-supplied shell text is executed.')
+      + panel('Live FORGE command runner', 'LOCAL EXECUTION', '<form id="cli-command-form" class="settings-form"><label>COMMAND<select name="action">' + actions.map(([id,label]) => '<option value="' + id + '">' + escapeHtml(label) + '</option>').join('') + '</select></label><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="120"></label></div><label>TOOL IDENTIFIER <input name="tool" maxlength="128" placeholder="filesystem.read (policy evaluation only)"></label><p class="panel-copy">Only the operations listed here can run. Execution uses argv directly with no shell; project checks require a second confirmation before starting.</p><button type="submit" class="button button-primary">RUN FORGE COMMAND ↗</button></form><pre id="cli-command-output" class="cli-run-output" hidden aria-live="polite"></pre>')
       + '<section class="panel"><div class="eyebrow">FORGE COMMAND REFERENCE</div><h2>Run from your project root</h2><div class="cli-list">' + commands.map(([label, command]) => '<div class="cli-row"><div><strong>' + escapeHtml(label) + '</strong>' + commandBox(command) + '</div></div>').join('') + '</div></section>'
-      + panel('Interactive command', 'YOUR TERMINAL', '<p class="panel-copy">Use the terminal for advanced flags, shell composition and commands that are not exposed in the GUI yet. The GUI never evaluates arbitrary shell text submitted through a browser input.</p><code class="path-code">cd ' + escapeHtml(state.settings.workspacePath) + '</code>');
+      + panel('Advanced interactive terminal', 'YOUR TERMINAL', '<p class="panel-copy">Use your system terminal for advanced flags and custom shell composition. The browser runner intentionally does not accept arbitrary commands or shell expressions.</p><code class="path-code">cd ' + escapeHtml(state.settings.workspacePath) + '</code>');
   }
 
   function renderPython() {
@@ -1445,7 +1502,10 @@
   pageContent.addEventListener('submit', async (event) => {
     const form = event.target;
     try {
-      if (form.id === 'planner-form') {
+      if (form.id === 'cli-command-form') {
+        event.preventDefault();
+        await executeCliCommand(form);
+      } else if (form.id === 'planner-form') {
         event.preventDefault();
         const data = new FormData(form);
         state.planner = {

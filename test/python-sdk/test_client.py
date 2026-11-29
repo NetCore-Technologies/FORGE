@@ -327,7 +327,7 @@ class ForgeClientTests(unittest.TestCase):
         client = ForgeClient()
         client._request = Mock(side_effect=[
             {"tool": "filesystem.read", "allowed": False},
-            {"default": "deny", "allow": ["filesystem.read"], "deny": []},
+            {"policy": {"default": "deny", "allow": ["filesystem.read"], "deny": []}},
         ])
         decision = client.evaluate_policy("filesystem.read")
         self.assertFalse(decision["allowed"])

@@ -7,6 +7,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
+import { main as runForgeCli } from './cli.js';
 import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
@@ -587,6 +588,47 @@ function publicRun(run) {
   };
 }
 
+const GUI_CLI_ACTIONS = Object.freeze([
+  { id: 'doctor', label: 'Runtime diagnostics', description: 'Inspect Node.js, operating system and local runtime readiness.' },
+  { id: 'inspect', label: 'Workspace inspection', description: 'Audit the selected workspace and its project manifests.' },
+  { id: 'backends', label: 'Detected verification adapters', description: 'List project-aware checks for a selected profile.' },
+  { id: 'engine-plan', label: 'Infer execution plan', description: 'Build the execution plan without running checks.' },
+  { id: 'engine-run', label: 'Run execution engine', description: 'Execute selected project checks and write a trace; explicit confirmation required.' },
+  { id: 'engine-deploy', label: 'Deployment preflight', description: 'Inspect release and APT gates without publishing.' },
+  { id: 'trace-list', label: 'List execution traces', description: 'Read recent local execution evidence.' },
+  { id: 'policy-show', label: 'Show guardrail policy', description: 'Display the active local allow/deny policy.' },
+  { id: 'policy-evaluate', label: 'Evaluate a tool policy', description: 'Check whether one tool is permitted by local policy.' },
+]);
+
+function createCliOutputCapture(maximumBytes = 1024 * 1024) {
+  let output = '';
+  let bytes = 0;
+  let truncated = false;
+  return {
+    write(chunk) {
+      const value = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+      const remaining = maximumBytes - bytes;
+      if (remaining <= 0) {
+        truncated = true;
+        return false;
+      }
+      const encoded = Buffer.from(value, 'utf8');
+      if (encoded.length > remaining) {
+        output += encoded.subarray(0, remaining).toString('utf8');
+        bytes = maximumBytes;
+        truncated = true;
+        return false;
+      }
+      output += value;
+      bytes += encoded.length;
+      return true;
+    },
+    read() {
+      return { output, truncated };
+    },
+  };
+}
+
 export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
   if (typeof fetchImplementation !== 'function') throw new TypeError('A fetch implementation is required.');
   const controller = new globalThis.AbortController();
@@ -1026,6 +1068,80 @@ export function createGuiServer(projectRoot, options = {}) {
             allow: policy.allow,
             deny: policy.deny,
           },
+        }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/cli/actions' && (method === 'GET' || method === 'HEAD')) {
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        actions: GUI_CLI_ACTIONS,
+        arbitraryShell: false,
+      }));
+      return;
+    }
+    if (pathname === '/api/cli/execute' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const allowed = new Set(['action', 'profile', 'timeoutSeconds', 'tool', 'confirmed']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported CLI runner option(s): ' + unexpected.join(', '));
+        if (typeof body.action !== 'string' || !GUI_CLI_ACTIONS.some((item) => item.id === body.action)) {
+          throw requestError(400, 'Choose a supported FORGE CLI operation.');
+        }
+        const profile = body.profile === undefined ? 'standard' : body.profile;
+        if (!['quick', 'standard', 'release'].includes(profile)) {
+          throw requestError(400, 'Profile must be quick, standard or release.');
+        }
+        const timeoutSeconds = body.timeoutSeconds === undefined ? 120 : body.timeoutSeconds;
+        if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
+          throw requestError(400, 'Timeout must be a whole number from 1 to 1800 seconds.');
+        }
+        if (body.action === 'engine-run' && body.confirmed !== true) {
+          throw requestError(400, 'Explicit confirmation is required before executing project checks.');
+        }
+        if (body.action !== 'engine-run' && body.confirmed !== undefined && typeof body.confirmed !== 'boolean') {
+          throw requestError(400, 'confirmed must be a boolean.');
+        }
+        if (body.action === 'policy-evaluate'
+          && (typeof body.tool !== 'string' || !body.tool.trim() || body.tool.length > 128)) {
+          throw requestError(400, 'A tool identifier of 1–128 characters is required.');
+        }
+
+        const argsByAction = {
+          doctor: ['doctor', '--json'],
+          inspect: ['inspect', root, '--deep', '--json'],
+          backends: ['backends', root, '--profile', profile, '--json'],
+          'engine-plan': ['engine', 'plan', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--json'],
+          'engine-run': ['engine', 'run', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--json'],
+          'engine-deploy': ['engine', 'deploy', root, '--dry-run', '--json'],
+          'trace-list': ['trace', 'list', '--format', 'json', '--limit', '50'],
+          'policy-show': ['guard', 'policy', 'show', '--json'],
+          'policy-evaluate': ['guard', 'check', '--tool', body.tool, '--json'],
+        };
+        const stdout = createCliOutputCapture();
+        const stderr = createCliOutputCapture(256 * 1024);
+        const exitCode = await runForgeCli(argsByAction[body.action], {
+          cwd: root,
+          stdout,
+          stderr,
+        });
+        const out = stdout.read();
+        const err = stderr.read();
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          action: body.action,
+          exitCode,
+          status: exitCode === 0 ? 'passed' : 'failed',
+          stdout: out.output,
+          stderr: err.output,
+          outputTruncated: out.truncated || err.truncated,
+          executed: true,
+          shellUsed: false,
         }));
       } catch (cause) {
         request.resume();

@@ -502,3 +502,5 @@ textarea{min-height:110px;resize:vertical;font:11px/1.7 var(--mono)}
 .comparison-empty{padding:8px 9px;color:var(--muted-2);font:8px var(--mono)}
 @media(max-width:850px){.trace-compare-controls{grid-template-columns:1fr 1fr}.trace-threshold-controls{grid-template-columns:1fr 1fr}.trace-compare-controls .button{grid-column:1/-1;justify-self:start}}
 @media(max-width:520px){.trace-compare-controls,.trace-threshold-controls{grid-template-columns:1fr}.comparison-summary{grid-template-columns:1fr}.comparison-check{grid-template-columns:58px minmax(0,1fr)}}
+
+.cli-run-output{white-space:pre-wrap;overflow:auto;max-height:440px;margin:18px 0 0;padding:18px;border:1px solid var(--line);border-radius:9px;background:var(--panel-alt);color:var(--ink);font:12px/1.65 var(--mono);overflow-wrap:anywhere;animation:slide-in .2s ease-out}
