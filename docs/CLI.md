@@ -39,6 +39,9 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge credentials add LABEL` | Add an encrypted credential using hidden password and secret prompts |
 | `forge credentials reveal ID` / `delete ID` | Reveal or remove one vault entry after re-authentication |
 | `forge gui [directory] [--port N]` | Start the authenticated local multi-page Control Center |
+| `forge ai infer --model MODEL --prompt TEXT [--system TEXT] [--timeout SECONDS] [--json]` | Run bounded inference through local Ollama and report generation telemetry |
+| `forge ai evaluate --model MODEL --cases FILE [--minimum-score 0..100] [--concurrency 1..4] [--json]` | Evaluate a JSON benchmark dataset and return a quality-gate exit code |
+| `forge ai plan --model MODEL --goal TEXT [--profile ...] [--json]` | Draft a verification plan from trusted discovered checks for human review |
 | `forge verify [directory] [--profile quick|standard|release] [--concurrency 1..8] [--junit FILE] [--json]` | Run discovered language-aware project checks with a bounded worker pool |
 | `forge engine plan [directory] [--concurrency 1..8]` / `forge engine run [directory] [--concurrency 1..8]` | Preview or run the traced quality-gate engine with a bounded worker pool |
 | `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
@@ -52,6 +55,43 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge trace prune [--keep N]` | Safely retain the newest N event records |
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
+
+## Local model inference and evaluation
+
+FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.
+
+~~~bash
+forge ai infer --model qwen2.5-coder:7b --prompt "Explain this failing test" --timeout 60
+forge ai infer --model qwen2.5-coder:7b --system "Be concise" --prompt "Summarise this trace" --temperature 0.2 --max-tokens 512 --json
+~~~
+
+A benchmark dataset is a JSON array containing 1–50 cases. Each case has a unique short `id`, a `prompt`, an `expected` response, and an optional `match` mode (`exact`, `contains` or `starts-with`). Matching is case-insensitive by default; set `caseSensitive` to `true` when required.
+
+~~~json
+[
+  {
+    "id": "readiness-marker",
+    "prompt": "Reply with exactly FORGE_READY.",
+    "expected": "FORGE_READY",
+    "match": "exact"
+  },
+  {
+    "id": "structured-response",
+    "prompt": "Return a JSON object containing ok=true.",
+    "expected": "\"ok\":true",
+    "match": "contains"
+  }
+]
+~~~
+
+Run the dataset against a locally installed model:
+
+~~~bash
+forge ai evaluate --model qwen2.5-coder:7b --cases ./benchmarks/smoke.json --minimum-score 90 --concurrency 2
+forge ai evaluate --model qwen2.5-coder:7b --cases ./benchmarks/smoke.json --json
+~~~
+
+Evaluation reports per-case outcomes, score, average/P50/P95 latency and a thresholded quality gate. The command exits with status 0 when the gate passes and 1 when it fails. Evaluation inputs and outputs are not saved to the execution trace journal. The score measures only the cases and matching rules in the supplied dataset; it is not a general model-safety or factuality certification.
 
 ## Product roadmap
 
