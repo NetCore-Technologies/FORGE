@@ -636,7 +636,7 @@
 
   async function refreshProfileChecks(form) {
     if (!(form instanceof HTMLFormElement) || form.id !== 'execution-profile-form') return;
-    const previouslySelected = new Set($('input[name="profile-check"]:checked', form).map((input) => input.value));
+    const previouslySelected = new Set($$('input[name="profile-check"]:checked', form).map((input) => input.value));
     const timeout = Number(form.elements.timeoutSeconds.value) || 120;
     const retries = Number(form.elements.retries.value) || 0;
     const concurrency = Number(form.elements.concurrency.value) || 1;
@@ -718,7 +718,7 @@
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) throw new Error('Execution profile form is unavailable.');
     const data = new FormData(form);
-    const only = $('input[name="profile-check"]:checked', form).map((input) => input.value);
+    const only = $$('input[name="profile-check"]:checked', form).map((input) => input.value);
     if (!only.length) throw new Error('Select at least one discovered check.');
     if (only.length > 100) throw new Error('A saved execution profile can include at most 100 checks.');
     const name = String(data.get('name') || '');
@@ -1822,8 +1822,8 @@
         await startVerification();
       } else if (action === 'profile-select-all') {
         const form = $('#execution-profile-form');
-        if (form) $('input[name="profile-check"]', form).forEach((input, index) => { input.checked = index < 100; });
-        if (form && $('input[name="profile-check"]', form).length > 100) notify('Selected the first 100 discovered checks. A saved profile is limited to 100.', 'info');
+        if (form) $$('input[name="profile-check"]', form).forEach((input, index) => { input.checked = index < 100; });
+        if (form && $$('input[name="profile-check"]', form).length > 100) notify('Selected the first 100 discovered checks. A saved profile is limited to 100.', 'info');
       } else if (action === 'edit-profile') {
         await editSavedProfile(actionElement.dataset.name);
       } else if (action === 'cancel-profile-edit') {
