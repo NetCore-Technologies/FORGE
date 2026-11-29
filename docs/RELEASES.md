@@ -32,6 +32,18 @@ npm run verify:artifacts -- dist
 ```
 
 
+## Release artifact security gates
+
+The protected GitHub Release workflow applies three independent checks to the exact release inputs before generating checksums, detached signatures or publication assets:
+
+1. **Dependency vulnerability gate:** `npm audit --json` is evaluated against the generated SPDX SBOM. The gate validates audit summary totals, severity values and package-to-SBOM membership. High and critical findings block the release by default; lower severities remain visible in the report.
+2. **SPDX licence policy:** `support/license-policy.json` is the reviewed release allowlist and denylist. The gate parses SPDX `AND`, `OR`, parentheses and `WITH` expressions. Unknown identifiers, undeclared licences, denied terms and unapproved exceptions block the release. An `OR` expression is acceptable when at least one explicit alternative is allowed; all `AND` terms must be allowed.
+3. **Artifact malware scan:** ClamAV definitions are refreshed on the release runner before the npm archive, Debian package and installer directory trees are scanned. A detected threat, missing scanner, missing definitions, timeout or scanner error fails closed. Symlinked or non-regular artifact entries are rejected before scanning.
+
+The vulnerability and licence reports, plus the malware scan report, are written to the runner's temporary directory rather than included in the distributable archive. Scanner output does not grant release approval or enable publication. These gates run only inside the already protected release workflow.
+
+Run the deterministic policy tests locally with `node --test test/sbom-vulnerability-gate.test.js test/license-policy.test.js test/artifact-malware.test.js`. The malware scanner integration itself requires ClamAV and an updated local virus database; use `node scripts/scan-release-artifacts.js --directory dist --directory release-assets --report /tmp/forge-malware-report.json` after building release artifacts.
+
 ## Cross-platform package archive verification
 
 The cross-platform-archive CI job builds the npm package archive independently on Linux, macOS and Windows. Each runner checks the gzip/tar structure without extracting files, validates POSIX checksums and package identity, and compares every archived file with the npm pack dry-run JSON manifest produced on that runner.
