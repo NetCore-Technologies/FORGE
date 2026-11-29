@@ -771,6 +771,10 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
       io.stdout.write('FORGE verification plan · ' + plan.profile + ' · ' + concurrency + ' worker(s)\n');
       for (const hook of [...result.hooks.preVerification, ...result.hooks.postVerification]) io.stdout.write('  HOOK  ' + hook.name + ' · ' + hook.command + ' ' + hook.args.join(' ') + '\n');
       for (const step of result.checks) io.stdout.write('  ' + step.name.padEnd(18) + ' ' + step.command + ' ' + step.args.join(' ') + ' · ' + Math.ceil(step.timeoutMs / 1000) + 's timeout\n');
+      if (result.manifest.applied) io.stdout.write('Workspace manifest applied: ' + result.manifest.path + '\n');
+      if (result.prerequisiteChecks.length) {
+        io.stdout.write('Automatically included prerequisites: ' + result.prerequisiteChecks.join(', ') + '\n');
+      }
       io.stdout.write('Dry run only: no project commands were started.\n');
     }
     return 0;
@@ -817,6 +821,8 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     io.stdout.write(JSON.stringify({
       type: 'verification.completed', correlationId, status: result.status,
       durationMs: result.durationMs, profile: result.profile, checks: result.checks,
+      manifest: result.manifest,
+      prerequisiteChecks: result.prerequisiteChecks,
       junitReport: result.junitReport || null,
       ...(approval ? { approval } : {}),
     }) + String.fromCharCode(10));
