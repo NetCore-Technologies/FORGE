@@ -647,8 +647,8 @@
       if (id === 'discover' || id === 'infer') status = 'complete';
       else if (id === 'pre-hooks') status = hookStageStatus('preVerification');
       else if (id === 'post-hooks') status = hookStageStatus('postVerification');
-      else if (id === 'execute') status = active ? 'running' : run.status === 'passed' ? 'complete' : 'failed';
-      else if (id === 'evaluate' || id === 'trace') status = active ? 'pending' : run.status === 'passed' ? 'complete' : 'failed';
+      else if (id === 'execute') status = !run ? 'waiting' : active ? 'running' : run.status === 'passed' ? 'complete' : 'failed';
+      else if (id === 'evaluate' || id === 'trace') status = !run ? 'waiting' : active ? 'pending' : run.status === 'passed' ? 'complete' : 'failed';
       return '<div class="pipeline-stage ' + status + '"><span>' + icon + '</span><b>' + name + '</b><small>' + (status === 'complete' ? 'COMPLETE' : status === 'running' ? 'RUNNING' : status === 'failed' ? 'FAILED' : 'QUEUED') + '</small></div>';
     }).join('');
   }
