@@ -10,6 +10,49 @@ from forge_sdk.cli import build_parser
 
 
 class ForgeClientTests(unittest.TestCase):
+    def test_wait_for_run_polls_until_terminal_state_and_returns_full_result(self):
+        client = ForgeClient()
+        run_id = "7a568ef1-b76c-4237-a8d3-785bcb2d9341"
+        client._request = Mock(side_effect=[
+            {"run": {"id": run_id, "status": "queued"}},
+            {"run": {"id": run_id, "status": "running"}},
+            {"run": {"id": run_id, "status": "passed", "evaluation": {"qualityGate": True}}},
+        ])
+        from unittest.mock import patch
+        with patch("forge_sdk.client.time.sleep") as sleep:
+            result = client.wait_for_run(run_id, timeout_seconds=30, poll_interval=0.1)
+        self.assertEqual(result["status"], "passed")
+        self.assertTrue(result["evaluation"]["qualityGate"])
+        self.assertEqual(client._request.call_count, 3)
+        self.assertEqual(
+            client._request.call_args_list[0].args[0],
+            "/api/verification-runs/" + run_id,
+        )
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_wait_for_run_rejects_invalid_ids_and_unknown_states(self):
+        client = ForgeClient()
+        client._request = Mock()
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            client.run_status("../secrets")
+        client._request.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            client.wait_for_run("not-a-run")
+        client._request.assert_not_called()
+
+        client._request.return_value = {"run": {"id": "7a568ef1-b76c-4237-a8d3-785bcb2d9341", "status": "mystery"}}
+        with self.assertRaisesRegex(Exception, "unknown execution state"):
+            client.wait_for_run("7a568ef1-b76c-4237-a8d3-785bcb2d9341")
+
+    def test_python_cli_run_can_wait_or_return_queued_and_validates_timeout(self):
+        parser = build_parser()
+        waited = parser.parse_args(["run", "--profile", "quick", "--timeout", "30"])
+        self.assertFalse(waited.no_wait)
+        self.assertEqual(waited.wait_timeout, 3600)
+        immediate = parser.parse_args(["run", "--no-wait"])
+        self.assertTrue(immediate.no_wait)
+        self.assertEqual(immediate.wait_timeout, 3600)
+
     def test_client_accepts_only_explicit_ipv4_loopback_urls(self):
         client = ForgeClient("http://127.0.0.1:4820")
         self.assertEqual(client.base_url, "http://127.0.0.1:4820")
