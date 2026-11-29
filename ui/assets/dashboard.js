@@ -631,7 +631,8 @@
       const file = explorer.file;
       editor = '<div class="file-editor-header"><div><div class="eyebrow">' + escapeHtml(fileExtensionLabel(file.extension))
         + ' / ' + escapeHtml(bytes(file.size)) + '</div><h3>' + escapeHtml(file.path) + '</h3><small>SHA-256 · '
-        + escapeHtml(file.sha256) + '</small></div>' + badge(explorer.dirty ? 'pending' : 'ready', explorer.dirty ? 'UNSAVED CHANGES' : 'IN SYNC') + '</div>'
+        + escapeHtml(file.sha256) + '</small></div><div class="file-editor-tools"><button type="button" class="button button-secondary button-small" data-action="review-file-ai">ASK LOCAL AI ✳</button>'
+        + badge(explorer.dirty ? 'pending' : 'ready', explorer.dirty ? 'UNSAVED CHANGES' : 'IN SYNC') + '</div></div>'
         + '<textarea id="file-editor" class="file-editor" spellcheck="false" autocapitalize="off" autocomplete="off" '
         + 'aria-label="Edit ' + escapeHtml(file.path) + '">' + escapeHtml(explorer.draft) + '</textarea>'
         + '<div class="file-editor-actions"><span id="file-draft-state" class="muted">'
@@ -645,7 +646,10 @@
         + (explorer.preview ? '<section class="file-diff"><header><div><div class="eyebrow">CHANGE REVIEW</div><strong>'
           + explorer.preview.changedLines + ' changed line(s)</strong><small>+' + explorer.preview.addedLines
           + ' / −' + explorer.preview.removedLines + '</small></div>' + badge('pending', 'PREVIEW ONLY') + '</header>'
-          + '<pre>' + escapeHtml(explorer.preview.diff) + '</pre><p>Saving requires a separate confirmation. The original file hash is checked again before writing.</p></section>' : '');
+          + '<pre>' + escapeHtml(explorer.preview.diff) + '</pre><p>Saving requires a separate confirmation. The original file hash is checked again before writing.</p></section>' : '')
+        + (explorer.aiReview ? '<section class="file-ai-review"><header><div><div class="eyebrow">LOCAL OLLAMA / ADVISORY</div><strong>Review from ' + escapeHtml(explorer.aiReview.model) + '</strong></div>'
+          + '<button type="button" class="button button-quiet button-small" data-action="dismiss-file-ai">DISMISS</button></header>'
+          + '<pre>' + escapeHtml(explorer.aiReview.response) + '</pre><p>No changes were applied. Review the suggestions, edit the draft yourself, then preview and confirm a save.</p></section>' : '');
     }
     pageContent.innerHTML = pageHeader('14 / PROJECT MAINTENANCE', 'Workspace files', 'Inspect and edit text files in the selected project. Every edit has a diff preview, a version check and a separate save confirmation.')
       + '<section class="file-explorer-grid"><div class="panel file-tree-panel"><header class="panel-heading"><div><div class="eyebrow">PROJECT EXPLORER</div><h2>Workspace tree</h2></div><button class="icon-button" type="button" data-action="refresh-files" title="Refresh folder">↻</button></header>'
@@ -688,6 +692,42 @@
       next.draft = file.content;
     }
     renderFilesPage();
+  }
+
+  async function askFileAssistant() {
+    const explorer = state.fileExplorer;
+    if (!explorer?.file) return;
+    try {
+      const provider = await api('/api/ai/status');
+      if (provider.status !== 'online' || !provider.models.length) {
+        notify('Start Ollama locally and install a model before requesting a file review.', 'error');
+        return;
+      }
+      const clipped = explorer.file.content.slice(0, 5600);
+      const truncated = explorer.file.content.length > clipped.length;
+      const prompt = [
+        'Review the following project file for correctness, maintainability, reliability and security issues.',
+        'Do not claim to have executed it. Do not apply changes. Give concrete, minimal recommendations and, where useful, show a focused replacement snippet.',
+        'File: ' + explorer.file.path,
+        truncated ? 'Note: this file was truncated to fit the local review context.' : '',
+        '--- FILE CONTENT ---',
+        clipped,
+        '--- END FILE CONTENT ---',
+      ].filter(Boolean).join('\n\n');
+      const result = await api('/api/ai/explain', {
+        method: 'POST',
+        body: { model: provider.models[0].name, prompt },
+      });
+      explorer.aiReview = {
+        model: result.model,
+        response: result.response,
+        generatedAt: new Date().toISOString(),
+      };
+      renderFilesPage();
+      notify('Local file review completed. No files were changed.');
+    } catch (error) {
+      notify(error.message || 'Local AI review failed.', 'error');
+    }
   }
 
   async function previewFileEdit() {
@@ -998,6 +1038,13 @@
         await renderFiles(state.fileExplorer?.path || '');
       } else if (action === 'preview-file') {
         await previewFileEdit();
+      } else if (action === 'review-file-ai') {
+        await askFileAssistant();
+      } else if (action === 'dismiss-file-ai') {
+        if (state.fileExplorer) {
+          state.fileExplorer.aiReview = null;
+          renderFilesPage();
+        }
       } else if (action === 'save-file') {
         await saveFileEdit();
       } else if (action === 'discard-file') {
