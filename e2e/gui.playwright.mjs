@@ -214,6 +214,13 @@ try {
   await page.locator('.trace-row').first().click();
   await page.locator('.event-stream').waitFor();
   assert.match(await page.locator('#trace-detail').innerText(), /engine\.run\.completed/);
+  await page.locator('#trace-baseline option').nth(1).waitFor();
+  await page.locator('#trace-candidate').selectOption({ index: 0 });
+  await page.locator('#trace-baseline').selectOption({ index: 1 });
+  await page.locator('[data-action="compare-traces"]').click();
+  await page.locator('.comparison-summary').waitFor();
+  assert.match(await page.locator('#trace-comparison-result').innerText(), /QUALITY SCORE/);
+  assert.match(await page.locator('#trace-comparison-result').innerText(), /Regressions/);
 
   // AI is optional and explicitly local. CI does not need an Ollama daemon.
   await page.locator('a[data-route="/assistant"]').click();
