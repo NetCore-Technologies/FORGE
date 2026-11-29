@@ -28,3 +28,9 @@ This repository uses GitHub CodeQL **default setup**. Do not run a separate adva
 
 ## Limitations
 Legacy raw-payload webhook HMAC mode has no freshness or replay protection. Timestamped mode signs the timestamp and payload together, checks bounded clock drift and uses a local locked replay cache; it is not a distributed replay service. Policy evaluation is not process isolation. A verified container signature establishes that the immutable image digest was signed by the pinned workflow identity; it does not prove the image is vulnerability-free or safe to run. Do not treat event history as cryptographic proof of execution.
+
+
+## Local credential storage
+
+The optional credential vault stores metadata and secret values in one JSON envelope in the private Control Center state directory. The envelope uses AES-256-GCM authenticated encryption and an scrypt-derived key, with random salt and nonce values on each write. The owner password is re-entered before list, save, reveal or delete. The vault plaintext is not written to the repository or application logs. Password changes re-encrypt the vault before the old sessions are invalidated. The local GUI exposes explicit reveal only; the CLI masks password and secret input and refuses non-interactive prompting. The Python SDK sends the owner password only to the loopback API over local HTTP.
+
