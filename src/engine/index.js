@@ -117,6 +117,7 @@ export function inferExecutionPlan(projectRoot, {
   only = null,
   timeoutSeconds = 120,
   retries = 0,
+  concurrency = 1,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
@@ -124,6 +125,9 @@ export function inferExecutionPlan(projectRoot, {
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
     throw new RangeError('retries must be between 0 and 5');
+  }
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new RangeError('concurrency must be between 1 and 8');
   }
   const detected = createVerificationPlan(root, { profile });
   let steps = detected.steps;
@@ -150,6 +154,7 @@ export function inferExecutionPlan(projectRoot, {
     profile,
     timeoutSeconds,
     retries,
+    concurrency,
     stages: [
       { id: 'discover', label: 'Discover project inputs', mode: 'read-only' },
       { id: 'infer', label: 'Infer verification workflow', mode: 'deterministic' },
@@ -180,6 +185,7 @@ export async function runExecutionEngine({
   timeoutSeconds = 120,
   timeoutMs,
   retries = 0,
+  concurrency = 1,
   only = null,
   steps: suppliedSteps,
   signal,
@@ -202,12 +208,15 @@ export async function runExecutionEngine({
   const plannedTimeout = timeoutMs === undefined ? timeoutSeconds : Math.ceil(timeoutMs / 1000);
   const plan = suppliedSteps
     ? null
-    : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries });
+    : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency });
   const steps = suppliedSteps || plan.checks.map((item) => ({
     ...item,
     timeoutMs: item.timeoutMs,
     retryBudget: item.retryBudget,
   }));
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new RangeError('concurrency must be between 1 and 8');
+  }
   if (!Array.isArray(steps) || steps.length === 0 || steps.length > 500) {
     throw new TypeError('execution requires between 1 and 500 planned steps');
   }
@@ -227,7 +236,7 @@ export async function runExecutionEngine({
       traceWarning = traceWarning || (cause instanceof Error ? cause.message : String(cause));
     }
   };
-  emit('engine.run.started', { profile, source, checkCount: steps.length, startedAt });
+  emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, startedAt });
   emit('engine.stage.completed', { stage: 'discover', outcome: 'ready' });
   emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length });
   try {
@@ -235,6 +244,7 @@ export async function runExecutionEngine({
       capture: captureOutput,
       timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
       retries,
+      concurrency,
       signal,
       correlationId: traceId,
       onEvent: (event) => {
