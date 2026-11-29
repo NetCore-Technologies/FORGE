@@ -19,6 +19,11 @@ const FILES = new Map([
   ['/assets/dashboard.js', ['assets/dashboard.js', 'text/javascript; charset=utf-8']],
   ['/assets/forge-mark.svg', ['assets/forge-mark.svg', 'image/svg+xml']],
 ]);
+const APP_ROUTES = new Set([
+  '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
+  '/guardrails', '/activity', '/scripts', '/cli', '/python', '/assistant',
+  '/installations', '/settings',
+]);
 
 function readBoundedFile(file, maxBytes) {
   let descriptor;
@@ -542,7 +547,16 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/auth/setup' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
+        if (body.settings && typeof body.settings.workspacePath === 'string') {
+          const selectedPath = path.resolve(body.settings.workspacePath);
+          const selectedInfo = lstatSync(selectedPath);
+          if (selectedInfo.isSymbolicLink() || !selectedInfo.isDirectory()) {
+            throw requestError(400, 'Workspace path must be an existing real directory, not a symbolic link.');
+          }
+          body.settings.workspacePath = realpathSync(selectedPath);
+        }
         const user = auth.setup(body);
+        root = auth.getSettings().workspacePath;
         const session = auth.login({
           username: body.username,
           password: body.password,
@@ -1084,7 +1098,7 @@ export function createGuiServer(projectRoot, options = {}) {
       send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
     }
-    const file = FILES.get(pathname);
+    const file = FILES.get(pathname) || (APP_ROUTES.has(pathname) ? FILES.get('/') : null);
     if (!file) {
       send(response, method, 404, 'text/plain; charset=utf-8', 'Not found');
       return;
