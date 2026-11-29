@@ -564,6 +564,8 @@ function createGuiPlan(projectRoot, options = {}) {
     timeoutMs: timeoutSeconds * 1000,
     retries,
     concurrency,
+    total: steps.length,
+    totalHooks: hooks.total,
     selectedChecks,
     selectionMode: selectedChecks ? 'manual' : null,
     manifest: {
