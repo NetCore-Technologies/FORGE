@@ -31,9 +31,10 @@ Inspect a trace and its evaluation:
 forge engine trace <trace-id>
 forge engine evaluate <trace-id>
 forge engine compare <baseline-trace-id> <candidate-trace-id> --json
+forge engine compare BASELINE CANDIDATE --max-regressions 1 --max-score-drop 5 --max-runtime-increase-percent 150
 ~~~
 
-The comparison reports score/runtime deltas, per-check regressions and improvements, and newly added or removed checks. It exits non-zero when the candidate regresses the quality gate or any previously passing check.
+The comparison reports score/runtime deltas, per-check regressions and improvements, and newly added or removed checks. Regression budgets default to zero regressions, zero score drop and a 100% maximum runtime increase; use the three threshold flags to override those limits. Each violation is reported, and the command exits non-zero when an explicit budget is exceeded.
 
 
 
@@ -61,7 +62,7 @@ When the local Control Center is running, the same engine exposes:
 - `GET /api/engine/plan` — inferred stages and checks.
 - `POST /api/verification-runs` — run selected checks with progress and cancellation.
 - `GET /api/traces?limit=20` and `GET /api/traces/<trace-id>` — indexed and detailed traces.
-- `GET /api/traces/compare?baseline=ID&candidate=ID` — baseline-to-candidate score, runtime and per-check regression comparison.
+- `GET /api/traces/compare?baseline=ID&candidate=ID&maxRegressions=0&maxScoreDrop=0&maxRuntimeIncreasePercent=100` — baseline-to-candidate score, runtime and per-check comparison with validated regression budgets.
 - `GET /api/deployment/plan` — public release and signed APT preflight.
 - `GET /api/deployment/candidate-plan` and `GET /api/deployment/candidates` — local package gates and validated candidate history.
 - `POST /api/deployment/build` — build a local candidate after explicit confirmation.
