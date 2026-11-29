@@ -86,9 +86,13 @@ Compare a known-good baseline with a newer run:
 ~~~bash
 forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID
 forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID --json
+forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID \
+  --max-regressions 1 \
+  --max-score-drop 5 \
+  --max-runtime-increase-percent 150
 ~~~
 
-The comparison reports quality score and runtime deltas, checks that regressed or recovered, and checks added or removed from the plan. The command returns a non-zero exit code when a previously passing check fails or the candidate loses the quality gate.
+The comparison reports quality-score and runtime deltas, per-check regressions and improvements, and checks added or removed from the plan. The default budget allows no check regressions or score drop and permits up to a 100% runtime increase. The three threshold flags let a project explicitly change those limits. Invalid values are rejected; a non-zero exit code means at least one configured budget was exceeded.
 
 ## Workspace file operations
 
