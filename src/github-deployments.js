@@ -69,6 +69,32 @@ function parseDeployment(value) {
   };
 }
 
+function parseWorkflowRun(value, owner, repository) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || !Number.isSafeInteger(value.id) || value.id < 1) return null;
+  const statuses = new Set(['queued', 'in_progress', 'completed', 'waiting', 'requested', 'pending']);
+  const conclusions = new Set([
+    'success', 'failure', 'neutral', 'cancelled', 'skipped',
+    'timed_out', 'action_required', 'stale', 'startup_failure',
+  ]);
+  return {
+    id: value.id,
+    name: boundedText(value.name, 120) || 'Workflow run',
+    workflow: boundedText(value.path, 160),
+    branch: boundedText(value.head_branch, 100),
+    sha: typeof value.head_sha === 'string' && /^[a-f0-9]{7,64}$/i.test(value.head_sha) ? value.head_sha : '',
+    event: boundedText(value.event, 60),
+    status: typeof value.status === 'string' && statuses.has(value.status) ? value.status : 'unknown',
+    conclusion: typeof value.conclusion === 'string' && conclusions.has(value.conclusion) ? value.conclusion : null,
+    attempt: Number.isSafeInteger(value.run_attempt) && value.run_attempt > 0 ? value.run_attempt : 1,
+    actor: boundedText(value.actor?.login, 80),
+    createdAt: parseTimestamp(value.created_at),
+    updatedAt: parseTimestamp(value.updated_at),
+    detailsUrl: 'https://github.com/' + encodeURIComponent(owner) + '/'
+      + encodeURIComponent(repository) + '/actions/runs/' + value.id,
+  };
+}
+
 function parseStatus(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const state = typeof value.state === 'string' && STATES.has(value.state) ? value.state : 'unknown';
@@ -166,10 +192,24 @@ export async function fetchGitHubDeploymentStatuses({
   };
   const apiPath = API_ROOT + '/repos/' + encodeURIComponent(repository.owner)
     + '/' + encodeURIComponent(repository.repository);
-  const entries = await requestJson(apiPath + '/deployments?per_page=' + limit, {
-    fetchImplementation, headers, timeoutMs,
-  });
+  const [entries, workflowPayload] = await Promise.all([
+    requestJson(apiPath + '/deployments?per_page=' + limit, {
+      fetchImplementation, headers, timeoutMs,
+    }),
+    requestJson(apiPath + '/actions/runs?per_page=' + limit, {
+      fetchImplementation, headers, timeoutMs,
+    }).then((value) => ({ value })).catch((error) => ({ error })),
+  ]);
   if (!Array.isArray(entries)) throw new Error('GitHub deployment list response must be an array.');
+  const actionsError = workflowPayload.error
+    ? (workflowPayload.error instanceof Error ? workflowPayload.error.message : String(workflowPayload.error)).slice(0, 240)
+    : null;
+  const workflowEntries = workflowPayload.value?.workflow_runs;
+  const workflowRuns = Array.isArray(workflowEntries)
+    ? workflowEntries.slice(0, limit).map((item) => parseWorkflowRun(item, repository.owner, repository.repository)).filter(Boolean)
+    : [];
+  const normalizedActionsError = actionsError
+    || (!Array.isArray(workflowEntries) ? 'GitHub Actions run response was unavailable or malformed.' : null);
   if (entries.length > 100) throw new Error('GitHub returned more than the requested deployment page limit.');
   const deployments = entries.slice(0, limit).map(parseDeployment).filter(Boolean);
   let nextIndex = 0;
@@ -197,5 +237,7 @@ export async function fetchGitHubDeploymentStatuses({
     detailsUrl: safeDetailsUrl(repository.owner, repository.repository),
     fetchedAt: new Date().toISOString(),
     deployments,
+    workflowRuns,
+    actionsError: normalizedActionsError,
   };
 }

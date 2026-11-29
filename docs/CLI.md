@@ -492,7 +492,7 @@ Use \`forge engine plan\` or \`forge verify --dry-run\` to inspect the resolved 
 
 ## GitHub deployment status
 
-The Control Center can query read-only deployment history for an HTTPS/SSH/SCP origin on `github.com`. This action is explicit and requests at most ten deployment records plus each deployment's latest status. The adapter only calls `api.github.com`; it rejects custom remote hosts, credential-bearing remotes and arbitrary URLs. If the FORGE process has `GITHUB_TOKEN`, `GH_TOKEN` or `FORGE_GITHUB_TOKEN`, that token is sent only to GitHub and is never persisted or returned. No workflows are dispatched and no remote deployment state is changed.
+The Control Center can query read-only deployment history for an HTTPS/SSH/SCP origin on `github.com`. This action is explicit and requests at most ten deployment records plus each deployment's latest status. The adapter only calls `api.github.com`; it rejects custom remote hosts, credential-bearing remotes and arbitrary URLs. If the FORGE process has `GITHUB_TOKEN`, `GH_TOKEN` or `FORGE_GITHUB_TOKEN`, that token is sent only to GitHub and is never persisted or returned. No workflows are dispatched and no remote deployment state is changed. Recent Actions workflow runs are read separately; missing Actions read permission leaves deployment status available and reports the CI-history limitation.
 
 ## Target-specific deployment preflight
 

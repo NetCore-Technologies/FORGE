@@ -41,6 +41,15 @@ test('deployment adapter fetches bounded deployment history and latest status fr
     now: () => 0,
     fetchImplementation: async (url, options) => {
       calls.push({ url, options });
+      if (url.endsWith('/actions/runs?per_page=3')) {
+        return jsonResponse({ workflow_runs: [{
+          id: 333, name: 'Release build', path: '.github/workflows/release.yml',
+          head_branch: 'main', head_sha: 'd'.repeat(40), event: 'push',
+          status: 'completed', conclusion: 'success', run_attempt: 2,
+          actor: { login: 'release-bot' }, created_at: '2026-11-29T09:00:00Z',
+          updated_at: '2026-11-29T09:05:00Z',
+        }] });
+      }
       if (url.endsWith('/deployments?per_page=3')) {
         return jsonResponse([
           {
@@ -76,7 +85,13 @@ test('deployment adapter fetches bounded deployment history and latest status fr
   assert.equal(report.deployments[0].latestStatus.environmentUrl, 'https://github.com/NetCore-Technologies/FORGE/actions/runs/123');
   assert.equal(report.deployments[0].production, true);
   assert.equal(report.deployments[1].latestStatus.state, 'in_progress');
-  assert.equal(calls.length, 3);
+  assert.equal(report.workflowRuns.length, 1);
+  assert.equal(report.workflowRuns[0].name, 'Release build');
+  assert.equal(report.workflowRuns[0].conclusion, 'success');
+  assert.equal(report.workflowRuns[0].attempt, 2);
+  assert.equal(report.workflowRuns[0].detailsUrl, 'https://github.com/NetCore-Technologies/FORGE/actions/runs/333');
+  assert.equal(report.actionsError, null);
+  assert.equal(calls.length, 4);
   for (const call of calls) {
     assert.equal(new URL(call.url).origin, 'https://api.github.com');
     assert.equal(call.options.redirect, 'error');
@@ -112,6 +127,22 @@ test('deployment adapter contains per-deployment status failures and bounds API 
   assert.equal(report.available, true);
   assert.equal(report.deployments[0].latestStatus, null);
   assert.match(report.deployments[0].statusError, /HTTP 404/);
+});
+
+test('workflow history degrades independently when Actions read access is unavailable', async () => {
+  const report = await fetchGitHubDeploymentStatuses({
+    remote: 'https://github.com/example/project',
+    fetchImplementation: async (url) => {
+      if (url.endsWith('/deployments?per_page=2')) return jsonResponse([]);
+      if (url.endsWith('/actions/runs?per_page=2')) return jsonResponse({ message: 'Resource not accessible by integration' }, 403);
+      throw new Error('Unexpected request');
+    },
+    limit: 2,
+  });
+  assert.equal(report.available, true);
+  assert.deepEqual(report.deployments, []);
+  assert.deepEqual(report.workflowRuns, []);
+  assert.match(report.actionsError, /HTTP 403/);
 });
 
 test('deployment adapter rejects oversized and malformed deployment responses', async () => {
