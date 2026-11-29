@@ -691,7 +691,7 @@ test('GUI overview reports project, policy rules, configuration and latest verif
   } finally { f.cleanup(); }
 });
 
-test('GUI is loopback-only, restricts writes to verification routes and exposes read-only overview APIs', async () => {
+test('GUI is loopback-only, requires a local account and protects authenticated workspace APIs', async () => {
   const f = fixture();
   writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
     name: 'gui-plan-fixture',
@@ -701,7 +701,7 @@ test('GUI is loopback-only, restricts writes to verification routes and exposes 
   writeFileSync(path.join(f.cwd, '.forge', 'policy.json'), JSON.stringify({
     version: 2, default: 'deny', allow: ['filesystem.*'], deny: ['filesystem.secret*'],
   }));
-  const server = createGuiServer(f.cwd);
+  const server = createGuiServer(f.cwd, { stateDirectory: path.join(f.cwd, '.forge-test-auth') });
   try {
     await new Promise((resolve, reject) => {
       server.once('error', reject);
@@ -709,20 +709,43 @@ test('GUI is loopback-only, restricts writes to verification routes and exposes 
     });
     const port = server.address().port;
     const baseUrl = 'http://127.0.0.1:' + port;
+    const setup = await apiFetch('/api/auth/setup', {
+      method: 'POST',
+      headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'forge-gui-test',
+        displayName: 'FORGE GUI Test',
+        password: 'forge-gui-integration-password',
+        confirmPassword: 'forge-gui-integration-password',
+        settings: { workspacePath: f.cwd, sessionTimeoutMinutes: 60 },
+      }),
+    });
+    assert.equal(setup.status, 201);
+    const cookie = String(setup.headers.get('set-cookie') || '').split(';', 1)[0];
+    const apiFetch = (route, options = {}) => fetch(baseUrl + route, {
+      ...options,
+      headers: {
+        ...(options.headers || {}),
+        Cookie: cookie,
+        ...(options.method && options.method !== 'GET' ? { Origin: baseUrl } : {}),
+      },
+    });
+    const anonymous = await apiFetch('/api/overview');
+    assert.equal(anonymous.status, 401);
     const page = await fetch(baseUrl);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /FORGE Control Center/);
     assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
-    const response = await fetch(baseUrl + '/api/overview');
+    const response = await apiFetch('/api/overview');
     assert.equal(response.status, 200);
     assert.equal((await response.json()).project.name, 'gui-plan-fixture');
-    const planResponse = await fetch(baseUrl + '/api/plan?profile=release');
+    const planResponse = await apiFetch('/api/plan?profile=release');
     assert.equal(planResponse.status, 200);
     const plan = await planResponse.json();
     assert.equal(plan.dryRun, true);
     assert.equal(plan.profile, 'release');
     assert.deepEqual(plan.checks.map((check) => check.name), ['node:lint', 'node:test', 'node:audit']);
-    const selectedPlanResponse = await fetch(baseUrl + '/api/plan?profile=quick&timeout=60&only=node:test');
+    const selectedPlanResponse = await apiFetch('/api/plan?profile=quick&timeout=60&only=node:test');
     assert.equal(selectedPlanResponse.status, 200);
     const selectedPlan = await selectedPlanResponse.json();
     assert.equal(selectedPlan.timeoutSeconds, 60);
@@ -730,38 +753,38 @@ test('GUI is loopback-only, restricts writes to verification routes and exposes 
     assert.deepEqual(selectedPlan.checks.map((check) => check.name), ['node:test']);
     assert.equal(selectedPlan.checks[0].timeoutMs, 60000);
     assert.match(selectedPlan.executeCommand, /--timeout 60 --only node:test/);
-    const retryPlanResponse = await fetch(baseUrl + '/api/plan?profile=quick&retries=2');
+    const retryPlanResponse = await apiFetch('/api/plan?profile=quick&retries=2');
     assert.equal(retryPlanResponse.status, 200);
     const retryPlan = await retryPlanResponse.json();
     assert.equal(retryPlan.retries, 2);
     assert.equal(retryPlan.checks[0].retryBudget, 2);
     assert.match(retryPlan.executeCommand, /--retries 2/);
-    const invalidRetryPlan = await fetch(baseUrl + '/api/plan?retries=4');
+    const invalidRetryPlan = await apiFetch('/api/plan?retries=4');
     assert.equal(invalidRetryPlan.status, 400);
     assert.match((await invalidRetryPlan.json()).error, /retries must be an integer/);
-    const invalidTimeoutPlan = await fetch(baseUrl + '/api/plan?timeout=0');
+    const invalidTimeoutPlan = await apiFetch('/api/plan?timeout=0');
     assert.equal(invalidTimeoutPlan.status, 400);
     assert.match((await invalidTimeoutPlan.json()).error, /timeout must be an integer/);
-    const unknownCheckPlan = await fetch(baseUrl + '/api/plan?only=node:missing');
+    const unknownCheckPlan = await apiFetch('/api/plan?only=node:missing');
     assert.equal(unknownCheckPlan.status, 400);
     assert.match((await unknownCheckPlan.json()).error, /unknown check/);
-    const invalidPlan = await fetch(baseUrl + '/api/plan?profile=unsafe');
+    const invalidPlan = await apiFetch('/api/plan?profile=unsafe');
     assert.equal(invalidPlan.status, 400);
     assert.match((await invalidPlan.json()).error, /quick, standard, release/);
-    const allowedTool = await fetch(baseUrl + '/api/policy/evaluate?tool=filesystem.read');
+    const allowedTool = await apiFetch('/api/policy/evaluate?tool=filesystem.read');
     assert.equal(allowedTool.status, 200);
     const allowedDecision = await allowedTool.json();
     assert.equal(allowedDecision.decision, 'allow');
     assert.equal(allowedDecision.matchedRule, 'filesystem.*');
     assert.equal(allowedDecision.readOnly, true);
-    const deniedTool = await fetch(baseUrl + '/api/policy/evaluate?tool=filesystem.secret.read');
+    const deniedTool = await apiFetch('/api/policy/evaluate?tool=filesystem.secret.read');
     assert.equal(deniedTool.status, 200);
     assert.equal((await deniedTool.json()).reason, 'explicit-deny');
-    const invalidTool = await fetch(baseUrl + '/api/policy/evaluate?tool=../secret');
+    const invalidTool = await apiFetch('/api/policy/evaluate?tool=../secret');
     assert.equal(invalidTool.status, 400);
     assert.match((await invalidTool.json()).error, /valid tool identifier/);
     assert.equal(await import('node:fs').then(({ existsSync }) => existsSync(path.join(f.cwd, '.forge', 'events.jsonl'))), false);
-    const mutation = await fetch(baseUrl + '/api/overview', { method: 'POST' });
+    const mutation = await apiFetch('/api/overview', { method: 'POST' });
     assert.equal(mutation.status, 405);
     const badHost = await new Promise((resolve, reject) => {
       const request = httpRequest({
