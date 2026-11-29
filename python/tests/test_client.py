@@ -1,8 +1,11 @@
+import pathlib
+import sys
 import unittest
 from unittest.mock import Mock
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
 from forge_sdk import ForgeClient
-from forge_sdk.client import ForgeError
 
 
 class ForgeClientTests(unittest.TestCase):
