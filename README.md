@@ -142,7 +142,7 @@ Start the local browser interface:
 forge gui
 ~~~
 
-The Control Center binds to **127.0.0.1** and provides a read-only view of repository readiness, detected toolchains, Git state, policy status, and searchable execution evidence. Choose a port with **--port N**, use **--port 0** to select a free port, or add **--no-open** to avoid opening a browser. Press **Ctrl-C** to stop the server.
+The Control Center binds to **127.0.0.1** and provides a read-only view of repository readiness, detected toolchains, Git state, policy status, and searchable execution evidence. FORGE prints the local URL; open that address in your browser. Choose a port with **--port N** or use **--port 0** to select a free port. Press **Ctrl-C** to stop the server.
 
 See the [GUI guide](docs/GUI.md) for the dashboard and its security boundaries.
 

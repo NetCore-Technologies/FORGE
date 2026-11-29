@@ -85,7 +85,7 @@ export function verifyContainerSignature({ reference, identity, run = spawnSync 
       && payloadDigest === digest;
   });
   if (!payloadsMatch) {
-    return failed(reference, identity, 'Verified Cosign payloads do not bind the requested immutable manifest digest with a supported image-signature type.');
+    return failed(reference, identity, 'Verified Cosign payloads do not bind the exact digest from the requested immutable manifest with a supported image-signature type.');
   }
 
   return {
