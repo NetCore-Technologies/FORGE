@@ -96,16 +96,18 @@ For the current development branch, download and inspect the installer first:
 
 ~~~bash
 curl --fail --location --proto '=https' --tlsv1.2 \
-  https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/scripts/install.sh \
+  https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.sh \
   --output forge-install.sh
 less forge-install.sh
 bash forge-install.sh
 ~~~
 
+The interactive installer offers the stable, beta, nightly and development channels, plus an exact branch or version tag. It confirms the selected ref before installing into the user-local npm prefix and adds the command directory to the shell startup files.
+
 PowerShell development install:
 
 ~~~powershell
-Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/scripts/install.ps1' -OutFile .\forge-install.ps1
+Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.ps1' -OutFile .\forge-install.ps1
 Get-Content .\forge-install.ps1
 .\forge-install.ps1
 ~~~
