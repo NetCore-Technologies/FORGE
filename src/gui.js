@@ -1119,7 +1119,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/files/save' && method === 'POST') {
       try {
-        const body = await readJsonRequest(request, 600 * 1024);
+        const body = await readJsonRequest(request, 1200 * 1024);
         if (body.confirmed !== true) throw requestError(400, 'Explicit save confirmation is required.');
         if (typeof body.path !== 'string' || typeof body.content !== 'string') {
           throw requestError(400, 'A workspace-relative file path and text content are required.');
