@@ -48,7 +48,7 @@ export function buildTaskRecommendations({ plan, traces = [], deployment } = {})
   }
 
   const blocked = Array.isArray(deployment?.checks)
-    ? deployment.checks.filter((item) => item && item.status === 'blocked')
+    ? deployment.checks.filter((item) => item && (item.status === 'blocked' || (item.id === 'apt-key' && item.status === 'pending')))
     : [];
   for (const item of blocked) {
     if (recommendations.length >= 5) break;

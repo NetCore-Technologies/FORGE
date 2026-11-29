@@ -31,7 +31,7 @@ test('recommendations explain that public APT activation remains gated by protec
     deployment: {
       checks: [{
         id: 'apt-key',
-        status: 'blocked',
+        status: 'pending',
         detail: 'Repository status is not-yet-published.',
       }],
     },
