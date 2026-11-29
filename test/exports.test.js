@@ -23,7 +23,7 @@ function plan() {
   };
 }
 
-function trace() {
+function trace({ approval = null } = {}) {
   return {
     traceId: '7a568ef1-b76c-4237-a8d3-785bcb2d9341',
     status: 'failed',
@@ -56,6 +56,11 @@ function trace() {
           diagnostic: 'Authorization: Bearer ghp_abcdefghijklmnopqrstuvwxyz1234567890 token=very-secret-value',
         },
       },
+      ...(approval ? [{
+        type: 'engine.approval.granted',
+        timestamp: approval.approvedAt,
+        data: approval,
+      }] : []),
       {
         type: 'engine.run.completed',
         timestamp: '2026-11-29T01:00:02.000Z',
@@ -94,6 +99,31 @@ test('JSON trace export contains redacted diagnostics but no raw token', () => {
   assert.equal(exported.includes('ghp_abcdefghijklmnopqrstuvwxyz1234567890'), false);
   assert.equal(exported.includes('very-secret-value'), false);
   assert.match(exported, /REDACTED/);
+});
+
+
+
+test('manual approval attribution is preserved in JSON CSV and JUnit exports', () => {
+  const approval = {
+    approved: true,
+    actor: 'forge-owner',
+    method: 'control-center',
+    scope: 'verification-run',
+    approvedAt: '2026-11-29T01:00:00.000Z',
+    note: 'Reviewed and approved',
+  };
+  const value = trace({ approval });
+  const json = JSON.parse(serializeExecutionTrace(value, 'json'));
+  assert.deepEqual(json.approval, approval);
+
+  const csv = serializeExecutionTrace(value, 'csv');
+  assert.match(csv, /approved,approver,approvalMethod,approvedAt/);
+  assert.match(csv, /true,"forge-owner","control-center","2026-11-29T01:00:00.000Z"/);
+
+  const junit = serializeExecutionTrace(value, 'junit');
+  assert.match(junit, /approval\.required" value="true"/);
+  assert.match(junit, /approval\.actor" value="forge-owner"/);
+  assert.match(junit, /approval\.method" value="control-center"/);
 });
 
 test('CSV trace export contains stable per-check columns and escaped values', () => {
