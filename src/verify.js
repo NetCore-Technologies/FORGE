@@ -87,6 +87,7 @@ export function runVerificationPlan(steps, projectRoot, {
   timeoutMs,
   retries = 0,
   retryDelayMs = 100,
+  random = Math.random,
   spawn = spawnSync,
   onEvent,
   correlationId,
@@ -100,7 +101,6 @@ export function runVerificationPlan(steps, projectRoot, {
   if (!Number.isSafeInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 5000) {
     throw new RangeError('retryDelayMs must be an integer between 0 and 5000');
   }
-  if (typeof sleep !== 'function') throw new TypeError('sleep must be a function');
   if (typeof random !== 'function') throw new TypeError('random must be a function');
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
@@ -132,7 +132,12 @@ export function runVerificationPlan(steps, projectRoot, {
       if (!transientSpawnFailure || attempts > retryBudget) break;
       emit({ type: 'verification.check.retrying', name: step.name, attempt: attempts, reason: result.error.code });
       const exponentialDelay = Math.min(1000, retryDelayMs * (2 ** (attempts - 1)));
-      const jitter = exponentialDelay > 0 ? Math.floor(Math.random() * Math.max(1, exponentialDelay / 2)) : 0;
+      const randomValue = random();
+      if (typeof randomValue !== 'number' || !Number.isFinite(randomValue) || randomValue < 0 || randomValue >= 1) {
+        throw new RangeError('random must return a number in the range [0, 1)');
+      }
+      const jitter = exponentialDelay > 0
+        ? Math.floor(randomValue * Math.max(1, exponentialDelay / 2)) : 0;
       waitBeforeRetry(exponentialDelay + jitter);
     }
     const completed = {
