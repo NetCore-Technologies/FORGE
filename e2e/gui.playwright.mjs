@@ -78,7 +78,12 @@ try {
     return Boolean(content && (content.querySelector('.project-strip') || content.querySelector('.page-heading h1')?.textContent.includes('could not load')));
   }, null, { timeout: 15000 });
   if (!(await page.locator('.project-strip').count())) {
-    throw new Error('Overview failed to load after setup: ' + await page.locator('#page-content').innerText());
+    throw new Error('Overview failed to load after setup: '
+      + await page.locator('#page-content').innerText()
+      + '\\nChild exit code: ' + child.exitCode
+      + '\\nServer stdout:\\n' + stdout
+      + '\\nServer stderr:\\n' + stderr
+      + '\\nBrowser errors: ' + failures.join(' | '));
   }
   assert.equal(await page.locator('.project-info strong').textContent(), 'forge-browser-fixture');
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');
