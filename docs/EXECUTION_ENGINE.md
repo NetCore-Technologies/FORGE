@@ -32,11 +32,21 @@ forge engine trace <trace-id>
 forge engine evaluate <trace-id>
 ~~~
 
-Check the release and APT deployment gates without publishing:
+Check the release and APT publication gates without publishing:
 
 ~~~bash
 forge engine deploy . --dry-run
 ~~~
+
+Build a verified local candidate only after the latest engine run passes and the source tree is clean:
+
+~~~bash
+forge engine package .                  # inspect local candidate gates
+forge engine package . --confirm        # build unsigned npm + Debian artifacts where supported
+forge engine candidates                 # list candidate manifests and checksums
+~~~
+
+The candidate builder runs `npm pack --ignore-scripts`, optionally creates a Debian package on Linux, writes `candidate.json` with source commit and SHA-256 hashes under `dist/candidates/`, and appends a local evidence record. Candidate output is unsigned and unpublished. It never creates a tag, pushes source, uploads an artifact or changes APT metadata.
 
 ## API
 
@@ -45,10 +55,12 @@ When the local Control Center is running, the same engine exposes:
 - `GET /api/engine/plan` — inferred stages and checks.
 - `POST /api/verification-runs` — run selected checks with progress and cancellation.
 - `GET /api/traces?limit=20` and `GET /api/traces/<trace-id>` — indexed and detailed traces.
-- `GET /api/deployment/plan` — release and signed APT preflight.
+- `GET /api/deployment/plan` — public release and signed APT preflight.
+- `GET /api/deployment/candidate-plan` and `GET /api/deployment/candidates` — local package gates and validated candidate history.
+- `POST /api/deployment/build` — build a local candidate after explicit confirmation.
 
 The HTTP server binds to loopback only and applies same-origin checks to execution mutations.
 
 ## Deployment boundary
 
-The engine does not push tags, publish npm packages, create releases, install signing keys or change APT sources. Publication is kept inside the protected GitHub Release and Pages environments, where the existing workflows verify the annotated release tag, signed manifests, package identity, archive key fingerprint, InRelease metadata and human approval gates. The engine reports readiness; a human-approved release workflow performs publication.
+The engine can build unsigned local package candidates for review, but it does not push tags, publish npm packages, create GitHub releases, install signing keys or change APT sources. Publication is kept inside the protected GitHub Release and Pages environments, where the existing workflows verify the annotated release tag, signed manifests, package identity, archive key fingerprint, InRelease metadata and human approval gates. The engine reports readiness; a human-approved release workflow performs publication.
