@@ -5,6 +5,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createApprovalReceipt } from '../src/approval.js';
 import {
   compareExecutionTraces, createDeploymentPlan, evaluateExecution, inferExecutionPlan,
   listExecutionTraces, readExecutionTrace, runExecutionEngine,
@@ -86,6 +87,48 @@ test('execution engine runs real local processes, evaluates gates and persists a
   }
 });
 
+
+
+test('workspace approval policy blocks execution until an explicit receipt is provided', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'engine-approval-fixture',
+      version: '1.0.0',
+      scripts: { test: 'node -e "require(\\'node:fs\\').writeFileSync(\\'should-not-run.marker\\',\\'ran\\')"' },
+      forge: { verification: { requireApproval: true } },
+    }));
+    const plan = inferExecutionPlan(f.root, { profile: 'quick' });
+    assert.equal(plan.approvalRequired, true);
+    await assert.rejects(
+      () => runExecutionEngine({ projectRoot: f.root, profile: 'quick', source: 'approval-test' }),
+      /requires an explicit manual approval/,
+    );
+    assert.equal(() => readFileSync(path.join(f.root, 'should-not-run.marker'), 'utf8'), assert.throws);
+    const receipt = createApprovalReceipt({
+      actor: 'forge-test-owner',
+      method: 'cli-flag',
+      scope: 'verification-run',
+    });
+    const result = await runExecutionEngine({
+      projectRoot: f.root,
+      profile: 'quick',
+      source: 'approval-test',
+      approval: receipt,
+    });
+    assert.equal(result.status, 'passed', JSON.stringify(result));
+    assert.equal(result.approval.actor, 'forge-test-owner');
+    assert.equal(result.approval.method, 'cli-flag');
+    const trace = readExecutionTrace(f.root, result.traceId);
+    assert.ok(trace.events.some((event) => event.type === 'engine.approval.granted' && event.actor === 'forge-test-owner'));
+    assert.ok(trace.events.some((event) => event.type === 'verification.approval.granted' && event.method === 'cli-flag'));
+    const evidence = JSON.parse(readFileSync(path.join(f.root, '.forge', 'events.jsonl'), 'utf8').trim());
+    assert.equal(evidence.approval.actor, 'forge-test-owner');
+    assert.equal(evidence.approval.scope, 'verification-run');
+  } finally {
+    f.cleanup();
+  }
+});
 
 test('execution engine runs pre and post package-script hooks in order and traces the lifecycle', async () => {
   const f = fixture();
