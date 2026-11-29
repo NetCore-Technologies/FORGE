@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
+import { discoverVerificationHooks } from './hooks.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 import { draftLocalExecutionPlan } from './ai.js';
@@ -522,6 +523,7 @@ function createGuiPlan(projectRoot, options = {}) {
     throw new Error('concurrency must be an integer between 1 and 8');
   }
   const plan = createVerificationPlan(projectRoot, { profile });
+  const hooks = discoverVerificationHooks(projectRoot, { timeoutSeconds });
   let steps = plan.steps;
   let selectedChecks = null;
   if (options.only !== undefined && options.only !== null) {
@@ -539,6 +541,10 @@ function createGuiPlan(projectRoot, options = {}) {
     const selected = new Set(selectedChecks);
     steps = plan.steps.filter((step) => selected.has(step.name));
   }
+  const resourceBudget = getProjectResourceBudget(projectRoot);
+  if (steps.length + hooks.total > resourceBudget.maxChecksPerRun) {
+    throw new Error('selected checks and hooks exceed this project budget of ' + resourceBudget.maxChecksPerRun + ' total steps.');
+  }
   const executeArgs = ['forge', 'verify', '.', '--profile', profile];
   if (timeoutSeconds !== 120) executeArgs.push('--timeout', String(timeoutSeconds));
   if (retries > 0) executeArgs.push('--retries', String(retries));
@@ -554,12 +560,16 @@ function createGuiPlan(projectRoot, options = {}) {
     concurrency,
     selectedChecks,
     selectionMode: selectedChecks ? 'manual' : null,
+    hooks: {
+      preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+      postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+    },
     executeCommand: executeArgs.join(' '),
     checks: steps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({
       adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000, retryBudget: retries,
     })),
   };
-  return { plan: payload, steps, profile, timeoutMs: timeoutSeconds * 1000, retries, concurrency };
+  return { plan: payload, steps, profile, timeoutMs: timeoutSeconds * 1000, retries, concurrency, hooks };
 }
 
 function publicRun(run) {
@@ -714,6 +724,7 @@ export function createGuiServer(projectRoot, options = {}) {
         timeoutMs: run.timeoutMs,
         retries: run.retries,
         concurrency: run.concurrency,
+        runHooks: run.runHooks !== false,
         signal: run.controller.signal,
         traceId: run.id,
         source: run.source || 'control-center',
@@ -759,7 +770,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
   };
 
-  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, concurrency = 1, kind = 'verification', scriptName = null, source = 'control-center' }) => {
+  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, concurrency = 1, hooks = { preVerification: [], postVerification: [], total: 0 }, runHooks = true, kind = 'verification', scriptName = null, source = 'control-center' }) => {
     const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
     if (active) throw requestError(409, 'An execution is already active (' + active.id + ').');
     const id = randomUUID();
@@ -771,12 +782,18 @@ export function createGuiServer(projectRoot, options = {}) {
       timeoutMs,
       retries,
       concurrency,
+      hooks,
+      runHooks,
       steps,
       kind,
       scriptName,
       source,
       controller: new globalThis.AbortController(),
-      checks: steps.map((step) => ({
+      checks: [
+        ...(runHooks ? hooks.preVerification : []),
+        ...steps,
+        ...(runHooks ? hooks.postVerification : []),
+      ].map((step) => ({
         name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
       })),
       activeCheck: null,
