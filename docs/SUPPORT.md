@@ -2,7 +2,7 @@
 
 > Generated from `support/registry.json`. Edit the registry, not this page.
 
-- Current package version: `0.1.0`
+- Current package version: `0.0.1`
 - Status calculated as of: 2026-11-29
 - Releases with registered support metadata: 0
 
