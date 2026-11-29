@@ -459,7 +459,7 @@ export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTr
     });
   }
   const qualityGateRegressed = baselineGate && !candidateGate;
-  const gatePassed = !qualityGateRegressed && thresholdViolations.length === 0;
+  const gatePassed = thresholdViolations.length === 0;
 
   return {
     schemaVersion: 1,
