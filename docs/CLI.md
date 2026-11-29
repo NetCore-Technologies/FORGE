@@ -93,6 +93,17 @@ forge ai evaluate --model qwen2.5-coder:7b --cases ./benchmarks/smoke.json --jso
 
 Evaluation reports per-case outcomes, score, average/P50/P95 latency and a thresholded quality gate. The command exits with status 0 when the gate passes and 1 when it fails. Evaluation inputs and outputs are not saved to the execution trace journal. The score measures only the cases and matching rules in the supplied dataset; it is not a general model-safety or factuality certification.
 
+## Container manifest verification
+
+The container publishing workflow builds an OCI index for `linux/amd64` and `linux/arm64`, then inspects the immutable digest before it is signed or promoted. The CLI can independently verify a published digest:
+
+~~~bash
+forge container manifest verify ghcr.io/netcore-technologies/forge@sha256:<64-hex-digest>
+forge container manifest verify ghcr.io/netcore-technologies/forge@sha256:<64-hex-digest> --platforms linux/amd64,linux/arm64 --json
+~~~
+
+The verifier rejects mutable tags, malformed indexes, duplicate platform descriptors, unsupported media types and missing required architectures. Buildx attestation descriptors are counted separately and are not treated as runtime platforms.
+
 ## Product roadmap
 
 The roadmap command reads the canonical `docs/ROADMAP.md` and validates its 20 domains, 50 features per domain and sequential feature IDs before returning results. It is read-only and does not execute project commands.
