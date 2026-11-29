@@ -35,7 +35,7 @@ jobs:
           node bin/forge.js --version
           node bin/forge.js --help
       - name: Validate distributable package contents
-        run: npm pack --dry-run
+        run: npm pack --ignore-scripts --dry-run
       - name: Validate POSIX installer syntax
         if: runner.os != 'Windows'
         shell: bash
