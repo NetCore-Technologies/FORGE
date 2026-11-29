@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import {
+  buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates,
+} from '../src/engine/candidate.js';
+import { runExecutionEngine } from '../src/engine/index.js';
+
+function fixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
+  for (const directory of [
+    'bin', 'src', 'ui', 'scripts', '.github/workflows',
+  ]) mkdirSync(path.join(root, directory), { recursive: true });
+  writeFileSync(path.join(root, '.gitignore'), '.forge/\ndist/\nnode_modules/\n');
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    name: 'forge-candidate-fixture',
+    version: '1.2.3',
+    description: 'Candidate fixture',
+    bin: { forge: './bin/forge.js' },
+    engines: { node: '>=22.14.0' },
+    files: ['bin/', 'src/', 'ui/', 'README.md', 'LICENSE'],
+  }, null, 2));
+  writeFileSync(path.join(root, 'README.md'), '# Candidate fixture\n');
+  writeFileSync(path.join(root, 'LICENSE'), 'MIT\n');
+  writeFileSync(path.join(root, 'bin', 'forge.js'), "console.log('fixture');\n");
+  writeFileSync(path.join(root, 'src', 'engine.js'), 'export const engine = true;\n');
+  writeFileSync(path.join(root, 'ui', 'index.html'), '<!doctype html><title>Fixture</title>\n');
+  writeFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'name: release\n');
+  writeFileSync(path.join(root, '.github/workflows/deploy-pages.yml'), 'name: pages\n');
+  writeFileSync(path.join(root, 'scripts/build-deb.sh'), '#!/bin/sh\nexit 0\n');
+  writeFileSync(path.join(root, 'scripts/build-apt-repo.sh'), '#!/bin/sh\nexit 0\n');
+
+  const git = (args) => {
+    const result = spawnSync(process.platform === 'win32' ? 'git.exe' : 'git', args, {
+      cwd: root, encoding: 'utf8', windowsHide: true,
+    });
+    if (result.status !== 0) throw new Error(result.stderr || 'Git fixture setup failed.');
+  };
+  git(['init', '-q']);
+  git(['config', 'user.name', 'FORGE Test']);
+  git(['config', 'user.email', 'forge-test@example.invalid']);
+  git(['add', '.']);
+  git(['commit', '-qm', 'test fixture']);
+  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+async function passQualityGate(root) {
+  return runExecutionEngine({
+    projectRoot: root,
+    source: 'unit-test',
+    timeoutMs: 5000,
+    steps: [{
+      adapter: 'node',
+      name: 'fixture:quality-gate',
+      command: process.execPath,
+      args: ['-e', 'process.exit(0)'],
+      timeoutMs: 5000,
+    }],
+  });
+}
+
+test('candidate plan separates local package gates from signed public publish gates', async () => {
+  const f = fixture();
+  try {
+    const blocked = createReleaseCandidatePlan(f.root);
+    assert.equal(blocked.ready, false);
+    assert.equal(blocked.mode, 'local-candidate');
+    assert.equal(blocked.publishPerformed, false);
+    assert.ok(blocked.checks.some((check) => check.id === 'verification' && check.status === 'blocked'));
+    assert.ok(blocked.publishGates.some((check) => check.id === 'apt-key'));
+    assert.ok(blocked.publishGates.some((check) => check.id === 'approval'));
+
+    const run = await passQualityGate(f.root);
+    assert.equal(run.status, 'passed');
+    const ready = createReleaseCandidatePlan(f.root);
+    assert.equal(ready.ready, true);
+    assert.equal(ready.publishPerformed, false);
+    assert.ok(ready.publishGates.every((check) => check.status !== 'ready'));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('candidate build requires explicit confirmation and produces a hashed npm archive', async () => {
+  const f = fixture();
+  try {
+    await assert.rejects(() => buildReleaseCandidate(f.root), /explicit candidate build confirmation/i);
+    assert.deepEqual(listReleaseCandidates(f.root), []);
+
+    const run = await passQualityGate(f.root);
+    assert.equal(run.evaluation.qualityGate, true);
+    const result = await buildReleaseCandidate(f.root, {
+      confirmed: true,
+      includeDebian: false,
+    });
+    assert.equal(result.mode, 'local-candidate');
+    assert.equal(result.signed, false);
+    assert.equal(result.publishPerformed, false);
+    assert.equal(result.package.version, '1.2.3');
+    assert.equal(result.artifacts.length, 1);
+    assert.equal(result.artifacts[0].format, 'npm-tarball');
+    assert.match(result.artifacts[0].sha256, /^[a-f0-9]{64}$/);
+    assert.ok(result.outputDirectory.startsWith('dist/candidates/'));
+
+    const archive = path.join(f.root, result.outputDirectory, result.artifacts[0].name);
+    const digest = spawnSync(process.execPath, ['-e',
+      "const fs=require('node:fs');const crypto=require('node:crypto');process.stdout.write(crypto.createHash('sha256').update(fs.readFileSync(process.argv[1])).digest('hex'));",
+      archive], { encoding: 'utf8' });
+    assert.equal(digest.status, 0);
+    assert.equal(digest.stdout, result.artifacts[0].sha256);
+
+    const manifest = JSON.parse(readFileSync(path.join(f.root, result.outputDirectory, 'candidate.json'), 'utf8'));
+    assert.equal(manifest.candidateId, result.candidateId);
+    assert.equal(manifest.signed, false);
+    assert.equal(manifest.publishPerformed, false);
+    const history = listReleaseCandidates(f.root);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].candidateId, result.candidateId);
+    assert.equal(history[0].artifacts[0].sha256, result.artifacts[0].sha256);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('candidate build rejects a dirty source tree and does not leave a partial candidate', async () => {
+  const f = fixture();
+  try {
+    await passQualityGate(f.root);
+    writeFileSync(path.join(f.root, 'untracked-source.js'), 'export const unreviewed = true;\n');
+    const plan = createReleaseCandidatePlan(f.root);
+    assert.equal(plan.ready, false);
+    assert.ok(plan.checks.some((check) => check.id === 'git' && check.status === 'blocked'));
+    await assert.rejects(() => buildReleaseCandidate(f.root, {
+      confirmed: true,
+      includeDebian: false,
+    }), /clean git worktree/i);
+    assert.deepEqual(listReleaseCandidates(f.root), []);
+  } finally {
+    f.cleanup();
+  }
+});
