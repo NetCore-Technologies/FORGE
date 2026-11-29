@@ -448,16 +448,16 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
           + '; the condition requires ' + step.runWhen.status + '.');
         return;
       }
-    } else {
-      const failedDependency = (step.dependsOn || []).find((name) => (
-        results[nameToIndex.get(name)]?.status !== 'passed'
-      ));
-      if (failedDependency) {
-        skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
-        return;
-      }
     }
-    if (failFast && hasFailed) {
+    const failedDependency = (step.dependsOn || []).find((name) => (
+      name !== step.runWhen?.check
+      && results[nameToIndex.get(name)]?.status !== 'passed'
+    ));
+    if (failedDependency) {
+      skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
+      return;
+    }
+    if (failFast && hasFailed && !step.runWhen) {
       skip(index, 'fail-fast');
       return;
     }
