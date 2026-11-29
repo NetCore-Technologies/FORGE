@@ -32,6 +32,34 @@ test('help and version are available without a project', async () => {
   } finally { f.cleanup(); }
 });
 
+test('backends lists the actual project-native checks for Node Python Go Rust and Java', async () => {
+  const f = fixture();
+  try {
+    mkdirSync(path.join(f.cwd, 'tests'), { recursive: true });
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({ scripts: { test: 'node --test' } }));
+    writeFileSync(path.join(f.cwd, 'pyproject.toml'), '[project]\\nname = "fixture"\\n');
+    writeFileSync(path.join(f.cwd, 'tests', 'test_sample.py'), 'def test_sample(): assert True\\n');
+    writeFileSync(path.join(f.cwd, 'go.mod'), 'module example.test/fixture\\n');
+    writeFileSync(path.join(f.cwd, 'Cargo.toml'), '[package]\\nname = "fixture"\\n');
+    writeFileSync(path.join(f.cwd, 'pom.xml'), '<project/>');
+    writeFileSync(path.join(f.cwd, 'build.gradle'), 'plugins {}\\n');
+    const code = await main(['backends', '--json'], { cwd: f.cwd, ...f.io });
+    assert.equal(code, 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.command, 'backends');
+    assert.equal(result.profile, 'standard');
+    assert.deepEqual(result.backends.map((backend) => backend.id), ['node', 'python', 'go', 'rust', 'java']);
+    const checks = result.backends.flatMap((backend) => backend.checks.map((check) => check.name));
+    assert.ok(checks.includes('python:syntax'));
+    assert.ok(checks.includes('python:tests'));
+    assert.ok(checks.includes('go:tests'));
+    assert.ok(checks.includes('go:vet'));
+    assert.ok(checks.includes('rust:tests'));
+    assert.ok(checks.includes('java:maven'));
+    assert.ok(checks.includes('java:gradle'));
+  } finally { f.cleanup(); }
+});
+
 test('init creates a private, default-deny workspace and refuses accidental replacement', async () => {
   const f = fixture();
   try {
