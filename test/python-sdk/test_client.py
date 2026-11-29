@@ -65,14 +65,34 @@ class ForgeClientTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "unknown execution state"):
             client.wait_for_run("7a568ef1-b76c-4237-a8d3-785bcb2d9341")
 
-    def test_python_cli_run_can_wait_or_return_queued_and_validates_timeout(self):
+    def test_python_cli_run_and_plan_support_retries_and_check_selection(self):
         parser = build_parser()
-        waited = parser.parse_args(["run", "--profile", "quick", "--timeout", "30"])
-        self.assertFalse(waited.no_wait)
-        self.assertEqual(waited.wait_timeout, 3600)
+        plan = parser.parse_args([
+            "plan", "--profile", "quick", "--timeout", "45", "--retries", "2",
+            "--only", "node:test", "--only", "python:tests",
+        ])
+        self.assertEqual(plan.timeout, 45)
+        self.assertEqual(plan.retries, 2)
+        self.assertEqual(plan.only, ["node:test", "python:tests"])
+
+        run = parser.parse_args([
+            "run", "--profile", "quick", "--timeout", "30", "--retries", "1",
+            "--only", "node:test", "--only", "python:tests",
+        ])
+        self.assertFalse(run.no_wait)
+        self.assertEqual(run.wait_timeout, 3600)
+        self.assertEqual(run.only, ["node:test", "python:tests"])
         immediate = parser.parse_args(["run", "--no-wait"])
         self.assertTrue(immediate.no_wait)
         self.assertEqual(immediate.wait_timeout, 3600)
+
+    def test_python_cli_script_runner_exposes_timeout_and_retry_options(self):
+        parsed = build_parser().parse_args([
+            "run-script", "test", "--timeout", "900", "--retries", "2", "--no-wait",
+        ])
+        self.assertEqual(parsed.timeout, 900)
+        self.assertEqual(parsed.retries, 2)
+        self.assertTrue(parsed.no_wait)
 
     def test_client_accepts_only_explicit_ipv4_loopback_urls(self):
         client = ForgeClient("http://127.0.0.1:4820")
@@ -122,6 +142,71 @@ class ForgeClientTests(unittest.TestCase):
             with self.subTest(limit=limit):
                 with self.assertRaises(ValueError):
                     client.traces(limit)
+
+    def test_execution_options_are_validated_before_network_requests(self):
+        client = ForgeClient()
+        client._request = Mock()
+        invalid = [
+            {"profile": "unknown"},
+            {"timeout": 0},
+            {"timeout": True},
+            {"timeout": 1801},
+            {"retries": -1},
+            {"retries": 4},
+            {"retries": True},
+            {"only": "node:test"},
+            {"only": ["node:test", "node:test"]},
+            {"only": ["node:test,python:tests"]},
+            {"only": ["bad check name"]},
+        ]
+        for options in invalid:
+            with self.subTest(options=options):
+                with self.assertRaises(ValueError):
+                    client.plan(**options)
+        with self.assertRaises(ValueError):
+            client.run_verification(timeout_seconds=0)
+        with self.assertRaises(ValueError):
+            client.run_verification(retries=4)
+        client._request.assert_not_called()
+
+    def test_plan_and_run_send_the_same_reviewed_check_selection(self):
+        client = ForgeClient()
+        client._request = Mock(side_effect=[
+            {"checks": [{"name": "node:test"}]},
+            {"run": {"id": "run-1", "status": "queued"}},
+        ])
+        selected = ["node:test", "python:tests"]
+        plan = client.plan(profile="quick", timeout=45, retries=1, only=selected)
+        self.assertEqual(plan["checks"][0]["name"], "node:test")
+        self.assertIn("only=node%3Atest%2Cpython%3Atests", client._request.call_args_list[0].args[0])
+        run = client.run_verification(profile="quick", timeout_seconds=45, retries=1, only=selected)
+        self.assertEqual(run["id"], "run-1")
+        self.assertEqual(client._request.call_args_list[1].kwargs["payload"], {
+            "profile": "quick",
+            "timeoutSeconds": 45,
+            "retries": 1,
+            "only": "node:test,python:tests",
+        })
+
+    def test_run_script_validates_declared_identifier_and_runtime_limits(self):
+        client = ForgeClient()
+        client._request = Mock()
+        invalid = [
+            {"name": "../test"},
+            {"name": "script with spaces"},
+            {"timeout_seconds": 0},
+            {"timeout_seconds": 1801},
+            {"retries": -1},
+            {"retries": 4},
+        ]
+        for options in invalid:
+            with self.subTest(options=options):
+                arguments = {"name": "test", **options}
+                with self.assertRaises(ValueError):
+                    client.run_script(confirmed=True, **arguments)
+        with self.assertRaisesRegex(ValueError, "confirmed=True"):
+            client.run_script("test", confirmed=1)
+        client._request.assert_not_called()
 
     def test_plan_encodes_selected_checks_as_query_parameters(self):
         client = ForgeClient()

@@ -80,12 +80,12 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [ ] **F0054 —** Conditional check execution
 - [ ] **F0055 —** Profile-specific command allowlists
 - [x] **F0056 —** Per-step execution timeouts
-- [ ] **F0057 —** Cancellation propagation across child processes
-- [ ] **F0058 —** Bounded process output capture
-- [ ] **F0059 —** Structured live execution events
-- [ ] **F0060 —** Normalized exit-code classification
-- [ ] **F0061 —** Transient-failure retry policy
-- [ ] **F0062 —** Per-step retry budgets
+- [x] **F0057 —** Cancellation propagation across child processes
+- [x] **F0058 —** Bounded process output capture
+- [x] **F0059 —** Structured live execution events
+- [x] **F0060 —** Normalized exit-code classification
+- [x] **F0061 —** Transient-failure retry policy
+- [x] **F0062 —** Per-step retry budgets
 - [ ] **F0063 —** Exponential backoff with jitter
 - [ ] **F0064 —** Global concurrency limits
 - [ ] **F0065 —** Per-project resource budgets

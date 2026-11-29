@@ -37,9 +37,14 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--workspace", default=str(pathlib.Path.cwd()))
     plan = commands.add_parser("plan", help="Infer a project verification plan")
     plan.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
+    plan.add_argument("--timeout", type=int, default=120)
+    plan.add_argument("--retries", type=int, default=0)
+    plan.add_argument("--only", action="append", metavar="CHECK", help="Include one discovered check (repeat to select multiple)")
     run = commands.add_parser("run", help="Start a project verification run")
     run.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
     run.add_argument("--timeout", type=int, default=120)
+    run.add_argument("--retries", type=int, default=0)
+    run.add_argument("--only", action="append", metavar="CHECK", help="Run one discovered check (repeat to select multiple)")
     run.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the execution")
     run.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
     cancel = commands.add_parser("cancel", help="Request cancellation of an active verification run")
@@ -53,6 +58,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("scripts", help="List the package scripts available in the workspace")
     script = commands.add_parser("run-script", help="Run a declared project script after explicit confirmation")
     script.add_argument("name")
+    script.add_argument("--timeout", type=int, default=600)
+    script.add_argument("--retries", type=int, default=0)
     script.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the script")
     script.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
     compare = commands.add_parser("compare-traces", help="Compare two execution traces against regression budgets")
@@ -113,11 +120,18 @@ def main(argv: list[str] | None = None) -> int:
             password = getpass.getpass("Password: ")
             output(client.login(username, password))
         elif args.command == "plan":
-            output(client.plan(profile=args.profile))
+            output(client.plan(
+                profile=args.profile, timeout=args.timeout, retries=args.retries, only=args.only,
+            ))
         elif args.command == "run":
             if not 1 <= args.wait_timeout <= 86400:
                 raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
-            accepted = client.run_verification(profile=args.profile, timeout_seconds=args.timeout)
+            accepted = client.run_verification(
+                profile=args.profile,
+                timeout_seconds=args.timeout,
+                retries=args.retries,
+                only=args.only,
+            )
             result = accepted if args.no_wait else client.wait_for_run(
                 accepted["id"], timeout_seconds=args.wait_timeout
             )
@@ -137,6 +151,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "run-script":
             if not 1 <= args.wait_timeout <= 86400:
                 raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
+            if not 1 <= args.timeout <= 1800 or not 0 <= args.retries <= 3:
+                raise ForgeError("--timeout must be 1–1800 seconds and --retries must be 0–3.")
             scripts = {item["name"]: item for item in client.scripts()}
             if args.name not in scripts:
                 raise ForgeError("That script is not declared in the selected workspace.")
@@ -146,7 +162,9 @@ def main(argv: list[str] | None = None) -> int:
             if approval not in ("y", "yes"):
                 print("Cancelled.")
                 return 0
-            accepted = client.run_script(args.name, confirmed=True)
+            accepted = client.run_script(
+                args.name, confirmed=True, timeout_seconds=args.timeout, retries=args.retries,
+            )
             result = accepted if args.no_wait else client.wait_for_run(
                 accepted["id"], timeout_seconds=args.wait_timeout
             )
