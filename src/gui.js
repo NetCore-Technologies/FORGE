@@ -440,7 +440,13 @@ export function createTextDiff(before, after, relativePath) {
 }
 
 export function saveWorkspaceTextFile(projectRoot, suppliedPath, content, expectedSha256) {
-  if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
+  if (typeof content !== 'string') {
+    throw requestError(400, 'Edited content must be UTF-8 text.');
+  }
+  if (content.includes(String.fromCharCode(0))) {
+    throw requestError(415, 'NUL bytes are not accepted in editable text files.');
+  }
+  if (Buffer.byteLength(content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
     throw requestError(413, 'Edited text must not exceed 512 KiB.');
   }
   if (!/^[a-f0-9]{64}$/i.test(String(expectedSha256 || ''))) {
@@ -1088,6 +1094,9 @@ export function createGuiServer(projectRoot, options = {}) {
         const current = readWorkspaceTextFile(root, body.path);
         if (current.sha256 !== String(body.expectedSha256 || '').toLowerCase()) {
           throw requestError(409, 'This file changed after it was opened. Re-open it before previewing your edit.');
+        }
+        if (body.content.includes(String.fromCharCode(0))) {
+          throw requestError(415, 'NUL bytes are not accepted in editable text files.');
         }
         if (Buffer.byteLength(body.content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
           throw requestError(413, 'Edited text must not exceed 512 KiB.');
