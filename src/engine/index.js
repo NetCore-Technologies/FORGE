@@ -234,7 +234,9 @@ export async function runExecutionEngine({
   if (concurrency > resourceBudget.maxConcurrency) {
     throw new RangeError('concurrency exceeds this project\'s resource budget of ' + resourceBudget.maxConcurrency + ' workers.');
   }
-  if (!Number.isSafeInteger(plannedTimeout) || plannedTimeout < 1 || plannedTimeout > resourceBudget.maxCheckTimeoutSeconds) {
+  if ((!suppliedSteps || timeoutMs !== undefined)
+    && (!Number.isSafeInteger(plannedTimeout) || plannedTimeout < 1
+      || plannedTimeout > resourceBudget.maxCheckTimeoutSeconds)) {
     throw new RangeError('timeout exceeds this project\'s resource budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
   }
   if (!Array.isArray(steps) || steps.length === 0 || steps.length > 500) {
