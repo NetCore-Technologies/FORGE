@@ -104,3 +104,14 @@ test('release health configuration rejects unsafe URLs, duplicate IDs and unboun
     checks: [{ id: 'redirect', url: 'https://evil.example/redirect' }],
   })), /approved FORGE release host/);
 });
+
+test('release health configuration rejects observation plans that exceed the report sample budget', () => {
+  assert.throws(() => validateReleaseHealthConfig(config({
+    observationWindowSeconds: 21_600,
+    intervalSeconds: 10,
+    checks: Array.from({ length: 16 }, (_, index) => ({
+      id: 'endpoint-' + index,
+      url: 'https://api.github.com/repos/NetCore-Technologies/FORGE',
+    })),
+  })), /2000-sample report budget/);
+});
