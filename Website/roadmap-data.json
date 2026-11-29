@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 50,
+  "completedFeatures": 52,
   "domains": [
     {
       "number": 1,
@@ -199,12 +199,12 @@
         },
         {
           "id": 39,
-          "complete": false,
+          "complete": true,
           "title": "Release compatibility matrix"
         },
         {
           "id": 40,
-          "complete": false,
+          "complete": true,
           "title": "Cross-platform archive verification"
         },
         {
