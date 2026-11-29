@@ -118,7 +118,12 @@ try {
   await page.locator('#credential-unlock-form').waitFor();
   await page.locator('#credential-unlock-form [name="currentPassword"]').fill('browser-test-password-strong');
   await page.locator('#credential-unlock-form button[type="submit"]').click();
-  await page.locator('#credential-form').waitFor();
+  await page.locator('#credential-form, #credential-unlock-form [role="alert"]').first().waitFor({ timeout: 15000 });
+  if (!(await page.locator('#credential-form').count())) {
+    throw new Error('Credential vault unlock failed: '
+      + await page.locator('#page-content').innerText()
+      + '\\nServer stderr:\\n' + stderr);
+  }
   await page.locator('#credential-form [name="label"]').fill('Browser E2E token');
   await page.locator('#credential-form [name="username"]').fill('forge-e2e');
   await page.locator('#credential-form [name="secret"]').fill('browser-e2e-secret-value');
