@@ -327,6 +327,22 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     return issueSession(account);
   };
 
+  const updateProfile = ({ session, displayName }) => {
+    if (!session) throw new Error('Sign in is required.');
+    const account = readAccount();
+    if (!account || account.id !== session.id) throw new Error('The local owner account could not be found.');
+    const next = {
+      ...account,
+      displayName: validateDisplayName(displayName, account.username),
+      profileUpdatedAt: new Date().toISOString(),
+    };
+    atomicJson(accountFile, next);
+    for (const active of sessions.values()) {
+      if (active.accountId === account.id) active.displayName = next.displayName;
+    }
+    return safeAccount(next);
+  };
+
   const changePassword = ({ session, currentPassword, newPassword, confirmPassword }) => {
     if (!session) throw new Error('Sign in is required.');
     const account = authenticatePassword(session.username, currentPassword);
@@ -358,6 +374,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     isConfigured: configured,
     setup,
     login,
+    updateProfile,
     changePassword,
     getUser: sessionForCookie,
     issueSession,
