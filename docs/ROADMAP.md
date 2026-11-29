@@ -62,9 +62,9 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0041 —** Container digest promotion
 - [x] **F0042 —** Container signature verification
 - [x] **F0043 —** Multi-architecture manifest validation
-- [x] **F0044 —** Release SBOM vulnerability gate
-- [x] **F0045 —** License policy release gate
-- [x] **F0046 —** Artifact malware scan integration
+- [ ] **F0044 —** Release SBOM vulnerability gate
+- [ ] **F0045 —** License policy release gate
+- [ ] **F0046 —** Artifact malware scan integration
 - [ ] **F0047 —** Release attestation download verifier
 - [ ] **F0048 —** Post-release smoke-test plan
 - [ ] **F0049 —** Release health observation window
