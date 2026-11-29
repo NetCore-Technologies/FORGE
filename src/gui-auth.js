@@ -2,7 +2,6 @@ import {
   closeSync,
   constants,
   createHash,
-  existsSync,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -246,8 +245,10 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
   const authenticatePassword = (username, password) => {
     const account = readAccount();
     if (!account) throw new Error('First-time setup is required.');
-    const normalizedUsername = validateUsername(username);
-    if (normalizedUsername !== account.username || typeof password !== 'string' || password.length > 256) {
+    const normalizedUsername = typeof username === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$/.test(username)
+      ? username.toLowerCase() : '';
+    if (!normalizedUsername || normalizedUsername !== account.username
+      || typeof password !== 'string' || password.length > 256) {
       // Keep the timing path close to the valid-user path.
       scryptSync(String(password || '').slice(0, 256), Buffer.alloc(32), PASSWORD_BYTES,
         { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
@@ -349,6 +350,14 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     return safeAccount({ ...account, passwordSalt: '', passwordHash: '' });
   };
 
+  const refreshCookie = (header) => {
+    const token = readCookie(header, SESSION_COOKIE);
+    if (!token || !sessionForCookie(header)) return null;
+    const settings = readSettings();
+    return SESSION_COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age='
+      + (settings.sessionTimeoutMinutes * 60);
+  };
+
   return {
     isConfigured: configured,
     setup,
@@ -356,6 +365,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     changePassword,
     getUser: sessionForCookie,
     issueSession,
+    refreshCookie,
     logout,
     getSettings: readSettings,
     updateSettings: writeSettings,
