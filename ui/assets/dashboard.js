@@ -11,6 +11,8 @@
     user: null,
     settings: null,
     overview: null,
+    roadmapRequest: 0,
+    roadmapTimer: null,
     currentRun: null,
     activeRunId: null,
     runTimer: null,
@@ -34,6 +36,7 @@
   const pageNames = {
     overview: 'OVERVIEW',
     readiness: 'READINESS',
+    roadmap: 'FEATURE ROADMAP',
     planner: 'VERIFY PLANNER',
     execution: 'EXECUTION ENGINE',
     traces: 'TRACES & EVIDENCE',
@@ -406,6 +409,7 @@
       switch (route) {
         case 'overview': await renderOverview(); break;
         case 'readiness': await renderReadiness(); break;
+        case 'roadmap': await renderRoadmap(); break;
         case 'planner': await renderPlanner(); break;
         case 'execution': await renderExecution(); break;
         case 'traces': await renderTraces(); break;
@@ -427,6 +431,87 @@
       pageContent.innerHTML = pageHeader('WORKSPACE / ERROR', 'This page could not load.', error.message)
         + emptyState('Local request failed', 'Check the Control Center server and try again.');
     }
+  }
+
+  function roadmapDomainMarkup(data) {
+    if (!data.returnedFeatures) {
+      return emptyState('No matching capabilities', 'Adjust the search, implementation status or domain filter and try again.');
+    }
+    return data.domains.map((domain, index) => {
+      const completed = domain.features.filter((feature) => feature.complete).length;
+      const planned = domain.features.length - completed;
+      const progress = domain.features.length ? Math.round(completed / domain.features.length * 100) : 0;
+      return '<details class="roadmap-domain"' + (index < 2 ? ' open' : '') + '>'
+        + '<summary class="roadmap-domain-summary"><span class="roadmap-domain-heading">'
+        + '<span class="roadmap-domain-index">DOMAIN ' + String(domain.number).padStart(2, '0') + '</span>'
+        + '<strong class="roadmap-domain-title">' + escapeHtml(domain.title) + '</strong>'
+        + '</span><span class="roadmap-domain-meter"><span class="roadmap-domain-progress">'
+        + completed + ' implemented · ' + planned + ' planned</span>'
+        + '<progress max="' + domain.features.length + '" value="' + completed + '" aria-label="' + progress + '% implemented"></progress>'
+        + '<span class="roadmap-domain-visible">' + domain.features.length + ' shown</span></span></summary>'
+        + '<div class="roadmap-feature-list">' + domain.features.map((feature) =>
+          '<div class="roadmap-feature ' + (feature.complete ? 'is-complete' : 'is-planned') + '" data-feature-id="' + escapeHtml(feature.featureId) + '">'
+          + '<span class="roadmap-feature-id">' + escapeHtml(feature.featureId) + '</span>'
+          + '<span class="roadmap-feature-title">' + escapeHtml(feature.title) + '</span>'
+          + '<span class="roadmap-feature-status">' + (feature.complete ? 'IMPLEMENTED' : 'PLANNED') + '</span></div>'
+        ).join('') + '</div></details>';
+    }).join('');
+  }
+
+  async function refreshRoadmapResults() {
+    const search = $('#roadmap-search');
+    const status = $('#roadmap-status');
+    const domain = $('#roadmap-domain');
+    const results = $('#roadmap-domains');
+    if (!search || !status || !domain || !results) return;
+    const requestId = ++state.roadmapRequest;
+    const params = new URLSearchParams({ q: search.value.slice(0, 160), status: status.value, limit: '1000' });
+    if (domain.value !== 'all') params.set('domain', domain.value);
+    const count = $('#roadmap-match-count');
+    const error = $('#roadmap-error');
+    if (count) count.textContent = 'Searching the canonical roadmap…';
+    if (error) { error.hidden = true; error.textContent = ''; }
+    try {
+      const data = await api('/api/roadmap?' + params.toString());
+      if (requestId !== state.roadmapRequest || routeName() !== 'roadmap') return;
+      results.innerHTML = roadmapDomainMarkup(data);
+      if (count) count.textContent = data.returnedFeatures + ' of ' + data.matchedFeatures
+        + ' matching features shown' + (data.truncated ? ' · narrow the filters to see more' : '');
+    } catch (cause) {
+      if (requestId !== state.roadmapRequest || routeName() !== 'roadmap') return;
+      results.innerHTML = emptyState('Roadmap unavailable', 'The canonical feature catalogue could not be loaded.');
+      if (count) count.textContent = 'Unable to load feature data';
+      if (error) { error.hidden = false; error.textContent = cause.message; }
+    }
+  }
+
+  async function renderRoadmap() {
+    const data = await api('/api/roadmap?limit=1000');
+    const domainOptions = data.domains.map((domain) =>
+      '<option value="' + domain.number + '">' + String(domain.number).padStart(2, '0') + ' · ' + escapeHtml(domain.title) + '</option>'
+    ).join('');
+    pageContent.innerHTML = pageHeader(
+      '15 / PRODUCT DIRECTION',
+      'The FORGE roadmap',
+      'One canonical catalogue shared by the website, CLI, Control Center and Python SDK. Search tracked capabilities and see what is implemented versus planned.'
+    )
+      + '<section class="metric-grid">'
+      + '<article class="metric-card"><span class="metric-icon">▦</span><div><small>TRACKED CAPABILITIES</small><strong id="roadmap-total">' + data.totalFeatures + '</strong><p>Across 20 product domains</p></div></article>'
+      + '<article class="metric-card"><span class="metric-icon green">✓</span><div><small>IMPLEMENTED</small><strong>' + data.completedFeatures + '</strong><p>Tracked as complete</p></div></article>'
+      + '<article class="metric-card"><span class="metric-icon amber">⌁</span><div><small>PLANNED</small><strong>' + data.plannedFeatures + '</strong><p>Not yet marked complete</p></div></article>'
+      + '<article class="metric-card"><span class="metric-icon amber">↗</span><div><small>IMPLEMENTED SHARE</small><strong>' + Math.round(data.completedFeatures / data.totalFeatures * 100) + '%</strong><p>From the canonical roadmap</p></div></article>'
+      + '</section>'
+      + '<section class="panel roadmap-browser-panel"><header class="panel-heading"><div><div class="eyebrow">PRODUCT / DELIVERY CATALOGUE</div><h2>Explore all 1,000 features</h2><p class="panel-copy">Filter by feature ID, wording, status or product domain. Status is read from <code>docs/ROADMAP.md</code>.</p></div><span class="status-badge good">CANONICAL SOURCE</span></header>'
+      + '<div class="roadmap-controls">'
+      + '<label class="roadmap-control roadmap-search">SEARCH FEATURES<input id="roadmap-search" type="search" maxlength="160" placeholder="Feature ID or title — e.g. F0136" autocomplete="off"></label>'
+      + '<label class="roadmap-control">IMPLEMENTATION STATUS<select id="roadmap-status"><option value="all">All features</option><option value="complete">Implemented only</option><option value="planned">Planned only</option></select></label>'
+      + '<label class="roadmap-control">PRODUCT DOMAIN<select id="roadmap-domain"><option value="all">All 20 domains</option>' + domainOptions + '</select></label>'
+      + '<button type="button" class="button button-secondary roadmap-reset" data-action="reset-roadmap">RESET FILTERS ↻</button>'
+      + '</div><div class="roadmap-results-bar"><span id="roadmap-match-count" aria-live="polite">Loading feature list…</span><span id="roadmap-error" role="alert" hidden></span></div>'
+      + '<div id="roadmap-domains" class="roadmap-domain-list">' + roadmapDomainMarkup(data) + '</div>'
+      + '<p class="roadmap-disclaimer">Roadmap status records implementation tracking, not a production guarantee or delivery-date promise. Review each feature’s source, tests and evidence before relying on it.</p></section>'
+      + '<section class="inline-actions roadmap-links"><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/blob/latest/development/docs/ROADMAP.md" target="_blank" rel="noreferrer">OPEN CANONICAL ROADMAP ↗</a><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW VERIFICATION HISTORY ↗</a></section>';
+    $('#roadmap-match-count').textContent = data.returnedFeatures + ' of ' + data.matchedFeatures + ' matching features shown';
   }
 
   async function renderOverview() {
@@ -1535,6 +1620,14 @@
         notify('Copied.');
       } else if (action === 'refresh-page') {
         await refreshPage();
+      } else if (action === 'reset-roadmap') {
+        const search = $('#roadmap-search');
+        const status = $('#roadmap-status');
+        const domain = $('#roadmap-domain');
+        if (search) search.value = '';
+        if (status) status.value = 'all';
+        if (domain) domain.value = 'all';
+        await refreshRoadmapResults();
       } else if (action === 'run-plan') {
         await startVerification();
       } else if (action === 'cancel-run') {
@@ -1608,6 +1701,10 @@
   });
 
   pageContent.addEventListener('input', (event) => {
+    if (event.target.id === 'roadmap-search') {
+      window.clearTimeout(state.roadmapTimer);
+      state.roadmapTimer = window.setTimeout(() => { void refreshRoadmapResults(); }, 180);
+    }
     if (event.target.id === 'trace-filter') {
       const term = event.target.value.toLowerCase();
       const list = $('#trace-list');
@@ -1632,6 +1729,13 @@
         badgeNode.className = 'status-badge ' + (state.fileExplorer.dirty ? 'pending' : 'good');
         badgeNode.textContent = state.fileExplorer.dirty ? 'UNSAVED CHANGES' : 'IN SYNC';
       }
+    }
+  });
+
+  pageContent.addEventListener('change', (event) => {
+    if (event.target.id === 'roadmap-status' || event.target.id === 'roadmap-domain') {
+      window.clearTimeout(state.roadmapTimer);
+      void refreshRoadmapResults();
     }
   });
 
