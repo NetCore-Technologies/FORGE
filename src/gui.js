@@ -32,7 +32,7 @@ const FILES = new Map([
 const APP_ROUTES = new Set([
   '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
   '/guardrails', '/activity', '/files', '/scripts', '/profiles', '/cli', '/python', '/assistant',
-  '/installations', '/credentials', '/settings',
+  '/installations', '/credentials', '/settings', '/evaluation',
 ]);
 
 function readBoundedFile(file, maxBytes) {
