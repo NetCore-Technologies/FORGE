@@ -280,7 +280,7 @@ class ForgeClient:
         expected_sha256: str,
     ) -> dict[str, Any]:
         """Ask the server for a diff preview; this never writes the file."""
-        if not isinstance(content, str) or "\\x00" in content:
+        if not isinstance(content, str) or "\x00" in content:
             raise ValueError("File content must be UTF-8 text without NUL bytes.")
         if len(content.encode("utf-8")) > 512 * 1024:
             raise ValueError("Edited text must not exceed 512 KiB.")
@@ -305,7 +305,7 @@ class ForgeClient:
         """Save a previously reviewed text edit with an explicit confirmation."""
         if not confirmed:
             raise ValueError("Set confirmed=True only after reviewing preview_file(...).")
-        if not isinstance(content, str) or "\\x00" in content:
+        if not isinstance(content, str) or "\x00" in content:
             raise ValueError("File content must be UTF-8 text without NUL bytes.")
         if len(content.encode("utf-8")) > 512 * 1024:
             raise ValueError("Edited text must not exceed 512 KiB.")
