@@ -551,10 +551,10 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    const traceMatch = pathname.match(new RegExp('^/api/traces/([0-9a-f-]{36})
-    if (traceMatch && (method === 'GET' || method === 'HEAD')) {
+    const traceId = pathname.startsWith('/api/traces/') ? pathname.slice('/api/traces/'.length) : '';
+    if (/^[0-9a-f-]{36}$/i.test(traceId) && (method === 'GET' || method === 'HEAD')) {
       try {
-        const trace = readExecutionTrace(root, traceMatch[1]);
+        const trace = readExecutionTrace(root, traceId);
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ trace }));
       } catch (cause) {
         send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({
