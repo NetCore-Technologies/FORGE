@@ -169,7 +169,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
       summary.traceId, check.name, check.status, check.durationMs,
       check.attempts, check.retryCount, check.exitCode, check.errorCode,
       approval ? 'true' : 'false', approval?.actor || '', approval?.method || '', approval?.approvedAt || '',
-    ].map(csv).join(','));
+    ].map((value, index) => (index === 8 ? String(value) : csv(value))).join(','));
     return boundedExport([headers.join(','), ...rows, ''].join('\n'));
   }
   const failures = checks.filter((check) => check.status === 'failed').length;
