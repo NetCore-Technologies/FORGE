@@ -14,6 +14,7 @@ import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
+import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget, updateProjectResourceBudget } from './resource-budget.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
@@ -1652,6 +1653,55 @@ export function createGuiServer(projectRoot, options = {}) {
       try {
         const result = deleteExecutionProfile(root, deleteProfileMatch[1]);
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
+      } catch (cause) {
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/export/plan' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const timeoutText = requestUrl.searchParams.get('timeout') || '120';
+        const retriesText = requestUrl.searchParams.get('retries') || '0';
+        const concurrencyText = requestUrl.searchParams.get('concurrency') || '1';
+        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText) || !/^[0-9]+$/.test(concurrencyText)) {
+          throw new Error('timeout, retries and concurrency must be whole numbers');
+        }
+        const plan = inferExecutionPlan(root, {
+          profile: requestUrl.searchParams.get('profile') || 'standard',
+          timeoutSeconds: Number(timeoutText),
+          retries: Number(retriesText),
+          concurrency: Number(concurrencyText),
+          only: requestUrl.searchParams.has('only') ? requestUrl.searchParams.get('only') : null,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          filename: 'forge-execution-plan.json',
+          contentType: 'application/json',
+          content: serializeExecutionPlan(plan),
+        }));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    const exportTraceId = pathname.startsWith('/api/export/traces/')
+      ? pathname.slice('/api/export/traces/'.length) : '';
+    if (/^[0-9a-f-]{36}$/i.test(exportTraceId) && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const format = requestUrl.searchParams.get('format') || 'json';
+        if (!['json', 'csv', 'junit'].includes(format)) throw requestError(400, 'format must be json, csv or junit.');
+        const trace = readExecutionTrace(root, exportTraceId);
+        const extension = format === 'junit' ? 'xml' : format;
+        const contentType = format === 'json' ? 'application/json' : format === 'csv' ? 'text/csv' : 'application/xml';
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          filename: 'forge-execution-' + exportTraceId + '.' + extension,
+          contentType,
+          content: serializeExecutionTrace(trace, format),
+        }));
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
