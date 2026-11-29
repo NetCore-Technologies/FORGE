@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve('Website');
-const required = ['index', 'platform', 'cli', 'integrations', 'security', 'docs', 'roadmap', 'community'];
+const required = ['index', 'platform', 'cli', 'install', 'integrations', 'security', 'docs', 'roadmap', 'community'];
 const extra = ['404'];
 let failed = false;
 for (const page of required) {
