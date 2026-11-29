@@ -10,6 +10,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 const MAX_INSTALLER_BYTES = 256 * 1024;
@@ -106,7 +107,7 @@ function run() {
   process.stdout.write('Pinned release installers to ' + tag + ': ' + files.map((file) => path.basename(file)).join(', ') + '\n');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     run();
   } catch (cause) {
