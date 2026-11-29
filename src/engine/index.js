@@ -650,6 +650,21 @@ function regularFile(root, relativePath) {
   }
 }
 
+function readProjectText(root, relativePath, maximumBytes = 1024 * 1024) {
+  const file = path.join(root, relativePath);
+  let descriptor;
+  try {
+    descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size > maximumBytes) return '';
+    return readFileSync(descriptor, 'utf8');
+  } catch {
+    return '';
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
 export function createDeploymentPlan(projectRoot) {
   const root = assertProjectRoot(projectRoot);
   let manifest = null;
@@ -682,6 +697,76 @@ export function createDeploymentPlan(projectRoot) {
       detail: (git.stdout || '').trim().length === 0 ? 'No tracked changes' : 'Tracked changes must be reviewed and committed',
     };
   }
+  const releaseWorkflow = readProjectText(root, '.github/workflows/release-assets.yml');
+  const containerWorkflow = readProjectText(root, '.github/workflows/container-publish.yml');
+  const configuredCheck = (id, label, ready, detail) => ({
+    id,
+    label,
+    status: ready ? 'configured' : 'blocked',
+    detail,
+  });
+  const releaseSecurityChecks = [
+    configuredCheck(
+      'multi-architecture',
+      'Multi-architecture image manifest verification',
+      regularFile(root, 'scripts/verify-container-manifest.js')
+        && containerWorkflow.includes('platforms: linux/amd64,linux/arm64')
+        && containerWorkflow.includes('verify-container-manifest.js'),
+      'The immutable container digest is checked for linux/amd64 and linux/arm64 in the protected image workflow.'
+    ),
+    configuredCheck(
+      'sbom-vulnerability',
+      'SPDX dependency vulnerability gate',
+      regularFile(root, 'scripts/check-sbom-vulnerabilities.js')
+        && regularFile(root, 'test/sbom-vulnerability-gate.test.js')
+        && releaseWorkflow.includes('scripts/check-sbom-vulnerabilities.js'),
+      'npm audit findings are reconciled with the generated SPDX SBOM; high and critical findings block publication.'
+    ),
+    configuredCheck(
+      'sbom-license',
+      'SPDX licence policy gate',
+      regularFile(root, 'scripts/check-license-policy.js')
+        && regularFile(root, 'support/license-policy.json')
+        && regularFile(root, 'test/license-policy.test.js')
+        && releaseWorkflow.includes('scripts/check-license-policy.js'),
+      'The signed release workflow enforces the reviewed SPDX allowlist, denylist and exception policy.'
+    ),
+    configuredCheck(
+      'artifact-malware',
+      'Release artifact malware scan',
+      regularFile(root, 'src/artifact-malware.js')
+        && regularFile(root, 'scripts/scan-release-artifacts.js')
+        && regularFile(root, 'test/artifact-malware.test.js')
+        && releaseWorkflow.includes('scripts/scan-release-artifacts.js')
+        && releaseWorkflow.includes('freshclam'),
+      'ClamAV scans the npm archive, Debian package and installer assets before signing.'
+    ),
+    configuredCheck(
+      'downloaded-provenance',
+      'Downloaded release attestation verifier',
+      regularFile(root, 'scripts/verify-build-provenance.js')
+        && regularFile(root, 'test/downloaded-release-provenance.test.js')
+        && releaseWorkflow.includes('verify:provenance'),
+      'Each downloaded release subject can be verified against its SLSA v1 attestation and exact digest.'
+    ),
+    configuredCheck(
+      'post-release-smoke',
+      'Post-release smoke-test plan',
+      regularFile(root, 'src/release-smoke.js')
+        && regularFile(root, 'scripts/post-release-smoke-plan.js')
+        && regularFile(root, 'test/release-smoke-plan.test.js'),
+      'A version-matched operator plan covers artifacts, provenance, npm install, CLI, GUI, container and APT checks.'
+    ),
+    configuredCheck(
+      'release-health-window',
+      'Post-release health observation window',
+      regularFile(root, 'src/release-health.js')
+        && regularFile(root, 'scripts/observe-release-health.js')
+        && regularFile(root, 'support/release-health.example.json')
+        && regularFile(root, 'test/release-health.test.js'),
+      'A bounded HTTPS observer reports release endpoint availability and P95 latency over a configurable window.'
+    ),
+  ];
   const checks = [
     {
       id: 'manifest',
@@ -719,6 +804,7 @@ export function createDeploymentPlan(projectRoot) {
       status: gitState.available && gitState.clean ? 'ready' : 'blocked',
       detail: gitState.detail,
     },
+    ...releaseSecurityChecks,
     {
       id: 'apt-key',
       label: 'Published APT signing pins',
