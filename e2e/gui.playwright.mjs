@@ -165,7 +165,7 @@ try {
       + '\\nChild exit code: ' + child.exitCode
       + '\\nServer stdout:\\n' + stdout
       + '\\nServer stderr:\\n' + stderr
-      + '\\nBrowser errors: ' + failures.join(' | '));
+      + '\\nAPI and browser failures: ' + failures.join(' | '));
   }
   assert.equal(await page.locator('.project-info strong').textContent(), 'forge-browser-fixture');
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');

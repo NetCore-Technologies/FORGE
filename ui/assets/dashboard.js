@@ -91,7 +91,8 @@
       showAuth(false, 'Your local session expired. Sign in again to continue.');
     }
     if (!response.ok) {
-      const error = new Error(payload.error || 'Request failed with HTTP ' + response.status);
+      const detail = payload.error || 'Request failed with HTTP ' + response.status;
+      const error = new Error(detail + ' [' + route + ']');
       error.status = response.status;
       throw error;
     }
@@ -578,13 +579,24 @@
       api('/api/assistant/recommendations'),
     ]);
     state.overview = overview;
-    const latest = (runs.runs || [])[0];
-    state.currentRun = latest || null;
-    const total = overview.readiness.total || 0;
-    const readiness = Math.round((overview.readiness.pass / Math.max(1, total)) * 100);
-    const latestTrace = (traces.traces || [])[0];
+    const latest = (Array.isArray(runs.runs) ? runs.runs : [])[0] || null;
+    state.currentRun = latest;
+    const readinessChecks = Array.isArray(overview?.readiness?.checks)
+      ? overview.readiness.checks.filter((item) => item && typeof item === 'object') : [];
+    const deploymentChecks = Array.isArray(deployment?.checks)
+      ? deployment.checks.filter((item) => item && typeof item === 'object') : [];
+    const traceItems = Array.isArray(traces?.traces)
+      ? traces.traces.filter((item) => item && typeof item.traceId === 'string') : [];
+    const scripts = Array.isArray(tasks?.scripts) ? tasks.scripts : [];
+    const recommendationItems = Array.isArray(recommendations?.recommendations)
+      ? recommendations.recommendations.filter((item) => item && typeof item === 'object') : [];
+    const total = Number.isSafeInteger(overview?.readiness?.total) ? overview.readiness.total : readinessChecks.length;
+    const readyCount = Number.isSafeInteger(overview?.readiness?.pass)
+      ? overview.readiness.pass : readinessChecks.filter((item) => item.status === 'ready').length;
+    const readiness = Math.round((readyCount / Math.max(1, total)) * 100);
+    const latestTrace = traceItems[0] || null;
     const failed = latest?.failed || latest?.errors || 0;
-    const recommendationHtml = (recommendations.recommendations || []).map((item) =>
+    const recommendationHtml = recommendationItems.map((item) =>
       '<article class="recommendation-item"><div class="recommendation-heading"><span class="recommendation-priority ' + escapeHtml(item.priority) + '">' + escapeHtml(item.priority.toUpperCase()) + '</span><strong>' + escapeHtml(item.title) + '</strong></div><p>' + escapeHtml(item.reason) + '</p><a class="text-link" href="' + escapeHtml(item.route) + '" data-route="' + escapeHtml(item.route) + '">' + escapeHtml(item.actionLabel) + ' ↗</a></article>'
     ).join('') || emptyState('No recommendations', 'FORGE has no further next-step suggestions from the current local signals.');
 
@@ -593,20 +605,20 @@
       'One workspace to inspect, execute, evaluate and deploy your project. Your code and execution data stay on this machine.',
       '<a class="button button-primary" href="/planner" data-route="/planner">PREVIEW VERIFICATION ↗</a> <a class="button button-quiet" href="/readiness" data-route="/readiness">INSPECT WORKSPACE</a>')
       + '<section class="project-strip"><div class="project-info">' + iconBox('F', 'ember')
-      + '<div><small>ACTIVE PROJECT</small><strong>' + escapeHtml(overview.project.name) + '</strong><span>' + escapeHtml(overview.project.root) + '</span></div></div>'
-      + '<div class="project-meta"><div><small>VERSION</small><strong>' + escapeHtml(overview.project.version) + '</strong></div><div><small>RUNTIME</small><strong>Node ' + escapeHtml(overview.runtime.node) + '</strong></div><div><small>PLATFORM</small><strong>' + escapeHtml(overview.runtime.platform + ' / ' + overview.runtime.architecture) + '</strong></div></div></section>'
+      + '<div><small>ACTIVE PROJECT</small><strong>' + escapeHtml((overview.project?.name || 'Workspace')) + '</strong><span>' + escapeHtml((overview.project?.root || 'Local project')) + '</span></div></div>'
+      + '<div class="project-meta"><div><small>VERSION</small><strong>' + escapeHtml((overview.project?.version || 'Unversioned')) + '</strong></div><div><small>RUNTIME</small><strong>Node ' + escapeHtml((overview.runtime?.node || 'unknown')) + '</strong></div><div><small>PLATFORM</small><strong>' + escapeHtml((overview.runtime?.platform || 'unknown') + ' / ' + (overview.runtime?.architecture || 'unknown')) + '</strong></div></div></section>'
       + '<section class="metric-grid">'
-      + '<article class="metric-card">' + iconBox('◈') + '<div><small>REPOSITORY READINESS</small><strong>' + overview.readiness.pass + '/' + total + '</strong><p>' + readiness + '% of local checks ready</p><div class="meter"><i style="width:' + readiness + '%"></i></div></div></article>'
-      + '<article class="metric-card">' + iconBox('⌘', 'amber') + '<div><small>PROJECT SCRIPTS</small><strong>' + tasks.scripts.length + '</strong><p>' + escapeHtml(tasks.packageManager) + ' scripts available for execution</p></div></article>'
+      + '<article class="metric-card">' + iconBox('◈') + '<div><small>REPOSITORY READINESS</small><strong>' + readyCount + '/' + total + '</strong><p>' + readiness + '% of local checks ready</p><div class="meter"><i style="width:' + readiness + '%"></i></div></div></article>'
+      + '<article class="metric-card">' + iconBox('⌘', 'amber') + '<div><small>PROJECT SCRIPTS</small><strong>' + scripts.length + '</strong><p>' + escapeHtml(tasks?.packageManager || 'package manager') + ' scripts available for execution</p></div></article>'
       + '<article class="metric-card">' + iconBox('✓', 'green') + '<div><small>LATEST EXECUTION</small><strong>' + (latest ? escapeHtml(latest.status.toUpperCase()) : '—') + '</strong><p>' + (latest ? escapeHtml(latest.completed + '/' + latest.total + ' checks completed') : 'No execution recorded yet') + '</p></div></article>'
       + '<article class="metric-card">' + iconBox('✳', 'amber') + '<div><small>QUALITY SCORE</small><strong>' + (latest?.evaluation?.score ?? '—') + (latest?.evaluation ? '/100' : '') + '</strong><p>' + (latest?.evaluation ? escapeHtml(latest.evaluation.verdict) : 'Run the engine to calculate a score') + '</p></div></article>'
       + '</section>'
       + '<section class="dashboard-grid"><div class="stack">'
       + panel('Execution pipeline', 'LIVE / ENGINE', '<div class="pipeline-mini">' + stageItems(latest) + '</div><div class="inline-actions"><a class="text-link" href="/execution" data-route="/execution">OPEN EXECUTION ENGINE ↗</a><a class="text-link" href="/traces" data-route="/traces">TRACE HISTORY ↗</a></div>')
-      + panel('Repository readiness', 'PROJECT HEALTH', '<div class="row-list">' + overview.readiness.checks.slice(0, 7).map((item) => '<div class="data-row"><span>' + escapeHtml(item.name) + '</span>' + badge(item.status, item.status) + '</div>').join('') + '</div><a class="text-link" href="/readiness" data-route="/readiness">VIEW ALL CHECKS ↗</a>')
+      + panel('Repository readiness', 'PROJECT HEALTH', '<div class="row-list">' + readinessChecks.slice(0, 7).map((item) => '<div class="data-row"><span>' + escapeHtml(item.name) + '</span>' + badge(item.status, item.status) + '</div>').join('') + '</div><a class="text-link" href="/readiness" data-route="/readiness">VIEW ALL CHECKS ↗</a>')
       + '</div><div class="stack">'
-      + panel('Recent traces', 'OBSERVABILITY', traces.traces.length ? '<div class="row-list">' + traces.traces.map((trace) => traceRow(trace)).join('') + '</div><a class="text-link" href="/traces" data-route="/traces">OPEN TRACE EXPLORER ↗</a>' : emptyState('No traces yet', 'Start an execution to generate your first trace.'))
-      + panel('Deployment gate', 'RELEASE SAFETY', '<div class="deploy-summary">' + badge(deployment.ready ? 'ready' : 'blocked', deployment.ready ? 'READY FOR REVIEW' : 'BLOCKED') + '<strong>' + deployment.checks.filter((check) => check.status === 'ready').length + '/' + deployment.checks.length + ' gates ready</strong><p>' + escapeHtml(deployment.nextAction) + '</p></div><a class="text-link" href="/deployments" data-route="/deployments">REVIEW DEPLOYMENT GATES ↗</a>')
+      + panel('Recent traces', 'OBSERVABILITY', traceItems.length ? '<div class="row-list">' + traceItems.map((trace) => traceRow(trace)).join('') + '</div><a class="text-link" href="/traces" data-route="/traces">OPEN TRACE EXPLORER ↗</a>' : emptyState('No traces yet', 'Start an execution to generate your first trace.'))
+      + panel('Deployment gate', 'RELEASE SAFETY', '<div class="deploy-summary">' + badge(deployment?.ready ? 'ready' : 'blocked', deployment?.ready ? 'READY FOR REVIEW' : 'BLOCKED') + '<strong>' + deploymentChecks.filter((check) => check.status === 'ready').length + '/' + deploymentChecks.length + ' gates ready</strong><p>' + escapeHtml(deployment?.nextAction || 'Review the target-specific deployment preflight.') + '</p></div><a class="text-link" href="/deployments" data-route="/deployments">REVIEW DEPLOYMENT GATES ↗</a>')
       + panel('Local execution', 'PROJECT ACTIONS', '<p class="panel-copy">Run only scripts declared by this project. FORGE shows the exact command and asks for confirmation before execution.</p><a class="button button-secondary button-small" href="/scripts" data-route="/scripts">OPEN SCRIPT RUNNER ↗</a>')
       + '</div></section>'
       + panel('Recommended next steps', 'CONTEXT-AWARE · LOCAL SIGNALS', '<div class="recommendation-list">' + recommendationHtml + '</div>');
