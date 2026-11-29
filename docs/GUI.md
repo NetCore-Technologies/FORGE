@@ -56,7 +56,7 @@ A draft must be reviewed in the diff panel before saving. The save request inclu
 
 ## Local inference and model evaluation
 
-The AI workspace connects to Ollama at `127.0.0.1:11434` only. Model discovery and generation requests are pinned to loopback, reject redirects, use bounded request timeouts and limit response sizes. Inference results include elapsed time, prompt/generated token counts when provided by Ollama, model-load time and generated-token throughput.
+The AI Assistant and dedicated Model Evaluation workspaces connect to Ollama at `127.0.0.1:11434` only. The sidebar keeps inference and plan drafting separate from repeatable benchmark runs. The CLI exposes the same engine through `forge ai infer` and `forge ai evaluate`. Model discovery and generation requests are pinned to loopback, reject redirects, use bounded request timeouts and limit response sizes. Inference results include elapsed time, prompt/generated token counts when provided by Ollama, model-load time and generated-token throughput.
 
 The Model Evaluation Lab runs a user-supplied dataset of up to 50 cases against a selected local model. Cases support exact, contains and starts-with matching, a configurable minimum pass score and a bounded concurrency of up to four requests. The report presents per-case outcomes, overall score, average and percentile latency, and a quality-gate verdict. Dataset fields are schema-validated; they cannot contain shell commands or execution instructions. Evaluation prompts and model responses are returned to the current authenticated browser session and are not written to FORGE's execution traces or evidence journal.
 
