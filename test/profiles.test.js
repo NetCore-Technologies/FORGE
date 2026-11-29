@@ -24,11 +24,13 @@ test('named execution profiles persist bounded settings and discovered check IDs
       profile: 'quick',
       timeoutSeconds: 90,
       retries: 1,
+      concurrency: 2,
       only: ['node:lint', 'node:test'],
     }, { availableChecks: discovered });
     assert.equal(saved.name, 'pre-merge');
     assert.equal(saved.profile, 'quick');
     assert.equal(saved.timeoutSeconds, 90);
+    assert.equal(saved.concurrency, 2);
     assert.deepEqual(saved.only, ['node:lint', 'node:test']);
     assert.equal(getExecutionProfile(f.root, 'pre-merge').description, 'Run fast checks before a merge.');
     assert.deepEqual(listExecutionProfiles(f.root).map((item) => item.name), ['pre-merge']);
@@ -47,10 +49,12 @@ test('named execution profiles persist bounded settings and discovered check IDs
       profile: 'standard',
       timeoutSeconds: 180,
       retries: 0,
+      concurrency: 4,
       only: ['python:tests'],
     }, { availableChecks: discovered });
     assert.equal(updated.createdAt, saved.createdAt);
     assert.notEqual(updated.updatedAt, saved.updatedAt);
+    assert.equal(updated.concurrency, 4);
     assert.deepEqual(listExecutionProfiles(f.root)[0].only, ['python:tests']);
 
     assert.deepEqual(deleteExecutionProfile(f.root, 'pre-merge'), { deleted: true, name: 'pre-merge' });
@@ -71,6 +75,8 @@ test('execution profiles reject unsafe names, settings, duplicates and undiscove
       { profile: 'unknown' },
       { timeoutSeconds: 0 },
       { retries: 4 },
+      { concurrency: 0 },
+      { concurrency: 9 },
       { only: [] },
       { only: ['node:test', 'node:test'] },
       { only: ['../../etc/passwd'] },
@@ -98,6 +104,25 @@ test('profile store refuses symlinked workspace state and symlinked profile file
     symlinkSync(path.join(outside, 'profiles.json'), path.join(f.root, '.forge', 'profiles.json'));
     assert.throws(() => listExecutionProfiles(f.root), /symbolic link|ELOOP/);
     rmSync(outside, { recursive: true, force: true });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('legacy execution profiles default to one worker without changing their stored schema', () => {
+  const f = fixture();
+  try {
+    saveExecutionProfile(f.root, {
+      name: 'legacy',
+      profile: 'quick',
+      only: ['node:test'],
+    }, { availableChecks: discovered });
+    const file = path.join(f.root, '.forge', 'profiles.json');
+    const stored = JSON.parse(readFileSync(file, 'utf8'));
+    delete stored.profiles[0].concurrency;
+    writeFileSync(file, JSON.stringify(stored));
+    assert.equal(getExecutionProfile(f.root, 'legacy').concurrency, 1);
+    assert.equal(listExecutionProfiles(f.root)[0].concurrency, 1);
   } finally {
     f.cleanup();
   }
