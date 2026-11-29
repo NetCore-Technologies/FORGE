@@ -46,6 +46,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Readiness** inspects required project files, toolchains and Git state without running scripts.
 - **Product roadmap** searches the canonical 1,000-feature catalogue with implemented/planned and domain filters; it uses the same authenticated API as `forge roadmap` and `forge-sdk roadmap`.
 - **Verify planner** infers project-native checks from manifests and lets the owner review and select checks.
+- **Execution profiles** saves named reusable check packs with bounded timeouts and retries; the same stored profiles can be run through the GUI, Node CLI or Python SDK.
 - **Execution engine** starts verification, reports progress, supports cancellation and displays the quality-gate evaluation.
 - **Traces & evidence** lists correlated JSONL traces and inspects ordered event records.
 - **Deployments** displays release and APT preflight gates and can build unsigned local candidates with package hashes, CycloneDX SBOM and in-toto SLSA provenance. The candidate verifier re-hashes artifacts; public preflight never publishes a release.
@@ -83,6 +84,8 @@ The auto theme follows three configurable phases using the browser's local time:
 The script runner executes only a declared package script using the detected package manager, with the project directory as its working directory. It does not accept arbitrary browser-supplied shell strings. The owner must confirm the command. A script can still modify project files or access the network according to the current user's operating-system permissions.
 
 Verification executes checks inferred by the existing adapters. Review the inferred plan before execution. The engine persists traces under .forge/traces/ and summary events under .forge/events.jsonl. Command output is not included in the browser's public run summary.
+
+Named execution profiles are stored in `.forge/profiles.json` with owner-only file permissions. They contain a base profile, check identifiers discovered for the workspace, a timeout and retry budget—not arbitrary commands. FORGE re-discovers and validates the selected check names when a profile is saved and again each time it is run, so a stale profile fails rather than executing a command that is no longer part of the project plan. Up to 50 profiles can be stored per workspace.
 
 The local policy page evaluates policy rules; it is not an operating-system sandbox and does not intercept arbitrary third-party processes.
 
