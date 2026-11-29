@@ -289,6 +289,17 @@ The record uses canonical JSON and a SHA-256 content digest/record ID. Verificat
 
 A signed annotated tag such as `v0.2.0-canary.1` is classified as the `canary` channel. The exact verified tag output selects npm dist-tag `canary` and OCI tag `canary`; GitHub marks the release as a prerelease and does not move the stable `latest` release pointer. Canary tags still have to be newer than every version already merged into `main`, match `package.json`, pass the artifact/SBOM/checksum/signature/provenance gates, and receive distinct approval from the protected `release` and `npm` environments. The job-level `FORGE_RELEASE_ENABLED` switch remains the master off-by-default control for canary, prerelease and stable publication alike. Adding the channel does not create a tag, enable the switch, or publish a package.
 
+## OCI immutable-digest promotion
+
+A tag-triggered image release is built once for linux/amd64 and linux/arm64, and Buildx returns the pushed manifest-list digest. The initial publication uses only the immutable source-commit SHA tag. The signed release tag and channel alias are not included as direct build tags.
+
+After the build succeeds, promote-container-digest.js first inspects the immutable ghcr.io/netcore-technologies/forge@sha256 reference and confirms that the registry reports the exact digest returned by the build action. It then creates the version tag (for example v0.2.0-beta.3) and the verified channel alias (for example beta) from that same immutable source reference. Each destination is inspected again and must resolve to the exact original digest. A missing, malformed or different digest stops the release job.
+
+The signed annotated tag verifier remains the source of the channel value; the promotion tool independently classifies the tag and rejects a channel mismatch. Docker commands run as argument arrays without a shell and have bounded time/output. This promotion step does not rebuild the image or silently select a mutable source alias.
+
+Run the tests locally with: npm test -- test/container-digest-promotion.test.js
+
+The command mutates registry tags, so use it only for an explicitly approved release. CI invokes it only for a verified tag after the release switch, signer, support-window and release-freeze gates pass.
 ## Staged npm registry promotion
 
 The npm publishing job is intentionally stage-only. After the signed annotated tag, both protected GitHub Environments, full checks, archive verification, detached signatures, build provenance and OIDC identity checks pass, CI submits the exact already-built tarball with:

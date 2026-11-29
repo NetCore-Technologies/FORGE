@@ -70,8 +70,6 @@ jobs:
           images: ghcr.io/netcore-technologies/forge
           tags: |
             type=ref,event=branch
-            type=ref,event=tag
-            type=raw,value=${{ steps.verify-tag.outputs.container_tag }},enable=${{ github.ref_type == 'tag' }}
             type=sha,format=short,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Authenticate with GitHub Container Registry
@@ -81,6 +79,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build, attest and publish
+        id: build
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
@@ -92,3 +91,12 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true
+
+      - name: Promote immutable build digest to verified release tags
+        if: github.ref_type == 'tag'
+        env:
+          FORGE_CONTAINER_IMAGE: ghcr.io/netcore-technologies/forge
+          FORGE_CONTAINER_DIGEST: ${{ steps.build.outputs.digest }}
+          FORGE_CONTAINER_RELEASE_TAG: ${{ github.ref_name }}
+          FORGE_CONTAINER_CHANNEL_TAG: ${{ steps.verify-tag.outputs.container_tag }}
+        run: node scripts/promote-container-digest.js "$FORGE_CONTAINER_IMAGE" "$FORGE_CONTAINER_DIGEST" "$FORGE_CONTAINER_RELEASE_TAG" "$FORGE_CONTAINER_CHANNEL_TAG"
