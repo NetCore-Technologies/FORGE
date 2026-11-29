@@ -388,6 +388,64 @@ class ForgeClient:
     def runs(self) -> list[dict[str, Any]]:
         return self._request("/api/verification-runs").get("runs", [])
 
+
+    def execution_profiles(self) -> list[dict[str, Any]]:
+        """List named execution profiles saved in the selected workspace."""
+        return self._request("/api/profiles").get("profiles", [])
+
+    def save_execution_profile(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        profile: str = "standard",
+        timeout_seconds: int = 120,
+        retries: int = 0,
+        only: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Save a named reusable check pack from the current project's discovered checks."""
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", name):
+            raise ValueError("name must be 1–48 safe letters, numbers, dots, underscores or hyphens.")
+        if not isinstance(description, str) or len(description) > 240:
+            raise ValueError("description must be a string of at most 240 characters.")
+        selected = _validate_execution_options(profile, timeout_seconds, retries, only)
+        if selected is None:
+            plan = self.plan(profile=profile, timeout=timeout_seconds, retries=retries)
+            selected = [item["name"] for item in plan.get("checks", [])]
+        if not selected:
+            raise ValueError("The selected base profile discovered no checks to save.")
+        return self._request(
+            "/api/profiles",
+            method="POST",
+            payload={
+                "name": name,
+                "description": description,
+                "profile": profile,
+                "timeoutSeconds": timeout_seconds,
+                "retries": retries,
+                "only": selected,
+            },
+        )["profile"]
+
+    def delete_execution_profile(self, name: str) -> dict[str, Any]:
+        """Delete a saved profile by its validated identifier."""
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", name):
+            raise ValueError("name must be a valid saved execution profile identifier.")
+        return self._request(
+            "/api/profiles/" + urllib.parse.quote(name, safe="._-"),
+            method="DELETE",
+        )
+
+    def run_execution_profile(self, name: str) -> dict[str, Any]:
+        """Queue a saved profile; the server revalidates every check against current discovery."""
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", name):
+            raise ValueError("name must be a valid saved execution profile identifier.")
+        return self._request(
+            "/api/verification-runs",
+            method="POST",
+            payload={"profileName": name},
+        )["run"]
+
     def traces(self, limit: int = 20) -> list[dict[str, Any]]:
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100.")
