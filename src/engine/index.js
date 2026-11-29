@@ -14,6 +14,7 @@ import { appendEvidence } from '../evidence.js';
 import { getProjectResourceBudget } from '../resource-budget.js';
 import { applyVerificationManifest } from './manifest.js';
 import { selectVerificationSteps } from '../verification-manifest.js';
+import { createEnvironmentSnapshot } from '../environment-snapshot.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TRACE_BYTES = 5 * 1024 * 1024;
@@ -161,9 +162,11 @@ export function inferExecutionPlan(projectRoot, {
     timeoutMs: timeoutSeconds * 1000,
     retryBudget: retries,
   }));
+  const environmentSnapshot = createEnvironmentSnapshot();
   return {
     schemaVersion: 1,
     engine: 'FORGE Execution Engine',
+    environmentSnapshot,
     mode: 'local',
     inference: 'manifest-and-toolchain',
     manifest: { applied: manifest.applied, path: manifest.path, checkCount: steps.length },
@@ -254,6 +257,7 @@ export async function runExecutionEngine({
   if (hooks.requireApproval && !approvalReceipt) {
     throw new Error('This workspace requires an explicit manual approval before verification can start.');
   }
+  const environmentSnapshot = plan?.environmentSnapshot || createEnvironmentSnapshot();
   const steps = suppliedSteps || plan.checks.map((item) => ({
     ...item,
     timeoutMs: item.timeoutMs,
@@ -311,7 +315,8 @@ export async function runExecutionEngine({
       traceWarning = traceWarning || (cause instanceof Error ? cause.message : String(cause));
     }
   };
-  emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, resourceBudget, maxOutputBytes: outputLimit, startedAt });
+  emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, resourceBudget, maxOutputBytes: outputLimit, environmentFingerprint: environmentSnapshot.fingerprint, startedAt });
+  emit('engine.environment.snapshot', environmentSnapshot);
   emit('engine.stage.completed', { stage: 'discover', outcome: 'ready' });
   emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length, hookCount: hooks.total });
   if (approvalReceipt) emit('engine.approval.granted', approvalReceipt);
@@ -367,6 +372,7 @@ export async function runExecutionEngine({
       profile,
       source,
       evaluation,
+      environmentFingerprint: environmentSnapshot.fingerprint,
       ...(approvalReceipt ? { approval: approvalReceipt } : {}),
       checks: results.map((item) => ({
         name: item.name,
@@ -392,6 +398,7 @@ export async function runExecutionEngine({
     profile,
     source,
     concurrency,
+    environmentFingerprint: environmentSnapshot.fingerprint,
     ...(approvalReceipt ? { approval: approvalReceipt } : {}),
     startedAt,
     completedAt,

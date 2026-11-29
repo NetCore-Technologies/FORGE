@@ -1,4 +1,5 @@
 import { sanitizeDiagnosticText, summarizeExecutionTrace } from './trace-analysis.js';
+import { sanitizeEnvironmentSnapshot } from './environment-snapshot.js';
 
 const FORMATS = new Set(['json', 'csv', 'junit']);
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024;
@@ -86,6 +87,8 @@ export function serializeExecutionPlan(plan) {
     concurrency: Number.isSafeInteger(plan.concurrency) ? plan.concurrency : 1,
     approvalRequired: plan.approvalRequired === true,
     resourceBudget: safeResourceBudget(plan.resourceBudget),
+    ...(sanitizeEnvironmentSnapshot(plan.environmentSnapshot)
+      ? { environmentSnapshot: sanitizeEnvironmentSnapshot(plan.environmentSnapshot) } : {}),
     stages: plan.stages.slice(0, 32).map((stage) => ({
       id: safeText(stage?.id, 48),
       label: safeText(stage?.label, 120),
@@ -136,6 +139,9 @@ export function serializeExecutionPlan(plan) {
 export function serializeExecutionTrace(trace, format = 'json') {
   if (!FORMATS.has(format)) throw new TypeError('Trace export format must be json, csv or junit.');
   const { summary, checks } = traceChecks(trace);
+  const environmentEvent = [...trace.events].reverse()
+    .find((event) => event?.type === 'engine.environment.snapshot');
+  const environmentSnapshot = sanitizeEnvironmentSnapshot(environmentEvent?.data);
   if (format === 'json') {
     return boundedExport(JSON.stringify({
       schemaVersion: 1,
@@ -150,6 +156,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
       startedAt: trace.startedAt,
       completedAt: trace.completedAt,
       diagnosticsCaptured: summary.diagnosticsCaptured,
+      ...(environmentSnapshot ? { environmentSnapshot } : {}),
       ...(approval ? { approval } : {}),
       checks,
       failedChecks: summary.failedChecks,
