@@ -9,6 +9,11 @@ concurrency:
   group: npm-publish-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  quality-gates:
+    name: Reusable cross-platform release quality gates
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
   release-disabled:
     if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}
     runs-on: ubuntu-latest
@@ -16,6 +21,7 @@ jobs:
       - name: Keep registry publishing disabled
         run: echo "npm publishing skipped; set repository variable FORGE_RELEASE_ENABLED=true only after an approved release review."
   release-freeze-check:
+    needs: quality-gates
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
