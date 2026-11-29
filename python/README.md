@@ -44,6 +44,7 @@ client.logout()
 - `plan(...)`, `run_verification(...)`, `runs()`, `traces()` and `trace(...)` expose the engine.
 - `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
 - `deployment_plan()` inspects release readiness without publishing.
+- `credentials(current_password)`, `save_credential(...)`, `reveal_credential(...)` and `delete_credential(...)` manage the encrypted local vault. Each operation re-authenticates with the owner password; revealed secrets are returned only on request.
 - `ai_status()` and `ai_explain(...)` call only a local Ollama instance at 127.0.0.1.
 
 The SDK accepts only an HTTP loopback URL. It does not accept hosted endpoints or send project data to a remote service. Use password prompts or a secure secret manager; never put passwords in source files. The optional CLI cookie jar is written with user-only permissions.
