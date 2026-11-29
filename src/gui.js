@@ -16,6 +16,7 @@ import { draftLocalExecutionPlan } from './ai.js';
 import { getLocalInferenceStatus, runLocalInference } from './inference.js';
 import { evaluateLocalModel } from './evaluation.js';
 import { createTaskRecommendations } from './recommendations.js';
+import { fetchGitHubDeploymentStatuses } from './github-deployments.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
@@ -1956,6 +1957,23 @@ export function createGuiServer(projectRoot, options = {}) {
           'application/json; charset=utf-8', JSON.stringify({
             error: cause instanceof Error ? cause.message : String(cause),
           }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/github' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const remote = spawnSync('git', ['config', '--get', 'remote.origin.url'], {
+          cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 5000, maxBuffer: 4096,
+        });
+        const result = await fetchGitHubDeploymentStatuses({
+          remote: remote.status === 0 ? remote.stdout.trim() : null,
+          fetchImplementation,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
+      } catch (cause) {
+        send(response, method, 502, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Unable to read GitHub deployment status.',
+        }));
       }
       return;
     }

@@ -32,6 +32,8 @@
     vaultLockTimer: null,
     buildingCandidate: false,
     candidateVerifications: {},
+    githubDeployments: null,
+    refreshingGitHubDeployments: false,
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
@@ -1141,6 +1143,16 @@
       + panel('Recent local candidates', 'ARTIFACT HISTORY', candidateHistory)
       + '</div><div class="stack">'
       + panel('Deployment target matrix', 'TARGET-SCOPED PREFLIGHT / NO PUBLISH', '<div class="target-readiness-grid">' + (targetMatrix || emptyState('No target gates available', 'The deployment engine did not return any target profiles.')) + '</div>')
+      + panel('GitHub deployment history', 'READ-ONLY LIVE STATUS', '<div class="github-deployment-toolbar"><span class="muted">Fetches the latest deployments from the detected public GitHub origin. This is read-only and never starts a workflow.</span><button class="button button-secondary button-small" type="button" data-action="refresh-github-deployments" ' + (state.refreshingGitHubDeployments ? 'disabled' : '') + '>' + (state.refreshingGitHubDeployments ? 'REFRESHING…' : 'REFRESH STATUS ↻') + '</button></div>'
+        + (state.githubDeployments === null
+          ? emptyState('Deployment status not loaded', 'Use Refresh status to query GitHub. No external request is made when this page opens.')
+          : state.githubDeployments.available
+            ? '<div class="github-deployment-list">' + (state.githubDeployments.deployments.length
+              ? state.githubDeployments.deployments.map((item) => '<article class="github-deployment-row"><div><strong>' + escapeHtml(item.environment.toUpperCase()) + '</strong><small>' + escapeHtml(item.ref || 'ref unavailable') + ' · ' + escapeHtml(item.sha ? item.sha.slice(0, 12) : 'commit unavailable') + '</small><p>' + escapeHtml(item.latestStatus?.description || item.statusError || item.description || 'No status description') + '</p><small>' + escapeHtml(item.latestStatus?.updatedAt || item.updatedAt || item.createdAt || 'Timestamp unavailable') + '</small></div><div>' + badge(item.latestStatus?.state || 'unknown', (item.latestStatus?.state || 'NO STATUS').replaceAll('_', ' ').toUpperCase()) + (item.production ? '<small>PRODUCTION</small>' : item.transient ? '<small>TRANSIENT</small>' : '') + '</div></article>').join('')
+              : emptyState('No GitHub deployments', 'No deployment records were returned for the detected repository.'))
+              + '<a class="text-link" href="' + escapeHtml(state.githubDeployments.detailsUrl) + '" target="_blank" rel="noreferrer">OPEN GITHUB DEPLOYMENTS ↗</a>'
+              + '<small class="muted">Fetched ' + escapeHtml(state.githubDeployments.fetchedAt) + ' · read-only API · no workflow dispatch or publication</small></div>'
+            : emptyState('GitHub deployment history unavailable', escapeHtml(state.githubDeployments.reason || 'No GitHub origin was detected.')));
       + panel('Release gate status', 'CONFIGURATION / HUMAN APPROVAL', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' || item.status === 'configured' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'configured' ? '◇' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
       + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive remains disabled until a protected Pages deployment publishes the verified archive key fingerprint and SHA-256 pin.</p></div></div><p class="panel-copy">Local candidate builds never change public repository metadata or bypass the signing workflow.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>')
       + panel('Rollback & promotion', 'RELEASE SAFETY', '<p class="panel-copy">A local candidate is unsigned and unpublished. Final promotion requires the reviewed signed tag, checksum/SBOM/provenance verification, a protected release approval, and an approved APT Pages deployment.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>') + '</div></section>';
@@ -2199,6 +2211,15 @@
         await buildCandidate();
       } else if (action === 'verify-candidate') {
         await verifyCandidate(actionElement.dataset.id);
+      } else if (action === 'refresh-github-deployments') {
+        state.refreshingGitHubDeployments = true;
+        await renderDeployments();
+        try {
+          state.githubDeployments = await api('/api/deployment/github');
+        } finally {
+          state.refreshingGitHubDeployments = false;
+          await renderDeployments();
+        }
       } else if (action === 'lock-vault') {
         clearCredentialVaultMemory();
         renderCredentials();

@@ -84,6 +84,12 @@ The Verify planner reports whether \`.forge/verification-manifest.json\` is acti
 Selecting a downstream check automatically includes its prerequisite chain; the resolved plan records those extra checks before execution. A \`runWhen\` branch can deliberately respond to a failed, errored, skipped or cancelled prerequisite, while all other prerequisites still have to pass. The planner shows these edges and branch rules alongside the exact command so they can be reviewed before starting a run.
 
 
+## GitHub deployment history
+
+The Deployments page includes an explicit **Refresh status** action for the repository's public `github.com` origin. It reads up to ten deployment records and their latest status from the GitHub REST API. The adapter never dispatches workflows, creates deployments, tags releases, uploads artifacts or changes remote state. No GitHub request is made just by opening the page.
+
+Only HTTPS, SSH and SCP-style origin remotes on `github.com` are accepted. Custom hosts, embedded credentials, query strings and untrusted URLs are rejected; requests go only to `api.github.com`. A `GITHUB_TOKEN`, `GH_TOKEN` or `FORGE_GITHUB_TOKEN` inherited by the FORGE server can provide private-repository access, but its value is never stored in workspace configuration or returned to the browser. Keep this token read-only and narrowly scoped. The status view remains optional; local candidate building and protected publication workflows are unchanged.
+
 ## Deployment target matrix
 
 The Deployments page shows separate local preflight results for npm, Debian, OCI and signed APT. Each target carries its own required gate list, blockers, pending approvals and next action; one target can be blocked without hiding which other target gates are configured. The engine and UI always report \`preflight-only\` with \`publishPerformed: false\`. Actual publication remains in protected workflows requiring a human approval; local candidate creation and verification do not publish.
