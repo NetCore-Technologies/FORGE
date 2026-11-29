@@ -223,6 +223,9 @@ try {
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
   await waitForAdditionalPassedTrace(page, tracesBeforeFirstPlannerRun);
+  await page.waitForFunction(() => (
+    document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase() === 'passed'
+  ), null, { timeout: 20000 });
   assert.equal(
     (await page.locator('.run-overview .status-badge').first().textContent()).trim().toLowerCase(),
     'passed',
