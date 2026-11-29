@@ -734,6 +734,10 @@ export function createGuiServer(projectRoot, options = {}) {
         traceId: run.id,
         source: run.source || 'control-center',
         onEvent: (event) => {
+          if (event.type === 'verification.hooks.phase.started') {
+            run.hookStages = { ...(run.hookStages || {}), [event.phase]: 'running' };
+            return;
+          }
           if (event.type === 'verification.hooks.phase.completed') {
             run.hookStages = { ...(run.hookStages || {}), [event.phase]: event.outcome };
             return;
