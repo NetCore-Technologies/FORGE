@@ -414,6 +414,7 @@ class ForgeClient:
         profile: str = "standard",
         timeout_seconds: int = 120,
         retries: int = 0,
+        concurrency: int = 1,
         only: list[str] | None = None,
     ) -> dict[str, Any]:
         """Save a named reusable check pack from the current project's discovered checks."""
@@ -422,8 +423,9 @@ class ForgeClient:
         if not isinstance(description, str) or len(description) > 240:
             raise ValueError("description must be a string of at most 240 characters.")
         selected = _validate_execution_options(profile, timeout_seconds, retries, only)
+        _validate_concurrency(concurrency)
         if selected is None:
-            plan = self.plan(profile=profile, timeout=timeout_seconds, retries=retries)
+            plan = self.plan(profile=profile, timeout=timeout_seconds, retries=retries, concurrency=concurrency)
             selected = [item["name"] for item in plan.get("checks", [])]
         if not selected:
             raise ValueError("The selected base profile discovered no checks to save.")
@@ -439,6 +441,7 @@ class ForgeClient:
                 "profile": profile,
                 "timeoutSeconds": timeout_seconds,
                 "retries": retries,
+                "concurrency": concurrency,
                 "only": selected,
             },
         )["profile"]
