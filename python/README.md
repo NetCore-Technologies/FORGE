@@ -1,0 +1,49 @@
+# FORGE Python SDK
+
+The Python SDK connects to the local FORGE Control Center over loopback. It uses only the Python standard library and reuses the same authenticated API, execution engine, trace store and deployment checks as the Node.js CLI and GUI.
+
+## Install from the repository
+
+~~~bash
+python -m pip install -e ./python
+~~~
+
+## Connect
+
+Start the FORGE Control Center in another terminal:
+
+~~~bash
+npm run dev
+~~~
+
+Then use the SDK:
+
+~~~python
+from forge_sdk import ForgeClient
+
+client = ForgeClient()
+client.login("forge-owner", "your-password")
+
+plan = client.plan(profile="standard")
+print(plan["checks"])
+
+run = client.run_verification(profile="standard")
+print(run["traceId"])
+
+trace = client.trace(run["traceId"])
+print(trace["evaluation"])
+
+client.logout()
+~~~
+
+## Methods
+
+- `setup(...)` creates the first local owner account when the Control Center has not yet been configured.
+- `login(...)` and `logout()` manage the loopback session.
+- `overview()`, `settings()` and `update_settings(...)` expose local workspace state.
+- `plan(...)`, `run_verification(...)`, `runs()`, `traces()` and `trace(...)` expose the engine.
+- `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
+- `deployment_plan()` inspects release readiness without publishing.
+- `ai_status()` and `ai_explain(...)` call only a local Ollama instance at 127.0.0.1.
+
+The SDK accepts only an HTTP loopback URL. It does not accept hosted endpoints or send project data to a remote service. Use password prompts or a secure secret manager; never put passwords in source files. The optional CLI cookie jar is written with user-only permissions.
