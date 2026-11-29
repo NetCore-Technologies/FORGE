@@ -1335,7 +1335,15 @@ export function createGuiServer(projectRoot, options = {}) {
       return;
     }
     if (pathname === '/api/overview' && (method === 'GET' || method === 'HEAD')) {
-      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
+      try {
+        const overview = getGuiOverview(root);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(overview));
+      } catch (cause) {
+        console.error('[FORGE GUI] Overview generation failed:', cause instanceof Error ? cause.stack : String(cause));
+        send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
       return;
     }
     if (pathname === '/api/plan' && (method === 'GET' || method === 'HEAD')) {
