@@ -52,3 +52,14 @@ The SDK accepts only an HTTP loopback URL. It does not accept hosted endpoints o
 
 
 The `recommendations()` method and `forge-sdk recommendations` command return context-aware next steps based on local check discovery, recent execution traces and deployment gates. Recommendations are advisory and never execute actions.
+
+## Waiting for executions
+
+The Python CLI waits for a verification run or approved package script to finish and prints its final checks and quality-gate result:
+
+```bash
+forge-sdk run --profile standard --timeout 120 --wait-timeout 3600
+forge-sdk run-script test --wait-timeout 3600
+```
+
+Use `--no-wait` to return immediately with the queued run ID. SDK callers can start work with `run_verification()` or `run_script()`, then use `wait_for_run(run_id, timeout_seconds=3600)` to poll the authenticated local Control Center until it reaches a terminal state. The SDK never accepts a non-loopback Control Center URL.
