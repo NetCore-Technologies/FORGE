@@ -680,16 +680,11 @@
   }
 
 
-  function editSavedProfile(name) {
+  async function editSavedProfile(name) {
     const profile = state.profileList.find((item) => item.name === name);
     if (!profile) throw new Error('Saved profile not found. Refresh the page and try again.');
     const form = $('#execution-profile-form');
     if (!form) throw new Error('Execution profile form is unavailable.');
-    const available = new Set($('input[name="profile-check"]', form).map((input) => input.value));
-    const missing = profile.only.filter((check) => !available.has(check));
-    if (missing.length) {
-      notify('This profile contains checks no longer discovered in the current workspace: ' + missing.join(', ') + '. Update its selection before running it.', 'error');
-    }
     form.elements.name.value = profile.name;
     form.elements.name.readOnly = true;
     form.elements.description.value = profile.description || '';
@@ -697,7 +692,13 @@
     form.elements.timeoutSeconds.value = String(profile.timeoutSeconds);
     form.elements.retries.value = String(profile.retries);
     form.elements.concurrency.value = String(profile.concurrency || 1);
-    $('input[name="profile-check"]', form).forEach((input) => {
+    await refreshProfileChecks(form);
+    const available = new Set($$('input[name="profile-check"]', form).map((input) => input.value));
+    const missing = profile.only.filter((check) => !available.has(check));
+    if (missing.length) {
+      notify('This profile contains checks no longer discovered in its base profile: ' + missing.join(', ') + '. They will be omitted from the updated selection.', 'error');
+    }
+    $$('input[name="profile-check"]', form).forEach((input) => {
       input.checked = profile.only.includes(input.value);
     });
     state.profileEditName = profile.name;
@@ -706,7 +707,6 @@
     $('[data-action="cancel-profile-edit"]', form).hidden = false;
     form.elements.name.focus();
   }
-
   async function cancelProfileEdit() {
     state.profileEditName = null;
     await renderProfiles();
@@ -1787,7 +1787,7 @@
         if (form) $('input[name="profile-check"]', form).forEach((input, index) => { input.checked = index < 100; });
         if (form && $('input[name="profile-check"]', form).length > 100) notify('Selected the first 100 discovered checks. A saved profile is limited to 100.', 'info');
       } else if (action === 'edit-profile') {
-        editSavedProfile(actionElement.dataset.name);
+        await editSavedProfile(actionElement.dataset.name);
       } else if (action === 'cancel-profile-edit') {
         await cancelProfileEdit();
       } else if (action === 'run-profile') {
