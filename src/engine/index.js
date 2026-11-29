@@ -5,7 +5,9 @@ import {
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { createVerificationPlan, runVerificationPlanAsync } from '../verify.js';
+import { createVerificationPlan } from '../verify.js';
+import { discoverVerificationHooks } from '../hooks.js';
+import { runVerificationLifecycleAsync } from '../lifecycle.js';
 import { sanitizeDiagnosticText } from '../trace-analysis.js';
 import { appendEvidence } from '../evidence.js';
 import { getProjectResourceBudget } from '../resource-budget.js';
@@ -138,6 +140,7 @@ export function inferExecutionPlan(projectRoot, {
     throw new RangeError('retries must be between 0 and 5');
   }
   const detected = createVerificationPlan(root, { profile });
+  const hooks = discoverVerificationHooks(root, { timeoutSeconds });
   let steps = detected.steps;
   if (only !== null && only !== undefined && only !== '') {
     const names = Array.isArray(only) ? only : String(only).split(',');
@@ -149,8 +152,8 @@ export function inferExecutionPlan(projectRoot, {
     if (unknown.length) throw new Error('selected checks are not in the inferred plan: ' + unknown.join(', '));
     steps = steps.filter((step) => selected.includes(step.name));
   }
-  if (steps.length > resourceBudget.maxChecksPerRun) {
-    throw new RangeError('selected checks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
+  if (steps.length + hooks.total > resourceBudget.maxChecksPerRun) {
+    throw new RangeError('selected checks and hooks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' total steps.');
   }
   steps = steps.map((step) => ({
     ...step,
@@ -167,10 +170,17 @@ export function inferExecutionPlan(projectRoot, {
     retries,
     concurrency,
     resourceBudget,
+    totalHooks: hooks.total,
+    hooks: {
+      preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+      postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+    },
     stages: [
       { id: 'discover', label: 'Discover project inputs', mode: 'read-only' },
       { id: 'infer', label: 'Infer verification workflow', mode: 'deterministic' },
+      { id: 'pre-hooks', label: 'Run declared pre-verification hooks', mode: 'package-scripts' },
       { id: 'execute', label: 'Execute approved project checks', mode: 'local-processes' },
+      { id: 'post-hooks', label: 'Run declared post-verification hooks', mode: 'package-scripts' },
       { id: 'evaluate', label: 'Evaluate quality gates', mode: 'deterministic' },
       { id: 'trace', label: 'Persist execution trace and evidence', mode: 'local-storage' },
       { id: 'deploy', label: 'Evaluate deployment readiness', mode: 'preflight-only' },
@@ -223,6 +233,7 @@ export async function runExecutionEngine({
   const plan = suppliedSteps
     ? null
     : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency });
+  const hooks = discoverVerificationHooks(root, { timeoutSeconds: plannedTimeout });
   const steps = suppliedSteps || plan.checks.map((item) => ({
     ...item,
     timeoutMs: item.timeoutMs,
@@ -242,8 +253,8 @@ export async function runExecutionEngine({
   if (!Array.isArray(steps) || steps.length === 0 || steps.length > 500) {
     throw new TypeError('execution requires between 1 and 500 planned steps');
   }
-  if (steps.length > resourceBudget.maxChecksPerRun) {
-    throw new RangeError('planned checks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
+  if (steps.length + hooks.total > resourceBudget.maxChecksPerRun) {
+    throw new RangeError('planned checks and hooks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
   }
   const outputLimit = maxOutputBytes === undefined ? Math.min(2 * 1024 * 1024, resourceBudget.maxOutputBytes) : maxOutputBytes;
   if (!Number.isSafeInteger(outputLimit) || outputLimit < 1024 || outputLimit > resourceBudget.maxOutputBytes) {
@@ -282,9 +293,12 @@ export async function runExecutionEngine({
   };
   emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, resourceBudget, maxOutputBytes: outputLimit, startedAt });
   emit('engine.stage.completed', { stage: 'discover', outcome: 'ready' });
-  emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length });
+  emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length, hookCount: hooks.total });
   try {
-    results = await runVerificationPlanAsync(steps, root, {
+    results = await runVerificationLifecycleAsync(steps, root, {
+      hooks,
+      maxChecksPerRun: resourceBudget.maxChecksPerRun,
+      timeoutSeconds: plannedTimeout,
       capture: captureOutput,
       timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
       retries,
@@ -294,11 +308,18 @@ export async function runExecutionEngine({
       correlationId: traceId,
       onEvent: (event) => {
         emit(event.type, safeEventData(event, captureOutput));
+        if (event.type === 'verification.hooks.phase.completed') {
+          emit('engine.stage.completed', {
+            stage: event.phase === 'preVerification' ? 'pre-hooks' : 'post-hooks',
+            outcome: event.outcome,
+            hookCount: event.count,
+          });
+        }
         if (onEvent) onEvent(event);
       },
     });
     status = results.some((item) => item.status === 'cancelled') ? 'cancelled'
-      : results.some((item) => item.status === 'failed' || item.status === 'error') ? 'failed' : 'passed';
+      : results.some((item) => item.status === 'failed' || item.status === 'error' || item.status === 'skipped') ? 'failed' : 'passed';
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
     status = signal?.aborted ? 'cancelled' : 'error';
