@@ -7,33 +7,28 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 const project = await mkdtemp(path.join(os.tmpdir(), 'forge-browser-e2e-'));
-await mkdir(path.join(project, '.forge'));
+const authDirectory = path.join(project, '.forge-control-center-auth');
+await mkdir(path.join(project, '.forge'), { recursive: true });
 await writeFile(path.join(project, 'package.json'), JSON.stringify({
   name: 'forge-browser-fixture',
   version: '1.2.3',
-  scripts: { lint: 'node -e "process.exit(0)"', test: 'node -e "process.exit(0)"', audit: 'node -e "process.exit(0)"' },
-  dependencies: { example: '^1.0.0' },
+  scripts: {
+    lint: 'node -e "process.exit(0)"',
+    test: 'node -e "process.exit(0)"',
+    build: 'node -e "process.exit(0)"',
+  },
 }));
+await writeFile(path.join(project, 'README.md'), '# FORGE browser fixture\n');
 await writeFile(path.join(project, 'pyproject.toml'), '[project]\nname = "fixture"\n');
 await writeFile(path.join(project, 'app.ts'), 'export const value: number = 1;');
-await writeFile(path.join(project, 'app.js'), 'export const value = 1;');
-await writeFile(path.join(project, 'Main.java'), 'class Main {}');
-await writeFile(path.join(project, 'lib.rs'), 'pub fn value() -> i32 { 1 }');
-await writeFile(path.join(project, 'app.css'), 'body { margin: 0; }');
-await writeFile(path.join(project, 'index.html'), '<!doctype html>');
-await writeFile(path.join(project, 'check.sh'), '#!/usr/bin/env bash\necho ok\n');
-await writeFile(path.join(project, 'View.vue'), '<template><div /></template>');
-
 await writeFile(path.join(project, '.forge', 'policy.json'), JSON.stringify({
   version: 2, default: 'deny', allow: ['filesystem.read'], deny: [],
 }));
-await writeFile(path.join(project, '.forge', 'events.jsonl'), [
-  JSON.stringify({ id: 'browser-verification-1', timestamp: new Date().toISOString(), type: 'verification', status: 'passed', checks: [{ name: 'node:test', status: 'passed' }] }),
-  JSON.stringify({ id: 'browser-guard-1', timestamp: new Date().toISOString(), type: 'guard-decision', status: 'deny', tool: 'network.fetch' }),
-].join('\n') + '\n');
+await writeFile(path.join(project, '.forge', 'events.jsonl'), '');
 
 const child = spawn(process.execPath, [path.resolve('bin/forge.js'), 'gui', project, '--port', '0'], {
   cwd: process.cwd(),
+  env: { ...process.env, FORGE_DATA_DIR: authDirectory },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let stdout = '';
@@ -43,127 +38,132 @@ child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
 let browser;
 try {
   let url;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
     const match = stdout.match(/http:\/\/127\.0\.0\.1:\d+\//);
     if (match) { url = match[0]; break; }
-    if (child.exitCode !== null) throw new Error(`FORGE GUI exited early: ${stderr}`);
+    if (child.exitCode !== null) throw new Error('FORGE GUI exited early: ' + stderr);
     await delay(250);
   }
-  assert.ok(url, `FORGE GUI did not start: ${stderr}`);
+  assert.ok(url, 'FORGE GUI did not start: ' + stderr);
+
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   const failures = [];
-  const verificationResponses = [];
   page.on('pageerror', (error) => failures.push(error.message));
-  page.on('response', (response) => {
-    if (new URL(response.url()).pathname.startsWith('/api/verification-runs')) {
-      verificationResponses.push({
-        method: response.request().method(),
-        path: new URL(response.url()).pathname,
-        status: response.status(),
-      });
-    }
+  page.on('dialog', async (dialog) => {
+    if (dialog.type() === 'confirm') await dialog.accept();
+    else await dialog.dismiss();
   });
+
   await page.goto(url, { waitUntil: 'networkidle' });
-  await page.locator('.brand').waitFor();
-  await page.locator('#project-name').waitFor();
-  assert.equal(await page.locator('#project-name').textContent(), 'forge-browser-fixture');
-  assert.equal(await page.locator('#ready-count').textContent(), '0/9');
-  assert.equal(await page.locator('#git-state').textContent(), 'GIT UNAVAILABLE');
-  const toolchains = await page.locator('#toolchains').innerText();
-  assert.match(toolchains, /Node\.js/);
-  assert.match(toolchains, /Python/);
-  assert.match(toolchains, /TypeScript/);
-  assert.match(toolchains, /JavaScript/);
-  assert.match(toolchains, /Java/);
-  assert.match(toolchains, /Rust/);
-  assert.match(toolchains, /CSS/);
-  assert.match(toolchains, /HTML/);
-  assert.match(toolchains, /Shell/);
-  assert.match(toolchains, /Other/);
-  await page.locator('#language-search').fill('TypeScript');
-  await page.locator('#toolchains').getByText('TypeScript', { exact: true }).waitFor();
-  assert.match(await page.locator('#language-count').textContent(), /^1 of /);
-  assert.doesNotMatch(await page.locator('#toolchains').innerText(), /Java|Rust/);
-  await page.locator('#language-search').fill('');
-  await page.locator('#language-group').selectOption('compiled');
-  const compiledLanguages = await page.locator('#toolchains').innerText();
-  assert.match(compiledLanguages, /Java/);
-  assert.match(compiledLanguages, /Rust/);
-  assert.doesNotMatch(compiledLanguages, /TypeScript|CSS|HTML/);
-  await page.locator('#language-reset').click();
-  assert.match(await page.locator('#language-count').textContent(), /^\d+ of \d+ detected language/);
-  assert.equal(await page.locator('#language-group').inputValue(), 'all');
-  await page.locator('#policy-result > span').getByText('ALLOW', { exact: true }).waitFor();
-  assert.match(await page.locator('#allow-rules').innerText(), /filesystem\.read/);
-  await page.locator('#policy-tool').fill('network.fetch');
-  await page.locator('#policy-evaluate').click();
-  await page.locator('#policy-result > span').getByText('DENY', { exact: true }).waitFor();
-  await page.locator('#plan-summary').waitFor();
-  assert.match(await page.locator('#plan-summary').textContent(), /standard profile · no commands executed/);
-  assert.match(await page.locator('#plan-steps').innerText(), /node:test/);
-  await page.locator('#plan-profile').selectOption('release');
-  await page.locator('#plan-steps').getByText('node:audit').waitFor();
-  assert.match(await page.locator('#plan-summary').textContent(), /release profile · no commands executed/);
-  await page.locator('#plan-timeout').fill('300');
-  await page.locator('#plan-retries').fill('2');
-  await page.locator('#plan-only').fill('node:test,node:audit');
-  await page.locator('#preview-plan').click();
-  await page.locator('#plan-summary').getByText('2 planned check(s)').waitFor();
-  const selectedPlanText = await page.locator('#plan-steps').innerText();
-  assert.match(selectedPlanText, /node:test/);
-  assert.match(selectedPlanText, /node:audit/);
-  assert.doesNotMatch(selectedPlanText, /node:lint/);
-  assert.match(await page.locator('#plan-execute-command').textContent(), /--timeout 300 --retries 2 --only node:test,node:audit/);
-  await page.locator('#plan-profile').selectOption('quick');
-  await page.locator('#plan-timeout').fill('30');
-  await page.locator('#plan-retries').fill('0');
-  await page.locator('#plan-only').fill('node:test');
-  await page.locator('#preview-plan').click();
-  await page.locator('#run-verification').waitFor({ state: 'visible' });
-  await page.locator('#run-verification').click();
-  let runState = null;
-  try {
-    const stateHandle = await page.waitForFunction(() => {
-      const status = document.querySelector('#run-status')?.textContent?.trim();
-      return ['PASSED', 'FAILED', 'ERROR', 'CANCELLED', 'NOT STARTED'].includes(status) ? status : null;
-    }, null, { timeout: 20000 });
-    runState = await stateHandle.jsonValue();
-  } catch {
-    throw new Error([
-      'Control Center verification did not reach a terminal state.',
-      'Status: ' + await page.locator('#run-status').textContent(),
-      'Detail: ' + await page.locator('#run-detail').textContent(),
-      'Checks: ' + await page.locator('#run-checks').innerText(),
-      'Responses: ' + JSON.stringify(verificationResponses),
-      'Page errors: ' + JSON.stringify(failures),
-    ].join('\\n'));
+  await page.locator('#setup-view').waitFor({ state: 'visible' });
+  await page.locator('#setup-form [name="displayName"]').fill('FORGE Browser Owner');
+  await page.locator('#setup-form [name="username"]').fill('browser-owner');
+  await page.locator('#setup-form [name="workspacePath"]').fill(project);
+  await page.locator('#setup-form [name="password"]').fill('browser-test-password-strong');
+  await page.locator('#setup-form [name="confirmPassword"]').fill('browser-test-password-strong');
+  await page.locator('#setup-form [name="theme"]').selectOption('morning');
+  await page.locator('#setup-form [name="sessionTimeoutMinutes"]').selectOption('60');
+  await page.locator('#setup-form button[type="submit"]').click();
+
+  await page.locator('#app-shell').waitFor({ state: 'visible', timeout: 15000 });
+  await page.locator('.project-strip').waitFor();
+  assert.equal(await page.locator('.project-info strong').textContent(), 'forge-browser-fixture');
+  assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'morning');
+
+  // Each product area is a distinct browser route, not an anchor lower on one page.
+  const routes = [
+    ['/readiness', 'Readiness overview'],
+    ['/planner', 'Plan before you run.'],
+    ['/execution', 'Execution engine'],
+    ['/traces', 'Trace explorer'],
+    ['/deployments', 'Deployment readiness'],
+    ['/guardrails', 'Guardrails'],
+    ['/activity', 'Activity'],
+    ['/scripts', 'Project scripts'],
+    ['/cli', 'CLI commands'],
+    ['/python', 'Python SDK'],
+    ['/assistant', 'AI assistant'],
+    ['/installations', 'Installations'],
+    ['/settings', 'Settings & account'],
+  ];
+  for (const [route, heading] of routes) {
+    await page.locator('a[data-route="' + route + '"]').first().click();
+    await page.waitForURL('**' + route);
+    await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
-  assert.equal(runState, 'PASSED', [
-    'Control Center verification did not pass.',
-    'Detail: ' + await page.locator('#run-detail').textContent(),
-    'Checks: ' + await page.locator('#run-checks').innerText(),
-    'Responses: ' + JSON.stringify(verificationResponses),
-  ].join('\\n'));
-  await page.waitForFunction(() => document.querySelector('#run-detail')?.textContent?.includes('EVIDENCE SAVED'));
-  assert.equal(await page.locator('#run-count').textContent(), '1/1');
-  assert.match(await page.locator('#run-checks').innerText(), /node:test/);
-  assert.match(await page.locator('#run-checks').innerText(), /PASSED/);
-  assert.equal(await page.locator('#cancel-verification').isDisabled(), true);
-  await page.waitForFunction(() => document.querySelector('#activity-count')?.textContent === '3 of 3 recent events');
-  assert.equal(await page.locator('#activity-count').textContent(), '3 of 3 recent events');
-  await page.locator('#activity-filter').selectOption('guard-decision');
-  assert.equal(await page.locator('#activity-count').textContent(), '1 of 3 recent events');
-  await page.locator('#activity-search').fill('network.fetch');
-  assert.match(await page.locator('#activity-list').innerText(), /network\.fetch/);
-  await page.locator('[data-nav="planner"]').click();
-  await page.locator('[data-nav="planner"].active').waitFor();
+
+  // Settings persist and apply. Theme button switches between the two palettes.
+  await page.locator('#settings-form [name="theme"]').selectOption('evening');
+  await page.locator('#settings-form button[type="submit"]').click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'evening');
+  await page.locator('#theme-toggle').click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'morning');
+  await page.locator('#settings-form [name="theme"]').selectOption('auto');
+  await page.locator('#settings-form button[type="submit"]').click();
+
+  // Guardrail edits update the policy file and evaluate through the same policy module.
+  await page.locator('a[data-route="/guardrails"]').click();
+  await page.locator('#policy-rule-form [name="effect"]').selectOption('deny');
+  await page.locator('#policy-rule-form [name="pattern"]').fill('network.fetch');
+  await page.locator('#policy-rule-form button[type="submit"]').click();
+  await page.locator('.rule-line code').getByText('network.fetch', { exact: true }).waitFor();
+
+  // Script runner lists real package scripts, shows exact commands and executes only on approval.
+  await page.locator('a[data-route="/scripts"]').click();
+  await page.locator('[data-action="run-script"][data-name="test"]').waitFor();
+  await page.locator('[data-action="run-script"][data-name="test"]').click();
+  await page.waitForURL('**/execution');
+  await page.waitForFunction(() => {
+    const badges = [...document.querySelectorAll('.run-overview .status-badge')];
+    return badges.some((badge) => badge.textContent.trim().toLowerCase() === 'passed');
+  }, null, { timeout: 20000 });
+  assert.match(await page.locator('.run-overview').innerText(), /script:test/);
+
+  // Planner execution uses native project checks and persists an inspectable trace.
+  await page.locator('a[data-route="/planner"]').click();
+  await page.locator('#planner-form [name="profile"]').selectOption('quick');
+  await page.locator('#planner-form button[type="submit"]').click();
+  await page.locator('input[name="selected-check"]').first().waitFor();
+  await page.locator('[data-action="run-plan"]').click();
+  await page.waitForURL('**/execution');
+  await page.waitForFunction(() => {
+    const status = document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase();
+    return status === 'passed' || status === 'failed' || status === 'error';
+  }, null, { timeout: 20000 });
+  assert.equal(
+    (await page.locator('.run-overview .status-badge').first().textContent()).trim().toLowerCase(),
+    'passed',
+    'the actual local verification run must pass'
+  );
+
+  await page.locator('a[data-route="/traces"]').click();
+  await page.locator('.trace-row').first().waitFor();
+  await page.locator('.trace-row').first().click();
+  await page.locator('.event-stream').waitFor();
+  assert.match(await page.locator('#trace-detail').innerText(), /engine\.run\.completed/);
+
+  // AI is optional and explicitly local. CI does not need an Ollama daemon.
+  await page.locator('a[data-route="/assistant"]').click();
+  await page.locator('.provider-card').waitFor();
+  assert.match(await page.locator('.provider-card').innerText(), /Ollama/);
+
+  // Session logout and password login return to the real owner account.
+  await page.locator('#logout').click();
+  await page.locator('#login-view').waitFor({ state: 'visible' });
+  await page.locator('#login-form [name="username"]').fill('browser-owner');
+  await page.locator('#login-form [name="password"]').fill('browser-test-password-strong');
+  await page.locator('#login-form button[type="submit"]').click();
+  await page.locator('#app-shell').waitFor({ state: 'visible' });
+  await page.locator('.project-strip').waitFor();
+
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('[data-nav="activity"]').waitFor({ state: 'visible' });
-  await page.locator('[data-nav="activity"]').click();
-  await page.locator('[data-nav="activity"].active').waitFor();
+  await page.locator('a[data-route="/activity"]').first().click();
+  await page.waitForURL('**/activity');
+  await page.locator('.page-heading h1').getByText('Activity', { exact: false }).waitFor();
   assert.deepEqual(failures, []);
-  process.stdout.write('Playwright Control Center E2E passed.\n');
+  process.stdout.write('Playwright multi-page Control Center E2E passed.\n');
 } finally {
   if (browser) await browser.close();
   if (child.exitCode === null) {
