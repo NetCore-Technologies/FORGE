@@ -79,6 +79,17 @@ The add command prompts separately for the owner password and secret. Delete req
 
 Use `forge engine package` to inspect candidate build gates. After the latest quality-gate run passes and the worktree is clean, add `--confirm` to build an unsigned local npm archive and (on Linux) a Debian package. Use `forge engine candidates` to inspect the local candidate history. This does not sign or publish the artifacts.
 
+## Execution trace comparison
+
+Compare a known-good baseline with a newer run:
+
+~~~bash
+forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID
+forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID --json
+~~~
+
+The comparison reports quality score and runtime deltas, checks that regressed or recovered, and checks added or removed from the plan. The command returns a non-zero exit code when a previously passing check fails or the candidate loses the quality gate.
+
 ## Workspace file operations
 
 The file explorer and the CLI use the same bounded local file services. The explorer hides environment files, token/credential/key names, Git metadata, dependency/build folders and symlinks. Only regular UTF-8 text files up to 512 KiB can be read or edited. Saving uses an atomic replacement and verifies that the original file still matches the supplied SHA-256.
