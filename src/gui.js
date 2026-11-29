@@ -564,7 +564,7 @@ export function createGuiServer(projectRoot) {
           timeoutMs: configured.timeoutMs,
           retries: configured.retries,
           steps: configured.steps,
-          controller: new AbortController(),
+          controller: new globalThis.AbortController(),
           checks: configured.steps.map((step) => ({
             name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
           })),
@@ -576,7 +576,7 @@ export function createGuiServer(projectRoot) {
         runs.set(id, run);
         trimRunHistory();
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
-        queueMicrotask(() => { void executeRun(run); });
+        Promise.resolve().then(() => { void executeRun(run); });
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
