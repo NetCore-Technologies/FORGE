@@ -11,6 +11,7 @@ import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 import { draftLocalExecutionPlan } from './ai.js';
+import { createTaskRecommendations } from './recommendations.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -1150,6 +1151,17 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/assistant/recommendations' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const result = createTaskRecommendations(root);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
+      } catch (cause) {
+        send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Unable to build local recommendations.',
         }));
       }
       return;
