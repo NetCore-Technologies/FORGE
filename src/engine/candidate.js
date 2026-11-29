@@ -1,0 +1,283 @@
+import {
+  copyFileSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { createHash, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { appendEvidence } from '../evidence.js';
+import { createDeploymentPlan } from './index.js';
+
+const COMMAND_TIMEOUT_MS = 180_000;
+const MAX_COMMAND_OUTPUT = 2 * 1024 * 1024;
+
+function sha256File(file) {
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
+}
+
+function runCommand(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      env: options.env || process.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      shell: false,
+    });
+    let stdout = '';
+    let stderr = '';
+    let totalBytes = 0;
+    let settled = false;
+    const finish = (error, result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve(result);
+    };
+    const collect = (target) => (chunk) => {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_COMMAND_OUTPUT) {
+        child.kill('SIGTERM');
+        finish(new Error('Release candidate command exceeded the 2 MiB output limit.'));
+        return;
+      }
+      if (target === 'stdout') stdout += chunk.toString('utf8');
+      else stderr += chunk.toString('utf8');
+    };
+    child.stdout.on('data', collect('stdout'));
+    child.stderr.on('data', collect('stderr'));
+    child.once('error', (cause) => finish(cause));
+    child.once('close', (code, signal) => {
+      if (code === 0) finish(null, { stdout, stderr, code, signal });
+      else finish(new Error(
+        command + ' exited with ' + (signal ? 'signal ' + signal : 'code ' + code)
+        + ': ' + (stderr.trim() || stdout.trim()).slice(-4000)
+      ));
+    });
+    const timeout = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => {
+        if (!settled) child.kill('SIGKILL');
+      }, 3000).unref();
+      finish(new Error(command + ' exceeded the ' + Math.round(COMMAND_TIMEOUT_MS / 1000) + ' second timeout.'));
+    }, COMMAND_TIMEOUT_MS);
+    timeout.unref();
+  });
+}
+
+function ensureSafeOutputDirectory(projectRoot, relativePath) {
+  if (path.isAbsolute(relativePath) || relativePath.split(/[\\/]+/).some((part) => part === '..')) {
+    throw new Error('Release candidate output must remain inside the project workspace.');
+  }
+  const absolute = path.resolve(projectRoot, relativePath);
+  const relative = path.relative(projectRoot, absolute);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    throw new Error('Release candidate output path escapes the project workspace.');
+  }
+  let current = projectRoot;
+  for (const part of relative.split(path.sep)) {
+    current = path.join(current, part);
+    try {
+      const info = lstatSync(current);
+      if (info.isSymbolicLink() || !info.isDirectory()) {
+        throw new Error('Release candidate output directories must be real directories, not symlinks.');
+      }
+    } catch (cause) {
+      if (cause?.code !== 'ENOENT') throw cause;
+      mkdirSync(current, { mode: 0o700 });
+      const info = lstatSync(current);
+      if (info.isSymbolicLink() || !info.isDirectory()) {
+        throw new Error('Release candidate output directory changed during creation.');
+      }
+    }
+  }
+  return absolute;
+}
+
+function gitValue(root, args) {
+  const result = requireGit(root, args);
+  return result.trim();
+}
+
+function requireGit(root, args) {
+  const command = process.platform === 'win32' ? 'git.exe' : 'git';
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    let output = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { output += chunk; });
+    child.once('error', reject);
+    child.once('close', (code) => {
+      if (code !== 0) reject(new Error('Git metadata could not be read for the release candidate.'));
+      else resolve(output);
+    });
+  });
+}
+
+function npmInvocation(args, cwd, tempDirectory) {
+  const npmCli = process.env.npm_execpath;
+  if (npmCli && path.isAbsolute(npmCli)) {
+    return { command: process.execPath, args: [npmCli, ...args], cwd };
+  }
+  if (process.platform === 'win32') {
+    const quote = (value) => '"' + String(value).replace(/"/g, '""') + '"';
+    const commandLine = 'npm.cmd ' + args.map(quote).join(' ');
+    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', commandLine], cwd };
+  }
+  return { command: 'npm', args, cwd };
+}
+
+export function createReleaseCandidatePlan(projectRoot) {
+  const root = path.resolve(projectRoot || '');
+  const deployment = createDeploymentPlan(root);
+  const candidateGateIds = ['manifest', 'runtime', 'release-pipeline', 'apt-pipeline', 'verification', 'git'];
+  const checks = deployment.checks.filter((check) => candidateGateIds.includes(check.id));
+  return {
+    schemaVersion: 1,
+    mode: 'local-candidate',
+    publishPerformed: false,
+    signed: false,
+    ready: checks.length === candidateGateIds.length && checks.every((check) => check.status === 'ready'),
+    releaseVersion: deployment.releaseVersion,
+    checks,
+    publishGates: deployment.checks.filter((check) => ['apt-key', 'approval'].includes(check.id)),
+    nextAction: checks.every((check) => check.status === 'ready')
+      ? 'Build an unsigned local candidate for review; publishing still requires the protected release and APT approval gates.'
+      : 'Pass the local verification and source-integrity gates before building a release candidate.',
+  };
+}
+
+export async function buildReleaseCandidate(projectRoot, { confirmed = false } = {}) {
+  if (confirmed !== true) throw new Error('Explicit candidate build confirmation is required.');
+  const root = path.resolve(projectRoot || '');
+  const plan = createReleaseCandidatePlan(root);
+  if (!plan.ready) {
+    const blocked = plan.checks.filter((check) => check.status !== 'ready')
+      .map((check) => check.label + ': ' + check.detail);
+    throw new Error('Release candidate build is blocked:\\n' + blocked.join('\\n'));
+  }
+
+  const commit = await requireGit(root, ['rev-parse', '--verify', 'HEAD']);
+  const branch = await requireGit(root, ['branch', '--show-current']);
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const generatedAt = new Date().toISOString();
+  const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z');
+  const candidateId = randomUUID();
+  const shortCommit = commit.trim().slice(0, 8);
+  const outputDirectory = ensureSafeOutputDirectory(
+    root,
+    path.join('dist', 'candidates', manifest.version + '-' + compactTimestamp + '-' + shortCommit)
+  );
+  const temporary = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
+
+  try {
+    const pack = npmInvocation(
+      ['pack', '--ignore-scripts', '--json', '--pack-destination', temporary],
+      root,
+      temporary
+    );
+    const packed = await runCommand(pack.command, pack.args, { cwd: root });
+    let packMetadata;
+    try {
+      packMetadata = JSON.parse(packed.stdout);
+    } catch {
+      throw new Error('npm pack did not return valid JSON metadata.');
+    }
+    if (!Array.isArray(packMetadata) || packMetadata.length !== 1
+      || typeof packMetadata[0].filename !== 'string') {
+      throw new Error('npm pack did not produce exactly one package archive.');
+    }
+    const tarballSource = path.join(temporary, path.basename(packMetadata[0].filename));
+    const tarballInfo = lstatSync(tarballSource);
+    if (!tarballInfo.isFile() || tarballInfo.isSymbolicLink() || tarballInfo.size < 1) {
+      throw new Error('npm pack output is not a valid regular archive.');
+    }
+
+    const artifacts = [];
+    const tarballName = path.basename(packMetadata[0].filename);
+    const tarballTarget = path.join(outputDirectory, tarballName);
+    copyFileSync(tarballSource, tarballTarget);
+    artifacts.push({
+      name: tarballName,
+      format: 'npm-tarball',
+      sizeBytes: statSync(tarballTarget).size,
+      sha256: sha256File(tarballTarget),
+    });
+
+    let debianStatus = 'not-available-on-this-platform';
+    if (process.platform === 'linux' && manifest.version) {
+      const builder = path.join(root, 'scripts', 'build-deb.sh');
+      const builderInfo = lstatSync(builder);
+      if (builderInfo.isFile() && !builderInfo.isSymbolicLink()) {
+        const built = await runCommand('bash', [builder, temporary], { cwd: root });
+        const debian = readdirSync(temporary).find((name) => name.endsWith('_all.deb'));
+        if (!debian) throw new Error('Debian package builder finished without producing an all-architecture .deb.');
+        const debianPath = path.join(temporary, debian);
+        const fields = await runCommand('dpkg-deb', ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
+        const metadata = fields.stdout.trim().split(/\\r?\\n/);
+        if (metadata[0] !== 'forge' || metadata[1] !== manifest.version || metadata[2] !== 'all') {
+          throw new Error('Debian package metadata does not match the FORGE release manifest.');
+        }
+        const target = path.join(outputDirectory, debian);
+        copyFileSync(debianPath, target);
+        artifacts.push({
+          name: debian,
+          format: 'debian-package',
+          sizeBytes: statSync(target).size,
+          sha256: sha256File(target),
+          metadata: { package: metadata[0], version: metadata[1], architecture: metadata[2] },
+        });
+        debianStatus = 'built';
+        void built;
+      }
+    }
+
+    const result = {
+      schemaVersion: 1,
+      candidateId,
+      mode: 'local-candidate',
+      publishPerformed: false,
+      signed: false,
+      generatedAt,
+      source: { commit: commit.trim(), branch: branch.trim() || 'detached' },
+      package: { name: manifest.name || 'forge', version: manifest.version },
+      verification: { qualityGate: true, planProfile: 'latest-passing-engine-evaluation' },
+      artifacts,
+      debianStatus,
+      outputDirectory: path.relative(root, outputDirectory).split(path.sep).join('/'),
+      publishGates: plan.publishGates,
+    };
+    const manifestPath = path.join(outputDirectory, 'candidate.json');
+    const temporaryManifest = manifestPath + '.' + candidateId + '.tmp';
+    writeFileSync(temporaryManifest, JSON.stringify(result, null, 2) + '\\n', { mode: 0o600, flag: 'wx' });
+    renameSync(temporaryManifest, manifestPath);
+    appendEvidence(root, {
+      id: candidateId,
+      timestamp: generatedAt,
+      platform: process.platform,
+      node: process.versions.node,
+      correlationId: candidateId,
+      type: 'release-candidate',
+      status: 'built',
+      version: manifest.version,
+      sourceCommit: commit.trim(),
+      artifactCount: artifacts.length,
+      artifacts: artifacts.map(({ name, format, sizeBytes, sha256 }) => ({ name, format, sizeBytes, sha256 })),
+      publishPerformed: false,
+      signed: false,
+    });
+    return result;
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
