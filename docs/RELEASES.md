@@ -47,7 +47,7 @@ npm run verify:archive -- .forge-cross-platform-archive
 node --test test/cross-platform-archive.test.js
 \`\`\`
 
-The archive verifier is a packaging integrity check, not a malware scanner or proof that application code behaves identically on every operating system. Runtime compatibility evidence remains in COMPATIBILITY.md.
+The archive verifier is a packaging integrity check, not a malware scanner or proof that application code behaves identically on every operating system. Runtime compatibility evidence remains in [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## One-time npm setup
 
