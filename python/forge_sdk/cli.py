@@ -113,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "plan":
             output(client.plan(profile=args.profile))
         elif args.command == "run":
+            if not 1 <= args.wait_timeout <= 86400:
+                raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
             accepted = client.run_verification(profile=args.profile, timeout_seconds=args.timeout)
             result = accepted if args.no_wait else client.wait_for_run(
                 accepted["id"], timeout_seconds=args.wait_timeout
@@ -129,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "scripts":
             output(client.scripts())
         elif args.command == "run-script":
+            if not 1 <= args.wait_timeout <= 86400:
+                raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
             scripts = {item["name"]: item for item in client.scripts()}
             if args.name not in scripts:
                 raise ForgeError("That script is not declared in the selected workspace.")
