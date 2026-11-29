@@ -231,10 +231,12 @@ try {
   await page.locator('#trace-baseline option').nth(1).waitFor();
   await page.locator('#trace-candidate').selectOption({ index: 0 });
   await page.locator('#trace-baseline').selectOption({ index: 1 });
+  await page.locator('#trace-max-runtime-increase').fill('10000');
   await page.locator('[data-action="compare-traces"]').click();
   await page.locator('.comparison-summary').waitFor();
   assert.match(await page.locator('#trace-comparison-result').innerText(), /QUALITY SCORE/);
   assert.match(await page.locator('#trace-comparison-result').innerText(), /Regressions/);
+  assert.match(await page.locator('#trace-comparison-result').innerText(), /REGRESSION BUDGETS PASSED/);
 
   // AI is optional and explicitly local. CI does not need an Ollama daemon.
   await page.locator('a[data-route="/assistant"]').click();
