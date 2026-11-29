@@ -1495,7 +1495,7 @@ export function createGuiServer(projectRoot, options = {}) {
         if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 8000) {
           throw requestError(400, 'Prompt must be between 1 and 8000 characters.');
         }
-        const model = typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)
+        const model = typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/.test(body.model)
           ? body.model : '';
         if (!model) throw requestError(400, 'Select a model reported by the local Ollama service.');
         const inference = await runLocalInference({
@@ -1526,7 +1526,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const allowed = new Set(['model', 'prompt', 'system', 'temperature', 'topP', 'maxTokens', 'timeoutMs']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported inference option(s): ' + unexpected.join(', '));
-        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/.test(body.model)) {
           throw requestError(400, 'Select a valid local model name.');
         }
         const status = await getLocalAiStatus(fetchImplementation);
@@ -1551,7 +1551,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const allowed = new Set(['model', 'cases', 'minimumScore', 'concurrency', 'timeoutMs']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported evaluation option(s): ' + unexpected.join(', '));
-        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/.test(body.model)) {
           throw requestError(400, 'Select a valid local model name.');
         }
         const status = await getLocalAiStatus(fetchImplementation);
@@ -1579,7 +1579,7 @@ export function createGuiServer(projectRoot, options = {}) {
         if (typeof body.goal !== 'string' || !body.goal.trim() || body.goal.length > 4000) {
           throw requestError(400, 'Planning goal must contain 1–4000 characters.');
         }
-        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/.test(body.model)) {
           throw requestError(400, 'Select a valid model reported by local Ollama.');
         }
         const profile = body.profile === undefined ? 'standard' : body.profile;
