@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 69,
+  "completedFeatures": 73,
   "domains": [
     {
       "number": 1,
@@ -219,22 +219,22 @@
         },
         {
           "id": 43,
-          "complete": false,
+          "complete": true,
           "title": "Multi-architecture manifest validation"
         },
         {
           "id": 44,
-          "complete": false,
+          "complete": true,
           "title": "Release SBOM vulnerability gate"
         },
         {
           "id": 45,
-          "complete": false,
+          "complete": true,
           "title": "License policy release gate"
         },
         {
           "id": 46,
-          "complete": false,
+          "complete": true,
           "title": "Artifact malware scan integration"
         },
         {
