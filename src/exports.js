@@ -1,6 +1,14 @@
 import { sanitizeDiagnosticText, summarizeExecutionTrace } from './trace-analysis.js';
 
 const FORMATS = new Set(['json', 'csv', 'junit']);
+const MAX_EXPORT_BYTES = 2 * 1024 * 1024;
+
+function boundedExport(value) {
+  if (Buffer.byteLength(value, 'utf8') > MAX_EXPORT_BYTES) {
+    throw new RangeError('Export exceeds the 2 MiB size limit; select fewer checks or export a smaller trace.');
+  }
+  return value;
+}
 
 function safeText(value, maximum = 512) {
   if (typeof value !== 'string') return '';
@@ -8,7 +16,8 @@ function safeText(value, maximum = 512) {
 }
 
 function csv(value) {
-  const text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[\\s]*[=+@]/.test(text) || /^[\\s]*-[A-Za-z]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
@@ -52,7 +61,7 @@ export function serializeExecutionPlan(plan) {
       retryBudget: Number.isSafeInteger(check?.retryBudget) ? check.retryBudget : null,
     })),
   };
-  return JSON.stringify(payload, null, 2) + '\n';
+  return boundedExport(JSON.stringify(payload, null, 2) + '\n');
 }
 
 export function serializeExecutionTrace(trace, format = 'json') {
@@ -83,7 +92,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
       summary.traceId, check.name, check.status, check.durationMs,
       check.attempts, check.retryCount, check.exitCode, check.errorCode,
     ].map(csv).join(','));
-    return [headers.join(','), ...rows, ''].join('\n');
+    return boundedExport([headers.join(','), ...rows, ''].join('\n'));
   }
   const failures = checks.filter((check) => check.status === 'failed').length;
   const errors = checks.filter((check) => check.status === 'error').length;
