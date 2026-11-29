@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { request as httpRequest } from 'node:http';
 import { main } from '../src/cli.js';
+const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
 function fixture() {
