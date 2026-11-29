@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 54,
+  "completedFeatures": 56,
   "domains": [
     {
       "number": 1,
@@ -4903,12 +4903,12 @@
         },
         {
           "id": 957,
-          "complete": false,
+          "complete": true,
           "title": "Natural-language check plan drafting"
         },
         {
           "id": 958,
-          "complete": false,
+          "complete": true,
           "title": "Human-reviewed plan generation"
         },
         {
