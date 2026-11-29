@@ -12,6 +12,7 @@ import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecut
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
+import { readProductRoadmap } from './roadmap.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -905,6 +906,24 @@ export function createGuiServer(projectRoot, options = {}) {
     if (session) {
       const refreshed = auth.refreshCookie(request.headers.cookie);
       if (refreshed) response.setHeader('Set-Cookie', refreshed);
+    }
+    if (pathname === '/api/roadmap' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const domainValue = requestUrl.searchParams.get('domain');
+        const limitValue = requestUrl.searchParams.get('limit');
+        const roadmap = readProductRoadmap({
+          query: requestUrl.searchParams.get('q') || '',
+          status: requestUrl.searchParams.get('status') || 'all',
+          domain: domainValue === null ? null : (/^[0-9]+$/.test(domainValue) ? Number(domainValue) : NaN),
+          limit: limitValue === null ? 1000 : (/^[0-9]+$/.test(limitValue) ? Number(limitValue) : NaN),
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(roadmap));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Unable to read the canonical roadmap.',
+        }));
+      }
+      return;
     }
     if (pathname === '/api/workspace/browse' && (method === 'GET' || method === 'HEAD')) {
       try {
