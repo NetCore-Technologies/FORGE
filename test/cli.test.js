@@ -193,6 +193,31 @@ test('configuration settings validate values and control the default verificatio
     const config = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
     assert.equal(config.verification.profile, 'release');
     assert.equal(config.retention.maxEvents, 250);
+    for (const [key, value] of [
+      ['verification.resourceBudget.maxConcurrency', '2'],
+      ['verification.resourceBudget.maxCheckTimeoutSeconds', '30'],
+      ['verification.resourceBudget.maxOutputBytes', '4096'],
+      ['verification.resourceBudget.maxChecksPerRun', '12'],
+    ]) {
+      f.out.value = '';
+      assert.equal(await main(['config', 'set', key, value, '--json'], { cwd: f.cwd, ...f.io }), 0);
+    }
+    const budgetConfig = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.deepEqual(budgetConfig.verification.resourceBudget, {
+      maxConcurrency: 2,
+      maxCheckTimeoutSeconds: 30,
+      maxOutputBytes: 4096,
+      maxChecksPerRun: 12,
+    });
+    f.out.value = '';
+    assert.equal(await main(['config', 'show'], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(JSON.parse(f.out.value.trim()).verification.resourceBudget.maxConcurrency, 2);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--concurrency', '3', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /exceeds this project's budget of 2 workers/);
+    f.err.value = '';
+    assert.equal(await main(['engine', 'plan', '.', '--profile', 'quick', '--concurrency', '3', '--json'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /resource budget of 2 workers/);
     f.err.value = '';
     assert.equal(await main(['config', 'set', 'retention.maxEvents', '20'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /between 100 and 50000/);
