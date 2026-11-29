@@ -8,7 +8,8 @@ WORKDIR /opt/forge
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node bin/ ./bin/
 COPY --chown=node:node src/ ./src/
-COPY --chown=node:node README.md LICENSE ./
+COPY --chown=node:node README.md ./
+COPY --chown=node:node docs/LICENSE ./LICENSE
 
 RUN node ./bin/forge.js --version \
     && node ./bin/forge.js --help >/dev/null \
