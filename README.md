@@ -1,4 +1,4 @@
-                                     # FORGE
+########################################### FORGE
 
 <p align="center">
   <img src="assets/forge-mark.svg" alt="FORGE" width="76" height="76">
