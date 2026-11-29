@@ -9,7 +9,8 @@ export function createApprovalReceipt({
   note = '',
 } = {}) {
   if (typeof actor !== 'string' || !actor.trim() || actor.trim().length > 80
-    || /[\u0000-\u001f\u007f]/.test(actor)) {
+    || /[\u0000-\u001f\u007f]/.test(actor)
+    || /\\(?:[nrtbfv]|u[0-9a-f]{4}|x[0-9a-f]{2})/i.test(actor)) {
     throw new TypeError('Approval actor must be a non-empty local account or operating-system user identifier without control characters (maximum 80 characters).');
   }
   if (!METHOD.has(method)) throw new TypeError('Approval method must be control-center, cli-flag or python-sdk.');
