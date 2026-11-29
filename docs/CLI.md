@@ -433,3 +433,29 @@ Check IDs become stable names such as `manifest:docs-lint`. A check may depend o
 The `when` object supports `exists`, `allExists`, `anyExists` and `platforms`. Paths must be relative, cannot traverse parent directories and are not followed through symbolic links. A condition that does not match is recorded as a skipped check, so the execution trace explains why it did not run. Checks omitted from the selected profile are not added to that plan.
 
 `commandAllowlist` is profile-specific and contains exact package-script names, not shell commands or glob patterns. Every manifest check selected for a profile must reference a real non-empty script and appear in that profile's allowlist. The execution-plan JSON export preserves dependency edges and condition metadata for review and CI integration.
+
+
+## Workspace verification manifest
+
+An optional \`.forge/verification-manifest.json\` overlays automatic discovery with a reviewed subset, explicit order, dependency edges and outcome branches. It refers only to checks already discovered by FORGE; it cannot supply commands, arguments or shell snippets.
+
+\`\`\`json
+{
+  "schemaVersion": 1,
+  "checks": [
+    { "name": "node:lint" },
+    { "name": "node:test", "dependsOn": ["node:lint"] },
+    {
+      "name": "node:release-smoke",
+      "dependsOn": ["node:test"],
+      "runWhen": { "check": "node:test", "status": "failed" }
+    }
+  ]
+}
+\`\`\`
+
+Each entry may set \`enabled\`, \`dependsOn\` and \`runWhen\`. A normal dependent runs only when all of its prerequisites pass. \`runWhen\` deliberately branches on one prerequisite's terminal result (\`passed\`, \`failed\`, \`error\`, \`skipped\` or \`cancelled\)); any other prerequisite must still pass. This permits a declared fallback or diagnostic check to handle a failure without silently ignoring other failed prerequisites. Explicit outcome branches are honored even when the global fail-fast option is enabled.
+
+The manifest is bounded, must be a regular non-symlink file, rejects unknown or duplicate checks, disabled dependencies, malformed fields and cycles, and is validated before any check starts. Commands and arguments always come from the detected package/toolchain adapter or the existing allowlisted \`package.json forge.verification\` manifest.
+
+Use \`forge engine plan\` or \`forge verify --dry-run\` to inspect the resolved plan. Selecting a dependent check with \`--only\` automatically includes its prerequisite chain. The Control Center displays overlay status, dependency edges, branch conditions and automatically included prerequisites. When the overlay is absent, normal automatic discovery and package-level check manifests continue unchanged.
