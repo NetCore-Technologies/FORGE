@@ -55,6 +55,23 @@ forge engine verify-candidate CANDIDATE_ID # re-hash candidate, SBOM and provena
 
 The candidate builder runs `npm pack --ignore-scripts`, optionally creates a Debian package on Linux, writes `candidate.json`, a CycloneDX 1.5 dependency SBOM and an in-toto SLSA provenance statement under `dist/candidates/`, and appends a local evidence record. Use `forge engine verify-candidate ID` to re-hash every artifact and validate the SBOM and provenance against the source commit. Candidate output is unsigned and unpublished. It never creates a tag, pushes source, uploads an artifact or changes APT metadata.
 
+## Release SBOM vulnerability gate
+
+The protected release-readiness workflow compares the npm audit report with the exact SPDX package inventory generated for the candidate. It fails closed when the report is malformed, summary counts do not reconcile, an audited vulnerable package is missing from the SBOM, or a high/critical finding exceeds the release policy. The default policy blocks high and critical findings; use `--block-at critical` only when a project explicitly chooses to allow high findings.
+
+Run the gate locally after producing both JSON inputs:
+
+~~~bash
+npm audit --json > npm-audit.json || true
+node scripts/check-sbom-vulnerabilities.js \
+  --sbom dist/forge.spdx.json \
+  --audit npm-audit.json \
+  --report forge-sbom-vulnerability-gate.json \
+  --block-at high
+~~~
+
+The command writes an exclusive, bounded JSON report containing the SPDX identity, audited package counts, severities, advisory summaries and threshold decision. A blocked report is still written before the command exits non-zero. In release CI the report is preserved as a separate review artifact outside `dist/`; it is not added to the package/SBOM/checksum/signature bundle.
+
 ## API
 
 When the local Control Center is running, the same engine exposes:
