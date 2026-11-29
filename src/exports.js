@@ -117,6 +117,10 @@ export function serializeExecutionPlan(plan) {
         : [],
       timeoutMs: Number.isSafeInteger(check?.timeoutMs) ? check.timeoutMs : null,
       retryBudget: Number.isSafeInteger(check?.retryBudget) ? check.retryBudget : null,
+      enabled: check?.enabled !== false,
+      ...(typeof check?.skipReason === 'string' ? { skipReason: safeText(check.skipReason, 240) } : {}),
+      ...(Array.isArray(check?.dependsOn) ? { dependsOn: check.dependsOn.map((name) => safeText(name, 128)) } : {}),
+      ...(check?.condition && typeof check.condition === 'object' ? { condition: check.condition } : {}),
     })),
   };
   return boundedExport(JSON.stringify(payload, null, 2) + '\n');
