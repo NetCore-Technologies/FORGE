@@ -48,9 +48,16 @@ function runtimeDetails(runtime) {
   if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied)) {
     throw new TypeError('Environment snapshot runtime components must be an object.');
   }
+  const tolerateOptionalComponents = runtime === undefined || runtime === null;
   for (const name of Object.keys(supplied).sort().slice(0, 32)) {
     if (!COMPONENT_NAME.test(name)) continue;
-    components[name] = boundedRuntimeText(String(supplied[name]), 'runtime component ' + name, 64);
+    const component = supplied[name];
+    const valid = typeof component === 'string' && component.trim().length > 0
+      && component.length <= 64 && !/[\\u0000-\\u001f\\u007f]/.test(component);
+    // Node's optional build-component versions differ across distributions. Keep
+    // valid values only; core runtime fields remain mandatory and strictly checked.
+    if (!valid && tolerateOptionalComponents) continue;
+    components[name] = boundedRuntimeText(component, 'runtime component ' + name, 64);
   }
   return {
     node: boundedRuntimeText(selected.node, 'Node.js version', 40),
