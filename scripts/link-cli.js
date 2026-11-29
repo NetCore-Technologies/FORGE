@@ -1,5 +1,5 @@
 import {
-  existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
