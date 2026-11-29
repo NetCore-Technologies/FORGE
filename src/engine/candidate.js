@@ -417,9 +417,14 @@ export async function verifyReleaseCandidate(projectRoot, candidateId) {
       const actualSubjects = Array.isArray(provenance.subject)
         ? provenance.subject.map((item) => item.name + ':' + item.digest?.sha256).sort()
         : [];
-      if (provenance.predicateType !== 'https://slsa.dev/provenance/v1'
-        || provenance.materials?.[0]?.digest?.gitCommit !== candidate.source.commit
-        || provenance.signed !== false || provenance.publishPerformed !== false
+      const predicate = provenance.predicate;
+      const sourceCommit = predicate?.buildDefinition?.resolvedDependencies?.[0]?.digest?.gitCommit;
+      if (provenance._type !== 'https://in-toto.io/Statement/v1'
+        || provenance.predicateType !== 'https://slsa.dev/provenance/v1'
+        || sourceCommit !== candidate.source.commit
+        || predicate?.buildDefinition?.internalParameters?.signed !== false
+        || predicate?.buildDefinition?.internalParameters?.publishPerformed !== false
+        || !predicate?.runDetails?.builder?.id
         || JSON.stringify(actualSubjects) !== JSON.stringify(expectedSubjects)) {
         fail('provenance', 'SLSA provenance source commit, subjects or publication claims do not match the candidate.');
       } else {
@@ -549,27 +554,41 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
     );
     artifacts.push(sbomArtifact);
 
+    const finishedAt = new Date().toISOString();
     const provenance = {
-      schemaVersion: 1,
-      predicateType: 'https://slsa.dev/provenance/v1',
-      builder: { id: 'https://github.com/NetCore-Technologies/FORGE/actions/local-candidate' },
-      buildType: 'https://netcore-technologies.github.io/FORGE/build-types/local-candidate/v1',
-      invocation: {
-        configSource: {
-          uri: 'git+https://github.com/NetCore-Technologies/FORGE',
-          digest: { gitCommit: commit.trim() },
-          entryPoint: 'forge engine package',
-        },
-        parameters: { includeDebian: Boolean(includeDebian), lifecycleScriptsDisabled: true },
-      },
-      metadata: { buildStartedOn: generatedAt, buildFinishedOn: new Date().toISOString(), completeness: { parameters: true, environment: false, materials: true } },
-      materials: [{ uri: 'git+https://github.com/NetCore-Technologies/FORGE', digest: { gitCommit: commit.trim() } }],
+      _type: 'https://in-toto.io/Statement/v1',
       subject: artifacts.map((artifact) => ({
         name: artifact.name,
         digest: { sha256: artifact.sha256 },
       })),
-      signed: false,
-      publishPerformed: false,
+      predicateType: 'https://slsa.dev/provenance/v1',
+      predicate: {
+        buildDefinition: {
+          buildType: 'https://netcore-technologies.github.io/FORGE/build-types/local-candidate/v1',
+          externalParameters: {
+            command: 'forge engine package --confirm',
+            includeDebian: Boolean(includeDebian),
+            lifecycleScriptsDisabled: true,
+          },
+          internalParameters: { publishPerformed: false, signed: false },
+          resolvedDependencies: [{
+            uri: 'git+https://github.com/NetCore-Technologies/FORGE',
+            digest: { gitCommit: commit.trim() },
+          }],
+        },
+        runDetails: {
+          builder: { id: 'https://github.com/NetCore-Technologies/FORGE/actions/local-candidate' },
+          metadata: {
+            invocationId: candidateId,
+            startedOn: generatedAt,
+            finishedOn: finishedAt,
+          },
+          byproducts: [{
+            name: 'sbom.cdx.json',
+            digest: { sha256: sbomArtifact.sha256 },
+          }],
+        },
+      },
     };
     const provenanceArtifact = await writeCandidateArtifact(
       outputDirectory,
