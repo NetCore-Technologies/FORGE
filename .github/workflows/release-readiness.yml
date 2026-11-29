@@ -63,8 +63,9 @@ jobs:
             [[ "$configured" == "$expected" ]] || { echo "::error::Configured release signing fingerprint does not match the committed public key." >&2; exit 1; }
           fi
           if [[ -n "$FORGE_CONFIGURED_RELEASE_SIGNING_PUBLIC_KEY" ]]; then
-            printf '%s' "$FORGE_CONFIGURED_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
-            configured="$(gpg --batch --show-keys --with-colons <(printf '%s' "$FORGE_CONFIGURED_RELEASE_SIGNING_PUBLIC_KEY") | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+            printf '%s' "$FORGE_CONFIGURED_RELEASE_SIGNING_PUBLIC_KEY" > "$RUNNER_TEMP/configured-release-key.asc"
+            gpg --batch --import "$RUNNER_TEMP/configured-release-key.asc"
+            configured="$(gpg --batch --show-keys --with-colons "$RUNNER_TEMP/configured-release-key.asc" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
             [[ "$configured" == "$expected" ]] || { echo "::error::Configured public release key does not match the committed key." >&2; exit 1; }
           fi
           archive=".archive/release-candidate-0.1.0-2026-11-29"
@@ -76,7 +77,7 @@ jobs:
           while read -r digest signed_file; do
             [[ "$digest" =~ ^[a-f0-9]{64}$ && "$signed_file" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$ ]]
             if [[ -f "$archive/$signed_file" ]]; then
-              printf '%s  %s\\n' "$digest" "$archive/$signed_file" | sha256sum --check --status
+              printf '%s  %s\n' "$digest" "$archive/$signed_file" | sha256sum --check --status
             elif [[ "$signed_file" != "netcore-technologies-forge-0.1.0.tgz" ]]; then
               echo "::error::Archived SHA256SUMS is missing unexpected file $signed_file." >&2
               exit 1
