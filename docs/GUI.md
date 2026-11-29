@@ -60,7 +60,7 @@ When Ollama is available at `127.0.0.1:11434`, the assistant can answer prompts 
 
 ## Encrypted credentials
 
-The Credentials page stores metadata and secrets in a user-only file encrypted with AES-256-GCM. Its key is derived from the local owner password with scrypt. Unlock, add, reveal and delete operations require the owner password again. The vault locks when you navigate away, sign out or close the page; it never stores the password in local storage. Password changes re-encrypt the entries. The CLI and Python SDK can also access the same vault.
+The Credentials page stores metadata and secrets in a user-only file encrypted with AES-256-GCM. Its key is derived from the local owner password with scrypt. Unlock, add, reveal and delete operations require the owner password again. The vault locks after five minutes of inactivity, when you navigate away, sign out or close the page; it never stores the password in local storage. Password changes re-encrypt the entries. The CLI and Python SDK can also access the same vault.
 
 ## Deployment and APT
 
