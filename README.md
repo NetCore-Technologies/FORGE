@@ -14,8 +14,7 @@
 <div align="center">
 
 [![Status](https://img.shields.io/badge/status-early--development-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/NetCore-Technologies/FORGE)
-[![Version](https://img.shields.io/badge/version-no--release-found-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/NetCore-Technologies/FORGE/releases)
-[![CI](https://img.shields.io/github/actions/workflow/status/NetCore-Technologies/FORGE/ci.yml?branch=latest%2Fdevelopment&style=flat-square&label=CI)](https://github.com/NetCore-Technologies/FORGE/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-no--release-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/NetCore-Technologies/FORGE/releases)
 [![License](https://img.shields.io/badge/license-MIT-7c3aed?style=flat-square&labelColor=0f172a)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.14%2B-339933?style=flat-square&labelColor=0f172a&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local first](https://img.shields.io/badge/local--first-yes-22c55e?style=flat-square&labelColor=0f172a)](#security-model)
