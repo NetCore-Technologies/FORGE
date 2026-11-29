@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
-import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
+import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
@@ -1397,6 +1397,21 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ traces }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/traces/compare' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const baseline = requestUrl.searchParams.get('baseline') || '';
+        const candidate = requestUrl.searchParams.get('candidate') || '';
+        if (!baseline || !candidate) throw requestError(400, 'Both baseline and candidate trace IDs are required.');
+        const comparison = compareExecutionTraces(root, baseline, candidate);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ comparison }));
+      } catch (cause) {
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
         }));
       }
