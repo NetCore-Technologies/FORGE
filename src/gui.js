@@ -606,6 +606,7 @@ function publicRun(run) {
       postVerification: (run.hooks?.postVerification || []).map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
     },
     hookStages: run.hookStages || {},
+    ...(run.approval ? { approval: run.approval } : {}),
     checks,
     evidenceSaved: run.evidenceSaved,
     kind: run.kind || 'verification',
@@ -1903,13 +1904,13 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/verification-runs' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'concurrency', 'only', 'profileName', 'approvalGranted']);
+        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'concurrency', 'only', 'profileName', 'approvalGranted', 'approvalMethod']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
         let options = body;
         let source = 'control-center';
         if (body.profileName !== undefined) {
-          const profileFields = Object.keys(body).filter((key) => key !== 'approvalGranted');
+          const profileFields = Object.keys(body).filter((key) => !['approvalGranted', 'approvalMethod'].includes(key));
           if (profileFields.length !== 1 || typeof body.profileName !== 'string'
             || (body.approvalGranted !== undefined && body.approvalGranted !== true)) {
             throw requestError(400, 'A saved profile run accepts only profileName and an explicit approval flag.');
@@ -1925,6 +1926,12 @@ export function createGuiServer(projectRoot, options = {}) {
           source = 'saved-profile';
         }
         const configured = createGuiPlan(root, options);
+        if (body.approvalMethod !== undefined && !['control-center', 'python-sdk'].includes(body.approvalMethod)) {
+          throw requestError(400, 'approvalMethod must be control-center or python-sdk.');
+        }
+        if (body.approvalMethod !== undefined && body.approvalGranted !== true) {
+          throw requestError(400, 'approvalMethod requires approvalGranted: true.');
+        }
         const approvalGranted = body.approvalGranted === true;
         if (configured.hooks.requireApproval && !approvalGranted) {
           throw requestError(403, 'This workspace requires manual approval. Review the plan and confirm before starting the run.');
@@ -1932,7 +1939,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const approval = approvalGranted
           ? createApprovalReceipt({
             actor: session.username,
-            method: 'control-center',
+            method: body.approvalMethod || 'control-center',
             scope: 'verification-run',
           })
           : null;
