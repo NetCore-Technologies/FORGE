@@ -5,17 +5,17 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, s
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
-import { appendEvidence } from './evidence.js';
+import { createVerificationPlan } from './verify.js';
+import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, normalizePolicy } from './policy.js';
 
-const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gui');
+const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
-  ['/assets/dashboard.css', ['dashboard.css', 'text/css; charset=utf-8']],
-  ['/assets/dashboard.js', ['dashboard.js', 'text/javascript; charset=utf-8']],
-  ['/assets/forge-mark.svg', ['forge-mark.svg', 'image/svg+xml']],
+  ['/assets/dashboard.css', ['assets/dashboard.css', 'text/css; charset=utf-8']],
+  ['/assets/dashboard.js', ['assets/dashboard.js', 'text/javascript; charset=utf-8']],
+  ['/assets/forge-mark.svg', ['assets/forge-mark.svg', 'image/svg+xml']],
 ]);
 
 function readBoundedFile(file, maxBytes) {
@@ -340,6 +340,9 @@ function publicRun(run) {
     activeCheck: run.activeCheck,
     checks,
     evidenceSaved: run.evidenceSaved,
+    ...(run.traceId ? { traceId: run.traceId } : {}),
+    ...(run.evaluation ? { evaluation: run.evaluation } : {}),
+    ...(run.traceWarning ? { traceWarning: run.traceWarning } : {}),
     ...(run.evidenceWarning ? { evidenceWarning: run.evidenceWarning } : {}),
     ...(run.error ? { error: run.error } : {}),
   };
@@ -363,12 +366,15 @@ export function createGuiServer(projectRoot) {
     run.status = 'running';
     run.startedAt = new Date().toISOString();
     try {
-      const results = await runVerificationPlanAsync(run.steps, root, {
-        capture: false,
+      const result = await runExecutionEngine({
+        projectRoot: root,
+        profile: run.profile,
+        steps: run.steps,
         timeoutMs: run.timeoutMs,
         retries: run.retries,
         signal: run.controller.signal,
-        correlationId: run.id,
+        traceId: run.id,
+        source: 'control-center',
         onEvent: (event) => {
           const check = run.checks.find((item) => item.name === event.name);
           if (!check) return;
@@ -390,48 +396,20 @@ export function createGuiServer(projectRoot) {
           }
         },
       });
-      run.checks = results.map((result) => ({
-        name: result.name,
-        status: result.status,
-        durationMs: result.durationMs,
-        attempts: result.attempts,
-        retryCount: result.retryCount,
-        exitCode: result.exitCode,
-        errorCode: result.errorCode || null,
-        error: result.error,
-      }));
-      if (results.some((result) => result.status === 'cancelled')) run.status = 'cancelled';
-      else if (results.some((result) => result.status === 'failed' || result.status === 'error')) run.status = 'failed';
-      else run.status = 'passed';
+      run.traceId = result.traceId;
+      run.checks = result.checks;
+      run.status = result.status;
+      run.evaluation = result.evaluation;
+      run.evidenceSaved = result.evidenceSaved;
+      if (result.traceWarning) run.traceWarning = result.traceWarning;
+      if (result.evidenceWarning) run.evidenceWarning = result.evidenceWarning;
+      if (result.error) run.error = result.error;
     } catch (cause) {
       run.status = run.controller.signal.aborted ? 'cancelled' : 'error';
       run.error = cause instanceof Error ? cause.message : String(cause);
     } finally {
       run.activeCheck = null;
       run.completedAt = new Date().toISOString();
-      try {
-        appendEvidence(root, {
-          id: randomUUID(),
-          timestamp: run.completedAt,
-          platform: os.platform(),
-          node: process.versions.node,
-          correlationId: run.id,
-          type: 'verification',
-          status: run.status,
-          profile: run.profile,
-          source: 'control-center',
-          checks: run.checks.map((check) => ({
-            name: check.name,
-            status: check.status,
-            durationMs: check.durationMs || 0,
-            attempts: check.attempts || 0,
-          })),
-        });
-        run.evidenceSaved = true;
-      } catch (cause) {
-        run.evidenceSaved = false;
-        run.evidenceWarning = cause instanceof Error ? cause.message : String(cause);
-      }
     }
   };
 
@@ -539,6 +517,62 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
+    if (pathname === '/api/engine/plan' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const timeoutText = requestUrl.searchParams.get('timeout') || '120';
+        const retriesText = requestUrl.searchParams.get('retries') || '0';
+        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText)) {
+          throw new Error('timeout and retries must be whole numbers');
+        }
+        const plan = inferExecutionPlan(root, {
+          profile: requestUrl.searchParams.get('profile') || 'standard',
+          timeoutSeconds: Number(timeoutText),
+          retries: Number(retriesText),
+          only: requestUrl.searchParams.has('only') ? requestUrl.searchParams.get('only') : null,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(plan));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/traces' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const limitText = requestUrl.searchParams.get('limit') || '20';
+        if (!/^[0-9]+$/.test(limitText)) throw new Error('trace limit must be a whole number');
+        const traces = listExecutionTraces(root, Number(limitText));
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ traces }));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    const traceMatch = pathname.match(/^\\/api\\/traces\\/([0-9a-f-]{36})$/i);
+    if (traceMatch && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const trace = readExecutionTrace(root, traceMatch[1]);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ trace }));
+      } catch (cause) {
+        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/plan' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(createDeploymentPlan(root)));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
     if (pathname === '/api/verification-runs' && (method === 'GET' || method === 'HEAD')) {
       const latest = [...runs.values()]
         .sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
@@ -572,6 +606,8 @@ export function createGuiServer(projectRoot) {
           startedAt: null,
           completedAt: null,
           evidenceSaved: false,
+          traceId: id,
+          evaluation: null,
         };
         runs.set(id, run);
         trimRunHistory();
