@@ -86,8 +86,18 @@ jobs:
           echo "::warning::The archived 0.1.0 tarball is missing; its detached signature cannot be verified."
       - name: Run full project and release readiness checks
         run: npm run check
-      - name: Audit the locked dependency tree
-        run: npm audit --audit-level=high
+      - name: Capture machine-readable dependency audit results
+        id: dependency-audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          if npm audit --json > "$RUNNER_TEMP/forge-npm-audit.json"; then
+            echo "result=clean" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::npm audit returned findings or an audit error; the SPDX vulnerability gate will inspect the report and fail closed when necessary."
+            echo "result=reported" >> "$GITHUB_OUTPUT"
+          fi
       - name: Check npm version availability for an explicit candidate
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version != '' }}
         env:
@@ -117,6 +127,21 @@ jobs:
         run: rm -rf -- dist && mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
       - name: Generate SPDX software bill of materials
         run: npm sbom --sbom-format spdx > dist/forge.spdx.json
+      - name: Enforce SPDX dependency vulnerability policy
+        run: |
+          node scripts/check-sbom-vulnerabilities.js \
+            --sbom dist/forge.spdx.json \
+            --audit "$RUNNER_TEMP/forge-npm-audit.json" \
+            --report "$RUNNER_TEMP/forge-sbom-vulnerability-gate.json" \
+            --block-at high
+      - name: Preserve SPDX vulnerability gate report
+        if: always()
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: forge-sbom-vulnerability-gate-${{ steps.candidate-source.outputs.sha }}
+          path: ${{ runner.temp }}/forge-sbom-vulnerability-gate.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Verify archive checksums
         run: |
           cd dist
