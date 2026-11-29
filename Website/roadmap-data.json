@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 64,
+  "completedFeatures": 69,
   "domains": [
     {
       "number": 1,
@@ -480,22 +480,22 @@
         },
         {
           "id": 94,
-          "complete": false,
+          "complete": true,
           "title": "User-defined verification profiles"
         },
         {
           "id": 95,
-          "complete": false,
+          "complete": true,
           "title": "Reusable verification check packs"
         },
         {
           "id": 96,
-          "complete": false,
+          "complete": true,
           "title": "Pre-verification hooks"
         },
         {
           "id": 97,
-          "complete": false,
+          "complete": true,
           "title": "Post-verification hooks"
         },
         {
@@ -510,7 +510,7 @@
         },
         {
           "id": 100,
-          "complete": false,
+          "complete": true,
           "title": "Plan and result export"
         }
       ]
