@@ -74,8 +74,8 @@ Core commands:
                                Run selected checks with bounded timeouts, retries and limited parallel workers
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
-  engine plan [directory]     Infer the project execution workflow without running it
-  engine run [directory]      Execute checks, evaluate gates and persist a correlated trace
+  engine plan [directory]     Infer the project workflow (--concurrency 1..8)
+  engine run [directory]      Execute, evaluate and trace checks (--concurrency 1..8)
   engine trace ID             Inspect a complete execution trace
   engine evaluate ID          Read the recorded quality-gate evaluation
   engine deploy --dry-run     Inspect release and signed APT publication readiness
@@ -697,7 +697,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     };
     if (flags.json) writeJson(io, result);
     else {
-      io.stdout.write('FORGE verification plan · ' + plan.profile + '\n');
+      io.stdout.write('FORGE verification plan · ' + plan.profile + ' · ' + concurrency + ' worker(s)\n');
       for (const step of result.checks) io.stdout.write('  ' + step.name.padEnd(18) + ' ' + step.command + ' ' + step.args.join(' ') + ' · ' + Math.ceil(step.timeoutMs / 1000) + 's timeout\n');
       io.stdout.write('Dry run only: no project commands were started.\n');
     }
@@ -1585,7 +1585,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         });
         if (flags.json) writeJson(io, plan);
         else {
-          io.stdout.write('FORGE Execution Engine · inferred ' + plan.total + ' check(s) · ' + plan.profile + ' profile\n');
+          io.stdout.write('FORGE Execution Engine · inferred ' + plan.total + ' check(s) · ' + plan.profile + ' profile · ' + plan.concurrency + ' worker(s)\n');
           for (const stage of plan.stages) io.stdout.write('  STAGE  ' + stage.id.padEnd(10) + stage.label + '\n');
           for (const check of plan.checks) io.stdout.write('  CHECK  ' + check.name + '  ' + check.command + ' ' + check.args.join(' ') + '\n');
         }
@@ -1610,7 +1610,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           });
           if (flags.json) writeJson(io, result);
           else {
-            io.stdout.write('FORGE Execution Engine · ' + result.status.toUpperCase() + '\n');
+            io.stdout.write('FORGE Execution Engine · ' + result.status.toUpperCase() + ' · ' + result.concurrency + ' worker(s)\n');
             io.stdout.write('  Checks: ' + result.evaluation.counts.passed + '/' + result.evaluation.counts.total + ' passed\n');
             io.stdout.write('  Quality score: ' + result.evaluation.score + '/100 · ' + result.evaluation.verdict + '\n');
             io.stdout.write('  Trace: ' + result.traceId + '\n');
