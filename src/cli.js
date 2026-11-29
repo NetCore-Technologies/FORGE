@@ -82,7 +82,7 @@ Core commands:
   gui [directory] [--port N]   Start the local Control Center and verification runner
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--approve] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts, retries and limited parallel workers
-  recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai infer --model MODEL --prompt TEXT [--system TEXT] [--timeout SECONDS] [--json]\\n                               Run a bounded local Ollama inference request\\n  ai evaluate --model MODEL --cases FILE [--minimum-score 0..100] [--concurrency 1..4] [--json]\\n                               Benchmark a JSON dataset and enforce a local quality threshold\\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\\n                               Draft a human-reviewed local plan; never executes\\n  trace list [options]         Filter and export local execution evidence
+  recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai infer --model MODEL --prompt TEXT [--system TEXT] [--timeout SECONDS] [--json]\n                               Run a bounded local Ollama inference request\n  ai evaluate --model MODEL --cases FILE [--minimum-score 0..100] [--concurrency 1..4] [--json]\n                               Benchmark a JSON dataset and enforce a local quality threshold\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
   engine plan [directory]     Infer the project workflow (--concurrency 1..8)
   engine run [directory] [--approve] Execute, evaluate and trace checks (--concurrency 1..8)
@@ -1658,25 +1658,27 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         if (typeof flags.prompt !== 'string' || !flags.prompt.trim() || flags.prompt.length > 32_000) {
           throw new Error('--prompt must contain 1–32000 characters');
         }
+        const temperature = boundedFloat('temperature', 0, 2);
+        const topP = boundedFloat('top-p', 0, 1);
         const inference = await runLocalInference({
           fetchImplementation,
           model: flags.model,
           prompt: flags.prompt,
           ...(typeof flags.system === 'string' ? { system: flags.system } : {}),
-          ...(boundedFloat('temperature', 0, 2) === undefined ? {} : { temperature: boundedFloat('temperature', 0, 2) }),
-          ...(boundedFloat('top-p', 0, 1) === undefined ? {} : { topP: boundedFloat('top-p', 0, 1) }),
+          ...(temperature === undefined ? {} : { temperature }),
+          ...(topP === undefined ? {} : { topP }),
           ...(flags['max-tokens'] === undefined ? {} : { maxTokens: boundedInteger('max-tokens', 512, 1, 8192) }),
           timeoutMs: boundedInteger('timeout', 60, 1, 180) * 1000,
         });
         if (flags.json) writeJson(io, inference);
         else {
-          io.stdout.write('FORGE local inference · ' + inference.model + ' · OLLAMA LOOPBACK\\n');
-          io.stdout.write('\\n' + inference.response + '\\n\\n');
-          io.stdout.write('  Duration: ' + inference.metrics.durationMs + ' ms\\n');
+          io.stdout.write('FORGE local inference · ' + inference.model + ' · OLLAMA LOOPBACK\n');
+          io.stdout.write('\n' + inference.response + '\n\n');
+          io.stdout.write('  Duration: ' + inference.metrics.durationMs + ' ms\n');
           io.stdout.write('  Tokens: ' + (inference.metrics.promptTokens ?? '—') + ' prompt · '
-            + (inference.metrics.generatedTokens ?? '—') + ' generated\\n');
-          io.stdout.write('  Throughput: ' + (inference.metrics.tokensPerSecond ?? '—') + ' tokens/s\\n');
-          io.stdout.write('  Local only: yes\\n');
+            + (inference.metrics.generatedTokens ?? '—') + ' generated\n');
+          io.stdout.write('  Throughput: ' + (inference.metrics.tokensPerSecond ?? '—') + ' tokens/s\n');
+          io.stdout.write('  Local only: yes\n');
         }
         return 0;
       }
@@ -1696,17 +1698,17 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         });
         if (flags.json) writeJson(io, evaluation);
         else {
-          io.stdout.write('FORGE model evaluation · ' + evaluation.model + ' · LOCAL OLLAMA\\n');
-          io.stdout.write('  Quality score: ' + evaluation.score + '/100 · gate ' + evaluation.verdict.toUpperCase() + '\\n');
+          io.stdout.write('FORGE model evaluation · ' + evaluation.model + ' · LOCAL OLLAMA\n');
+          io.stdout.write('  Quality score: ' + evaluation.score + '/100 · gate ' + evaluation.verdict.toUpperCase() + '\n');
           io.stdout.write('  Cases: ' + evaluation.counts.passed + '/' + evaluation.counts.total + ' passed · '
-            + evaluation.counts.failed + ' failed · ' + evaluation.counts.errors + ' errors\\n');
+            + evaluation.counts.failed + ' failed · ' + evaluation.counts.errors + ' errors\n');
           io.stdout.write('  Latency: avg ' + (evaluation.latency.averageMs ?? '—') + ' ms · P50 '
-            + (evaluation.latency.p50Ms ?? '—') + ' ms · P95 ' + (evaluation.latency.p95Ms ?? '—') + ' ms\\n');
+            + (evaluation.latency.p50Ms ?? '—') + ' ms · P95 ' + (evaluation.latency.p95Ms ?? '—') + ' ms\n');
           for (const item of evaluation.cases) {
             io.stdout.write('  ' + item.status.toUpperCase().padEnd(10) + item.id
-              + ' · ' + item.durationMs + ' ms' + (item.error ? ' · ' + item.error : '') + '\\n');
+              + ' · ' + item.durationMs + ' ms' + (item.error ? ' · ' + item.error : '') + '\n');
           }
-          io.stdout.write('  Local only: yes · prompts and responses are not persisted\\n');
+          io.stdout.write('  Local only: yes · prompts and responses are not persisted\n');
         }
         return evaluation.qualityGate ? 0 : 1;
       }
@@ -1723,15 +1725,15 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       });
       if (flags.json) writeJson(io, draft);
       else {
-        io.stdout.write('FORGE AI plan draft · LOCAL OLLAMA · REVIEW REQUIRED\\n');
-        io.stdout.write('  Goal: ' + draft.goal + '\\n');
-        io.stdout.write('  Profile: ' + draft.profile + ' · Model: ' + draft.model + '\\n');
-        io.stdout.write('  Rationale: ' + draft.rationale + '\\n');
+        io.stdout.write('FORGE AI plan draft · LOCAL OLLAMA · REVIEW REQUIRED\n');
+        io.stdout.write('  Goal: ' + draft.goal + '\n');
+        io.stdout.write('  Profile: ' + draft.profile + ' · Model: ' + draft.model + '\n');
+        io.stdout.write('  Rationale: ' + draft.rationale + '\n');
         for (const check of draft.selectedChecks) {
-          io.stdout.write('  CHECK  ' + check.name + ' · ' + check.adapter + ' · ' + check.command + ' ' + check.args.join(' ') + '\\n');
+          io.stdout.write('  CHECK  ' + check.name + ' · ' + check.adapter + ' · ' + check.command + ' ' + check.args.join(' ') + '\n');
         }
-        for (const note of draft.riskNotes) io.stdout.write('  RISK   ' + note + '\\n');
-        io.stdout.write('  Not executed. Review the checks before running anything.\\n');
+        for (const note of draft.riskNotes) io.stdout.write('  RISK   ' + note + '\n');
+        io.stdout.write('  Not executed. Review the checks before running anything.\n');
       }
       return 0;
     }
