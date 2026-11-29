@@ -86,6 +86,64 @@ test('execution engine runs real local processes, evaluates gates and persists a
   }
 });
 
+
+test('execution engine runs pre and post package-script hooks in order and traces the lifecycle', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'engine-hook-fixture',
+      version: '1.0.0',
+      scripts: {
+        test: 'node -e "const fs=require(\'node:fs\');process.exit(fs.existsSync(\'pre.marker\')?0:1)"',
+        prepare: 'node -e "require(\'node:fs\').writeFileSync(\'pre.marker\',\'ready\')"',
+        cleanup: 'node -e "require(\'node:fs\').writeFileSync(\'post.marker\',\'done\')"',
+      },
+      forge: {
+        hooks: {
+          preVerification: ['prepare'],
+          postVerification: ['cleanup'],
+        },
+      },
+    }));
+    const result = await runExecutionEngine({
+      projectRoot: f.root,
+      profile: 'quick',
+      timeoutSeconds: 30,
+      retries: 0,
+      concurrency: 2,
+      source: 'hook-test',
+    });
+    assert.equal(result.status, 'passed', JSON.stringify(result));
+    assert.deepEqual(result.checks.map((check) => check.name), [
+      'hook:preVerification:prepare',
+      'node:test',
+      'hook:postVerification:cleanup',
+    ]);
+    assert.ok(result.checks.every((check) => check.status === 'passed'));
+    assert.equal(readFileSync(path.join(f.root, 'pre.marker'), 'utf8'), 'ready');
+    assert.equal(readFileSync(path.join(f.root, 'post.marker'), 'utf8'), 'done');
+    const trace = readExecutionTrace(f.root, result.traceId);
+    const completed = trace.events
+      .filter((event) => event.type === 'verification.check.completed')
+      .map((event) => event.data.name);
+    assert.deepEqual(completed, result.checks.map((check) => check.name));
+    const preStage = trace.events.findIndex((event) => (
+      event.type === 'engine.stage.completed' && event.data.stage === 'pre-hooks'
+    ));
+    const checkStarted = trace.events.findIndex((event) => (
+      event.type === 'verification.check.started' && event.data.name === 'node:test'
+    ));
+    const postStage = trace.events.findIndex((event) => (
+      event.type === 'engine.stage.completed' && event.data.stage === 'post-hooks'
+    ));
+    assert.ok(preStage >= 0 && preStage < checkStarted);
+    assert.ok(postStage > checkStarted);
+  } finally {
+    f.cleanup();
+  }
+});
+
+
 test('engine scoring distinguishes failed, skipped and empty evaluations', () => {
   const evaluation = evaluateExecution([
     { status: 'passed' },
