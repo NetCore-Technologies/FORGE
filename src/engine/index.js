@@ -87,6 +87,16 @@ function safeEventData(event, captureOutput = false) {
       data[key] = event[key];
     }
   }
+  if (event.type === 'verification.approval.granted') {
+    if (event.approved === true) data.approved = true;
+    if (typeof event.actor === 'string' && event.actor.length <= 80) data.actor = event.actor;
+    if (['control-center', 'cli-flag', 'python-sdk'].includes(event.method)) data.method = event.method;
+    if (['verification-run', 'saved-profile', 'engine-run'].includes(event.scope)) data.scope = event.scope;
+    if (typeof event.approvedAt === 'string' && !Number.isNaN(Date.parse(event.approvedAt))) {
+      data.approvedAt = event.approvedAt;
+    }
+    if (typeof event.note === 'string' && event.note.length <= 240) data.note = event.note;
+  }
   if (captureOutput && typeof event.output === 'string') {
     const diagnostic = sanitizeDiagnosticText(event.output);
     if (diagnostic) data.diagnostic = diagnostic;
