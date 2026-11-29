@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createVerificationPlan } from '../verify.js';
 import { discoverVerificationHooks } from '../hooks.js';
+import { validateApprovalReceipt } from '../approval.js';
 import { runVerificationLifecycleAsync } from '../lifecycle.js';
 import { sanitizeDiagnosticText } from '../trace-analysis.js';
 import { appendEvidence } from '../evidence.js';
@@ -170,6 +171,7 @@ export function inferExecutionPlan(projectRoot, {
     retries,
     concurrency,
     resourceBudget,
+    approvalRequired: hooks.requireApproval === true,
     totalHooks: hooks.total,
     hooks: {
       preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
@@ -217,11 +219,13 @@ export async function runExecutionEngine({
   captureOutput = false,
   maxOutputBytes,
   runHooks = true,
+  approval,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   if (!TRACE_ID.test(traceId)) throw new TypeError('traceId must be a UUID');
   if (typeof captureOutput !== 'boolean') throw new TypeError('captureOutput must be a boolean');
   if (typeof runHooks !== 'boolean') throw new TypeError('runHooks must be a boolean');
+  let approvalReceipt = null;
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
   if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean'
     || typeof signal.addEventListener !== 'function')) {
@@ -237,7 +241,12 @@ export async function runExecutionEngine({
     : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency });
   const hooks = runHooks
     ? discoverVerificationHooks(root, { timeoutSeconds: plannedTimeout })
-    : { preVerification: [], postVerification: [], total: 0 };
+    : { preVerification: [], postVerification: [], total: 0, requireApproval: false };
+  approvalReceipt = approval === undefined || approval === null
+    ? null : validateApprovalReceipt(approval, { scope: 'verification-run' });
+  if (hooks.requireApproval && !approvalReceipt) {
+    throw new Error('This workspace requires an explicit manual approval before verification can start.');
+  }
   const steps = suppliedSteps || plan.checks.map((item) => ({
     ...item,
     timeoutMs: item.timeoutMs,
@@ -298,11 +307,13 @@ export async function runExecutionEngine({
   emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, resourceBudget, maxOutputBytes: outputLimit, startedAt });
   emit('engine.stage.completed', { stage: 'discover', outcome: 'ready' });
   emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length, hookCount: hooks.total });
+  if (approvalReceipt) emit('engine.approval.granted', approvalReceipt);
   try {
     results = await runVerificationLifecycleAsync(steps, root, {
       hooks,
       maxChecksPerRun: resourceBudget.maxChecksPerRun,
       timeoutSeconds: plannedTimeout,
+      approval: approvalReceipt,
       capture: captureOutput,
       timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
       retries,
@@ -349,6 +360,7 @@ export async function runExecutionEngine({
       profile,
       source,
       evaluation,
+      ...(approvalReceipt ? { approval: approvalReceipt } : {}),
       checks: results.map((item) => ({
         name: item.name,
         status: item.status,
@@ -373,6 +385,7 @@ export async function runExecutionEngine({
     profile,
     source,
     concurrency,
+    ...(approvalReceipt ? { approval: approvalReceipt } : {}),
     startedAt,
     completedAt,
     durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(startedAt)),
