@@ -280,8 +280,11 @@
 
   function navigate(route) {
     const target = pageNames[route] ? '/' + route : '/overview';
-    if (routeName() === 'files' && target !== '/files' && state.fileExplorer?.dirty
-      && !window.confirm('Leave the file editor and discard your unsaved draft?')) return;
+    if (routeName() === 'files' && target !== '/files' && state.fileExplorer?.dirty) {
+      if (!window.confirm('Leave the file editor and discard your unsaved draft?')) return;
+      state.fileExplorer.dirty = false;
+      state.fileExplorer.preview = null;
+    }
     if (window.location.pathname !== target) history.pushState({}, '', target);
     renderCurrentPage();
   }
