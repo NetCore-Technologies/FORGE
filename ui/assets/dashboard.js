@@ -859,14 +859,33 @@
     const concurrency = form ? Number(form.elements.concurrency.value) : 1;
     const selected = $('input[name="selected-check"]:checked').map((input) => input.value);
     const approvalRequired = state.plan?.approvalRequired === true;
-    if (approvalRequired && !window.confirm('This workspace requires a manual approval checkpoint. Approve the reviewed ' + selected.length + ' check(s) and configured hooks for execution?')) return;
     if (!selected.length) {
       notify('Select at least one check before executing.', 'error');
       return;
     }
     const button = $('[data-action="run-plan"]');
-    if (button) { button.disabled = true; button.textContent = 'QUEUING EXECUTION…'; }
+    if (button) { button.disabled = true; button.textContent = 'VALIDATING PLAN…'; }
     try {
+      const previewQuery = new URLSearchParams({
+        profile,
+        timeout: String(timeoutSeconds),
+        retries: String(retries),
+        concurrency: String(concurrency),
+        only: selected.join(','),
+      });
+      const preview = await api('/api/plan?' + previewQuery);
+      const prerequisites = preview.prerequisiteChecks || [];
+      if (prerequisites.length && !window.confirm(
+        'The selected checks require prerequisite checks that are not selected:\n\n'
+        + prerequisites.join('\n')
+        + '\n\nFORGE will run these first and will only continue when their dependencies allow it. Continue?'
+      )) return;
+      if (approvalRequired && !window.confirm(
+        'This workspace requires a manual approval checkpoint. Approve the full reviewed run of '
+        + preview.checks.length + ' check(s), including ' + prerequisites.length
+        + ' automatically included prerequisite(s), and configured hooks?'
+      )) return;
+      if (button) button.textContent = 'QUEUING EXECUTION…';
       const result = await api('/api/verification-runs', {
         method: 'POST',
         body: {
