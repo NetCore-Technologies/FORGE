@@ -398,7 +398,7 @@ export function createDeploymentPlan(projectRoot) {
     try { latestEvaluation = readExecutionTrace(root, traces[0].traceId).evaluation; } catch { /* Keep the preflight blocked. */ }
   }
   let gitState = { available: false, clean: false, detail: 'Git worktree could not be inspected.' };
-  const git = spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], {
+  const git = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
     cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 5000, windowsHide: true,
   });
   if (!git.error && git.status === 0) {
