@@ -388,11 +388,25 @@ function publicRun(run) {
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
 export function createGuiServer(projectRoot, options = {}) {
-  let root = path.resolve(projectRoot || process.cwd());
+  const launchRoot = path.resolve(projectRoot || process.cwd());
+  let root = launchRoot;
+  let workspaceWarning = null;
   const auth = createGuiAuth({
     stateDirectory: options.stateDirectory,
-    workspacePath: root,
+    workspacePath: launchRoot,
   });
+  const savedSettings = auth.getSettings();
+  try {
+    const savedInfo = lstatSync(savedSettings.workspacePath);
+    if (savedInfo.isSymbolicLink() || !savedInfo.isDirectory()) {
+      throw new Error('Saved workspace is no longer a real directory.');
+    }
+    root = realpathSync(savedSettings.workspacePath);
+  } catch (cause) {
+    workspaceWarning = cause instanceof Error ? cause.message : 'Saved workspace could not be restored.';
+    root = launchRoot;
+    auth.updateSettings({ ...savedSettings, workspacePath: root });
+  }
   const runs = new Map();
 
   const trimRunHistory = () => {
@@ -541,7 +555,8 @@ export function createGuiServer(projectRoot, options = {}) {
         setupRequired: !auth.isConfigured(),
         authenticated: Boolean(user),
         user,
-        workspacePath: auth.getSettings().workspacePath,
+        workspacePath: root,
+        workspaceWarning,
       }));
       return;
     }
