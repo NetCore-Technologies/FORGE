@@ -39,11 +39,13 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
     plan.add_argument("--timeout", type=int, default=120)
     plan.add_argument("--retries", type=int, default=0)
+    plan.add_argument("--concurrency", type=int, default=1, help="Maximum simultaneous checks (1..8)")
     plan.add_argument("--only", action="append", metavar="CHECK", help="Include one discovered check (repeat to select multiple)")
     run = commands.add_parser("run", help="Start a project verification run")
     run.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
     run.add_argument("--timeout", type=int, default=120)
     run.add_argument("--retries", type=int, default=0)
+    run.add_argument("--concurrency", type=int, default=1, help="Maximum simultaneous checks (1..8)")
     run.add_argument("--only", action="append", metavar="CHECK", help="Run one discovered check (repeat to select multiple)")
     run.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the execution")
     run.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
@@ -126,7 +128,8 @@ def main(argv: list[str] | None = None) -> int:
             output(client.login(username, password))
         elif args.command == "plan":
             output(client.plan(
-                profile=args.profile, timeout=args.timeout, retries=args.retries, only=args.only,
+                profile=args.profile, timeout=args.timeout, retries=args.retries,
+                concurrency=args.concurrency, only=args.only,
             ))
         elif args.command == "run":
             if not 1 <= args.wait_timeout <= 86400:
@@ -135,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
                 profile=args.profile,
                 timeout_seconds=args.timeout,
                 retries=args.retries,
+                concurrency=args.concurrency,
                 only=args.only,
             )
             result = accepted if args.no_wait else client.wait_for_run(
