@@ -149,6 +149,8 @@ try {
   await page.locator('#credential-unlock-form').waitFor();
 
   // Local profile and settings update the running session.
+  await page.locator('a[data-route="/settings"]').click();
+  await page.waitForURL('**/settings');
   await page.locator('#profile-form [name="displayName"]').fill('FORGE Browser Maintainer');
   await page.locator('#profile-form button[type="submit"]').click();
   await page.waitForFunction(() => document.querySelector('#sidebar-user')?.textContent === 'FORGE BROWSER MAINTAINER');
