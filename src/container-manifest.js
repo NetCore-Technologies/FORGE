@@ -54,7 +54,7 @@ function diagnostic(result) {
 
 export function parseContainerManifest({ reference, rawManifest, requiredPlatforms = DEFAULT_REQUIRED_PLATFORMS } = {}) {
   const match = typeof reference === 'string' ? IMAGE_REFERENCE.exec(reference) : null;
-  if (!match) throw new TypeError('Expected the official FORGE image by immutable SHA-256 digest: ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
+  if (!match) throw new TypeError('Expected the official FORGE image by immutable digest (SHA-256): ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
   const platforms = normalizeRequiredPlatforms(requiredPlatforms);
 
   let manifest;
@@ -142,7 +142,7 @@ export function verifyContainerManifest({
   run = spawnSync,
 } = {}) {
   const match = typeof reference === 'string' ? IMAGE_REFERENCE.exec(reference) : null;
-  if (!match) throw new TypeError('Expected the official FORGE image by immutable SHA-256 digest: ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
+  if (!match) throw new TypeError('Expected the official FORGE image by immutable digest (SHA-256): ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
   const platforms = normalizeRequiredPlatforms(requiredPlatforms);
   if (typeof run !== 'function') throw new TypeError('Docker Buildx command runner must be a function.');
 
