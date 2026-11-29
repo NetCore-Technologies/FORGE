@@ -297,7 +297,7 @@ After the build succeeds, promote-container-digest.js first inspects the immutab
 
 The signed annotated tag verifier remains the source of the channel value; the promotion tool independently classifies the tag and rejects a channel mismatch. Docker commands run as argument arrays without a shell and have bounded time/output. This promotion step does not rebuild the image or silently select a mutable source alias.
 
-Run the tests locally with: npm test -- test/container-digest-promotion.test.js
+Run the verifier tests locally with: npm test -- test/container-digest-promotion.test.js. To promote an approved image, use npm run promote:container-digest -- IMAGE SHA256_DIGEST RELEASE_TAG VERIFIED_CHANNEL_TAG.
 
 The command mutates registry tags, so use it only for an explicitly approved release. CI invokes it only for a verified tag after the release switch, signer, support-window and release-freeze gates pass.
 ## Staged npm registry promotion
