@@ -287,6 +287,20 @@ class ForgeClient:
             },
         )["run"]
 
+    def cancel_run(self, run_id: str) -> dict[str, Any]:
+        """Request cancellation of a queued or running verification task."""
+        if not isinstance(run_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            run_id,
+            re.IGNORECASE,
+        ):
+            raise ValueError("run_id must be a valid FORGE execution UUID.")
+        return self._request(
+            "/api/verification-runs/" + urllib.parse.quote(run_id, safe="-") + "/cancel",
+            method="POST",
+            payload={},
+        )["run"]
+
     def run_status(self, run_id: str) -> dict[str, Any]:
         """Read one queued, active or completed execution by its UUID."""
         if not isinstance(run_id, str) or not re.fullmatch(
