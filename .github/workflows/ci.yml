@@ -73,8 +73,8 @@ jobs:
       - run: npm ci
       - run: npm run check
       - name: Run ESLint
-        run: npx --yes eslint@9.39.1 bin src scripts test
-      - run: npm pack --dry-run
+        run: npx --yes eslint@10.16.0 bin src scripts test
+      - run: npm pack --ignore-scripts --dry-run
 
 
   shell-installers:
