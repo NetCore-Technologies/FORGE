@@ -2,7 +2,7 @@
 
 > This page is generated from `deprecations/registry.json`. Do not edit it directly.
 
-- Current package version: `0.1.0`
+- Current package version: `0.0.1`
 - Registry last updated: 2026-11-29
 - Registered notices: 0
 
