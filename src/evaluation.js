@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { runLocalInference } from './inference.js';
 
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
+const MODEL_ID = /^(?!https?:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 const MATCH_MODES = new Set(['exact', 'contains', 'starts-with']);
 
 function validateCases(cases) {
