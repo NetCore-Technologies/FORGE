@@ -83,9 +83,22 @@ export function discoverVerificationHooks(projectRoot, {
   if (!manifest) return { preVerification: [], postVerification: [], total: 0 };
   const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts)
     ? manifest.scripts : {};
-  const hooksConfig = manifest.forge && typeof manifest.forge === 'object' && !Array.isArray(manifest.forge)
-    ? manifest.forge.hooks : undefined;
-  if (hooksConfig === undefined) return { preVerification: [], postVerification: [], total: 0 };
+  const forgeConfig = manifest.forge === undefined ? {} : manifest.forge;
+  if (!forgeConfig || typeof forgeConfig !== 'object' || Array.isArray(forgeConfig)) {
+    throw new TypeError('package.json forge must be an object.');
+  }
+  const verificationConfig = forgeConfig.verification === undefined ? {} : forgeConfig.verification;
+  if (!verificationConfig || typeof verificationConfig !== 'object' || Array.isArray(verificationConfig)) {
+    throw new TypeError('package.json forge.verification must be an object.');
+  }
+  if (verificationConfig.requireApproval !== undefined && typeof verificationConfig.requireApproval !== 'boolean') {
+    throw new TypeError('package.json forge.verification.requireApproval must be a boolean.');
+  }
+  const requireApproval = verificationConfig.requireApproval === true;
+  const hooksConfig = forgeConfig.hooks;
+  if (hooksConfig === undefined) {
+    return { preVerification: [], postVerification: [], total: 0, requireApproval };
+  }
   if (!hooksConfig || typeof hooksConfig !== 'object' || Array.isArray(hooksConfig)) {
     throw new TypeError('package.json forge.hooks must be an object.');
   }
@@ -111,5 +124,6 @@ export function discoverVerificationHooks(projectRoot, {
     preVerification: createSteps('preVerification', preNames),
     postVerification: createSteps('postVerification', postNames),
     total: preNames.length + postNames.length,
+    requireApproval,
   };
 }
