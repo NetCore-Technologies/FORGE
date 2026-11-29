@@ -10,6 +10,27 @@ from forge_sdk.cli import build_parser
 
 
 class ForgeClientTests(unittest.TestCase):
+    def test_cancel_run_posts_only_to_the_validated_loopback_run_endpoint(self):
+        client = ForgeClient()
+        run_id = "7a568ef1-b76c-4237-a8d3-785bcb2d9341"
+        client._request = Mock(return_value={"run": {"id": run_id, "status": "cancelling"}})
+        result = client.cancel_run(run_id)
+        self.assertEqual(result["status"], "cancelling")
+        client._request.assert_called_once_with(
+            "/api/verification-runs/" + run_id + "/cancel",
+            method="POST",
+            payload={},
+        )
+        client._request.reset_mock()
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            client.cancel_run("../etc/passwd")
+        client._request.assert_not_called()
+
+    def test_python_cli_exposes_cancel_command(self):
+        args = build_parser().parse_args(["cancel", "7a568ef1-b76c-4237-a8d3-785bcb2d9341"])
+        self.assertEqual(args.command, "cancel")
+        self.assertEqual(args.run_id, "7a568ef1-b76c-4237-a8d3-785bcb2d9341")
+
     def test_wait_for_run_polls_until_terminal_state_and_returns_full_result(self):
         client = ForgeClient()
         run_id = "7a568ef1-b76c-4237-a8d3-785bcb2d9341"
