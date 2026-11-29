@@ -82,6 +82,22 @@ def build_parser() -> argparse.ArgumentParser:
     policy_rule.add_argument("operation", choices=("add", "remove"))
     policy_rule.add_argument("pattern")
     policy_rule.add_argument("--yes", action="store_true", help="Confirm the policy change without prompting")
+    exec_profiles = commands.add_parser("profiles", help="Manage reusable named execution profiles")
+    profile_commands = exec_profiles.add_subparsers(dest="profiles_action", required=True)
+    profile_commands.add_parser("list", help="List saved execution profiles")
+    save_profile = profile_commands.add_parser("save", help="Save a named pack of discovered checks")
+    save_profile.add_argument("name")
+    save_profile.add_argument("--description", default="")
+    save_profile.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
+    save_profile.add_argument("--timeout", type=int, default=120)
+    save_profile.add_argument("--retries", type=int, default=0)
+    save_profile.add_argument("--only", action="append", metavar="CHECK", help="Include one discovered check (repeat to select multiple)")
+    run_profile = profile_commands.add_parser("run", help="Run a saved execution profile")
+    run_profile.add_argument("name")
+    run_profile.add_argument("--no-wait", action="store_true")
+    run_profile.add_argument("--wait-timeout", type=int, default=3600)
+    delete_profile = profile_commands.add_parser("delete", help="Delete a saved execution profile")
+    delete_profile.add_argument("name")
     profile = commands.add_parser("profile", help="Update the local owner display name")
     profile.add_argument("--display-name", required=True)
     commands.add_parser("password", help="Change the local owner password and revoke active sessions")
@@ -197,6 +213,30 @@ def main(argv: list[str] | None = None) -> int:
                 print("Cancelled.")
                 return 0
             output(client.update_policy_rule(args.effect, args.operation, args.pattern))
+        elif args.command == "profiles":
+            if args.profiles_action == "list":
+                output(client.execution_profiles())
+            elif args.profiles_action == "save":
+                output(client.save_execution_profile(
+                    args.name,
+                    description=args.description,
+                    profile=args.profile,
+                    timeout_seconds=args.timeout,
+                    retries=args.retries,
+                    only=args.only,
+                ))
+            elif args.profiles_action == "delete":
+                output(client.delete_execution_profile(args.name))
+            elif args.profiles_action == "run":
+                if not 1 <= args.wait_timeout <= 86400:
+                    raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
+                accepted = client.run_execution_profile(args.name)
+                result = accepted if args.no_wait else client.wait_for_run(
+                    accepted["id"], timeout_seconds=args.wait_timeout,
+                )
+                output(result)
+                if result.get("status") in ("failed", "cancelled", "error"):
+                    return 1
         elif args.command == "profile":
             output(client.update_profile(args.display_name))
         elif args.command == "password":
