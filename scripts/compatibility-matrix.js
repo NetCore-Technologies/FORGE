@@ -128,9 +128,16 @@ export function inspectCompatibilityMatrix(matrix, evidence = {}) {
       errors.push('Linux x86_64 must accurately report the Ubuntu Node CI runtime coverage.');
     }
     const mac = matrix.platforms.macos;
-    if (isObject(mac) && (mac.supportLevel !== 'documented-not-ci-verified'
-      || mac.runner !== null || mac.runtimeCiTested !== false)) {
-      errors.push('macOS must be clearly marked as documented but not currently CI-verified.');
+    if (isObject(mac) && (mac.supportLevel !== 'static-ci-verified'
+      || mac.runner !== 'macos-latest' || mac.runtimeCiTested !== false)) {
+      errors.push('macOS must report the macos-latest static validation job without claiming native runtime certification.');
+    }
+    if (typeof evidence.ciWorkflow === 'string'
+      && (!evidence.ciWorkflow.includes('platform-static-contract:')
+        || !evidence.ciWorkflow.includes('os: [ubuntu-latest, windows-latest, macos-latest]')
+        || !evidence.ciWorkflow.includes('npm run check:docs && npm run check:website')
+        || !evidence.ciWorkflow.includes('npm pack --dry-run'))) {
+      errors.push('Cross-platform static evidence must validate Linux, Windows and macOS package and website contracts.');
     }
     const windows = matrix.platforms['windows-x64'];
     if (isObject(windows) && (windows.supportLevel !== 'installer-syntax-verified'
@@ -270,7 +277,7 @@ export function renderCompatibilityMatrix(matrix, evidence = {}) {
     '### Interpreting the evidence levels',
     '',
     '- **ci-tested** — the runtime and CLI quality suite runs on the listed CI runner and Node.js versions.',
-    '- **documented-not-ci-verified** — the installation method is documented, but this repository does not currently run an OS-specific macOS runtime job.',
+    '- **static-ci-verified** — macOS CI validates source syntax, documentation, website assets, CLI entry points, package contents and POSIX installer syntax. It is not a native application or full runtime certification.',
     '- **installer-syntax-verified** — Windows CI parses the PowerShell installer; a full Windows install/runtime smoke test is not yet part of the matrix.',
     '- **candidate-verified** — the Debian package and signed local APT metadata are built and inspected in CI. This does not mean a public APT repository is available or that the package is installed on every Debian release.',
     '',
