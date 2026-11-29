@@ -247,7 +247,18 @@ export async function runExecutionEngine({
   if (!Number.isSafeInteger(outputLimit) || outputLimit < 1024 || outputLimit > resourceBudget.maxOutputBytes) {
     throw new RangeError('maxOutputBytes must be between 1024 and this project\'s resource budget (' + resourceBudget.maxOutputBytes + ').');
   }
-  const longestStepTimeout = Math.max(...steps.map((step) => step.timeoutMs || plannedTimeout * 1000));
+  for (const step of steps) {
+    if (!step || typeof step !== 'object' || Array.isArray(step)) {
+      throw new TypeError('each execution step must be an object');
+    }
+    if (step.timeoutMs !== undefined
+      && (!Number.isSafeInteger(step.timeoutMs) || step.timeoutMs < 1
+        || step.timeoutMs > resourceBudget.maxCheckTimeoutSeconds * 1000)) {
+      throw new RangeError('a check timeout must be a positive integer within this project\'s resource budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
+    }
+  }
+  const longestStepTimeout = Math.max(...steps.map((step) => step.timeoutMs === undefined
+    ? plannedTimeout * 1000 : step.timeoutMs));
   if (longestStepTimeout > resourceBudget.maxCheckTimeoutSeconds * 1000) {
     throw new RangeError('a check timeout exceeds this project\'s resource budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
   }
