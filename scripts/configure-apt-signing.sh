@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPOSITORY="\${FORGE_GITHUB_REPOSITORY:-NetCore-Technologies/FORGE}"
+REPOSITORY="${FORGE_GITHUB_REPOSITORY:-NetCore-Technologies/FORGE}"
 if [[ $# -gt 1 ]]; then
   echo "Usage: bash scripts/configure-apt-signing.sh [owner/repository]" >&2
   exit 2
@@ -28,8 +28,8 @@ gh auth status --hostname github.com >/dev/null || {
 printf 'FORGE APT signing setup\nRepository: %s\n\n' "$REPOSITORY"
 echo "Use a dedicated APT archive signing key, separate from the FORGE release-signing key."
 read -r -p "Full OpenPGP fingerprint of the APT signing key: " KEY_FINGERPRINT
-KEY_FINGERPRINT="\${KEY_FINGERPRINT//[[:space:]]/}"
-KEY_FINGERPRINT="\${KEY_FINGERPRINT^^}"
+KEY_FINGERPRINT="${KEY_FINGERPRINT//[[:space:]]/}"
+KEY_FINGERPRINT="${KEY_FINGERPRINT^^}"
 [[ "$KEY_FINGERPRINT" =~ ^([A-F0-9]{40}|[A-F0-9]{64})$ ]] || {
   echo "A full 40- or 64-character hexadecimal fingerprint is required." >&2
   exit 2
