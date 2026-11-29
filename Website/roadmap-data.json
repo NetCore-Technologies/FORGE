@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 73,
+  "completedFeatures": 70,
   "domains": [
     {
       "number": 1,
@@ -224,17 +224,17 @@
         },
         {
           "id": 44,
-          "complete": true,
+          "complete": false,
           "title": "Release SBOM vulnerability gate"
         },
         {
           "id": 45,
-          "complete": true,
+          "complete": false,
           "title": "License policy release gate"
         },
         {
           "id": 46,
-          "complete": true,
+          "complete": false,
           "title": "Artifact malware scan integration"
         },
         {
