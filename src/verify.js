@@ -88,6 +88,7 @@ export function runVerificationPlan(steps, projectRoot, {
   retries = 0,
   retryDelayMs = 100,
   random = Math.random,
+  sleep = waitBeforeRetry,
   spawn = spawnSync,
   onEvent,
   correlationId,
@@ -102,6 +103,7 @@ export function runVerificationPlan(steps, projectRoot, {
     throw new RangeError('retryDelayMs must be an integer between 0 and 5000');
   }
   if (typeof random !== 'function') throw new TypeError('random must be a function');
+  if (typeof sleep !== 'function') throw new TypeError('sleep must be a function');
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
   const emit = (event) => {
@@ -138,7 +140,7 @@ export function runVerificationPlan(steps, projectRoot, {
       }
       const jitter = exponentialDelay > 0
         ? Math.floor(randomValue * Math.max(1, exponentialDelay / 2)) : 0;
-      waitBeforeRetry(exponentialDelay + jitter);
+      sleep(exponentialDelay + jitter);
     }
     const completed = {
       name: step.name,
