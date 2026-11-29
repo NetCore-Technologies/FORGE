@@ -129,6 +129,7 @@ function parseTarball(tar) {
   let entries = 0;
   let zeroBlocks = 0;
   let pendingPaxPath = null;
+  let pendingPax = false;
   let ended = false;
 
   while (offset + 512 <= tar.length) {
@@ -161,8 +162,9 @@ function parseTarball(tar) {
     const type = String.fromCharCode(header[156] || 48);
 
     if (type === 'x') {
-      if (pendingPaxPath !== null) throw new Error('Archive contains stacked local PAX headers.');
+      if (pendingPax) throw new Error('Archive contains stacked local PAX headers.');
       pendingPaxPath = parsePaxPath(data);
+      pendingPax = true;
       offset = paddedEnd;
       continue;
     }
@@ -172,6 +174,7 @@ function parseTarball(tar) {
 
     const selectedPath = pendingPaxPath ?? headerPath;
     pendingPaxPath = null;
+    pendingPax = false;
     const isDirectory = type === '5';
     if (isDirectory && size !== 0) throw new Error('Archive directory entry unexpectedly contains file data: ' + selectedPath);
     const canonical = canonicalArchivePath(selectedPath, isDirectory);
@@ -184,7 +187,7 @@ function parseTarball(tar) {
   }
 
   if (!ended) throw new Error('Archive is missing its two-block tar end marker.');
-  if (pendingPaxPath !== null) throw new Error('Archive ends with an unused local PAX header.');
+  if (pendingPax) throw new Error('Archive ends with an unused local PAX header.');
   for (let index = offset; index < tar.length; index += 1) {
     if (tar[index] !== 0) throw new Error('Archive contains non-zero data after its end marker.');
   }

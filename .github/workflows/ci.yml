@@ -92,8 +92,8 @@ jobs:
       - run: node e2e/website.playwright.mjs
 
   cross-platform-archive:
-    name: Package archive · \${{ matrix.os }}
-    runs-on: \${{ matrix.os }}
+    name: Package archive · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
