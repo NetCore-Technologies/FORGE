@@ -395,7 +395,6 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
   };
   const results = new Array(steps.length);
-  let nextIndex = 0;
   let hasFailed = false;
   let cancellationObserved = false;
 
