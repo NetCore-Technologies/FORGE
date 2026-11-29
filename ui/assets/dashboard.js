@@ -1664,17 +1664,55 @@
   }
 
   async function renderSettings() {
-    const [profile, settings] = await Promise.all([api('/api/auth/me'), api('/api/settings')]);
+    const [profile, settings, budget] = await Promise.all([api('/api/auth/me'), api('/api/settings'), api('/api/resource-budget')]);
     state.settings = settings.settings;
+    state.resourceBudget = budget.resourceBudget;
     applyTheme();
     const item = settings.settings;
     pageContent.innerHTML = pageHeader('13 / PREFERENCES', 'Settings & account', 'Manage your local owner profile, workspace folder, appearance and session security.')
       + '<section class="content-grid"><div class="stack">'
       + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / afternoon / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="afternoon" ' + (item.theme === 'afternoon' ? 'selected' : '') + '>Afternoon</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>AFTERNOON START<input name="afternoonStart" type="time" value="' + escapeHtml(item.afternoonStart || '13:00') + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately and are restored when the Control Center restarts. If the selected folder is moved or removed, FORGE falls back to the launch directory.</p></form>'
+      + '<form id="resource-budget-form" class="panel settings-form"><div class="eyebrow">PROJECT SAFETY LIMITS</div><h2>Execution resource budget</h2><p class="panel-copy">Caps apply to every execution launched for this workspace. Lower the limits to protect laptops and shared runners; the CLI, GUI and engine all enforce the same values.</p><div class="form-grid"><label>MAX PARALLEL CHECKS<input name="maxConcurrency" type="number" min="1" max="8" value="' + state.resourceBudget.maxConcurrency + '" required></label><label>MAX CHECK TIMEOUT (SECONDS)<input name="maxCheckTimeoutSeconds" type="number" min="1" max="1800" value="' + state.resourceBudget.maxCheckTimeoutSeconds + '" required></label><label>MAX CAPTURED OUTPUT (BYTES)<input name="maxOutputBytes" type="number" min="1024" max="16777216" step="1024" value="' + state.resourceBudget.maxOutputBytes + '" required></label><label>MAX CHECKS PER RUN<input name="maxChecksPerRun" type="number" min="1" max="500" value="' + state.resourceBudget.maxChecksPerRun + '" required></label></div><button class="button button-secondary" type="submit">SAVE RESOURCE BUDGET ↗</button><p class="muted">Current caps: ' + state.resourceBudget.maxConcurrency + ' workers, ' + state.resourceBudget.maxCheckTimeoutSeconds + ' seconds per check, ' + state.resourceBudget.maxOutputBytes.toLocaleString() + ' bytes of captured output, ' + state.resourceBudget.maxChecksPerRun + ' checks per run.</p></form>'
       + '</div><div class="stack">'
       + '<form id="profile-form" class="panel settings-form"><div class="eyebrow">SIGNED-IN PROFILE</div><h2>Local owner account</h2><div class="account-card"><span class="account-avatar">' + escapeHtml((profile.user.displayName || 'F').slice(0, 1).toUpperCase()) + '</span><div><strong>' + escapeHtml(profile.user.displayName) + '</strong><small>@' + escapeHtml(profile.user.username) + ' · OWNER</small></div></div><label>DISPLAY NAME<input name="displayName" value="' + escapeHtml(profile.user.displayName) + '" maxlength="80" required></label><button class="button button-secondary" type="submit">SAVE PROFILE</button><div class="info-table"><div><small>ACCOUNT CREATED</small><strong>' + escapeHtml(formatDate(profile.user.createdAt)) + '</strong></div><div><small>SESSION STARTED</small><strong>' + escapeHtml(formatDate(profile.user.sessionStartedAt)) + '</strong></div></div></form>'
       + '<form id="password-form" class="panel settings-form"><div class="eyebrow">ACCOUNT SECURITY</div><h2>Change password</h2><label>CURRENT PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>NEW PASSWORD<input name="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><button class="button button-secondary" type="submit">UPDATE PASSWORD</button><small class="muted">Changing the password revokes all current local sessions. Sign in again with the new password.</small></form>'
       + panel('Session controls', 'LOCAL AUTHENTICATION', '<p class="panel-copy">The browser session uses an HttpOnly, SameSite cookie. Sessions expire after the configured idle interval and are invalidated when the server restarts.</p><button class="button button-danger button-small" data-action="logout">SIGN OUT OF FORGE</button>') + '</div></section>';
+  }
+
+  async function saveResourceBudget(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Resource budget form is unavailable.');
+    const data = new FormData(form);
+    const budget = {
+      maxConcurrency: Number(data.get('maxConcurrency')),
+      maxCheckTimeoutSeconds: Number(data.get('maxCheckTimeoutSeconds')),
+      maxOutputBytes: Number(data.get('maxOutputBytes')),
+      maxChecksPerRun: Number(data.get('maxChecksPerRun')),
+    };
+    for (const [key, minimum, maximum] of [
+      ['maxConcurrency', 1, 8],
+      ['maxCheckTimeoutSeconds', 1, 1800],
+      ['maxOutputBytes', 1024, 16777216],
+      ['maxChecksPerRun', 1, 500],
+    ]) {
+      if (!Number.isSafeInteger(budget[key]) || budget[key] < minimum || budget[key] > maximum) {
+        notify(key + ' is outside its permitted range.', 'error');
+        return;
+      }
+    }
+    const button = $('button[type="submit"]', form);
+    button.disabled = true;
+    try {
+      const result = await api('/api/resource-budget', { method: 'PUT', body: budget });
+      state.resourceBudget = result.resourceBudget;
+      notify('Workspace execution budget saved.');
+      await renderSettings();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function saveSettings(event) {
