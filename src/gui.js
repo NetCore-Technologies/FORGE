@@ -779,8 +779,8 @@ export function createGuiServer(projectRoot, options = {}) {
   return createServer(async (request, response) => {
     const method = request.method || 'GET';
     try {
-    if (!['GET', 'HEAD', 'POST', 'PUT'].includes(method)) {
-      response.setHeader('Allow', 'GET, HEAD, POST');
+    if (!['GET', 'HEAD', 'POST', 'PUT', 'DELETE'].includes(method)) {
+      response.setHeader('Allow', 'GET, HEAD, POST, PUT, DELETE');
       send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
     }
