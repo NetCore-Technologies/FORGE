@@ -1620,7 +1620,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     if (command === 'ai') {
       const action = positionals.shift();
-      const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
+      const modelPattern = /^(?!https?:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
       if (!['plan', 'infer', 'evaluate'].includes(action) || positionals.length > 0) {
         throw new Error('usage: forge ai <infer|evaluate|plan> --model MODEL [options]');
       }
