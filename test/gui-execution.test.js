@@ -65,7 +65,7 @@ test('Control Center runs project checks and stores correlated evidence without 
       assert.equal(Object.hasOwn(completed.checks[0], 'output'), false);
       assert.equal(completed.evidenceSaved, true);
       const events = readFileSync(path.join(f.root, '.forge', 'events.jsonl'), 'utf8')
-        .trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+        .trim().split(/\r?\n/).map((line) => JSON.parse(line));
       assert.equal(events.length, 1);
       assert.equal(events[0].type, 'verification');
       assert.equal(events[0].status, 'passed');
