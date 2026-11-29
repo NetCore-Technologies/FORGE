@@ -488,3 +488,8 @@ Each entry may set \`enabled\`, \`dependsOn\` and \`runWhen\`. A normal dependen
 The manifest is bounded, must be a regular non-symlink file, rejects unknown or duplicate checks, disabled dependencies, malformed fields and cycles, and is validated before any check starts. Commands and arguments always come from the detected package/toolchain adapter or the existing allowlisted \`package.json forge.verification\` manifest.
 
 Use \`forge engine plan\` or \`forge verify --dry-run\` to inspect the resolved plan. Selecting a dependent check with \`--only\` automatically includes its prerequisite chain. The Control Center displays overlay status, dependency edges, branch conditions and automatically included prerequisites. When the overlay is absent, normal automatic discovery and package-level check manifests continue unchanged.
+
+
+## Target-specific deployment preflight
+
+\`forge engine deploy --dry-run\` reports separate npm, Debian, OCI and signed APT readiness summaries. Every target lists the gates it requires, blockers and pending configuration or human approval. The JSON result exposes these under \`targets\`. This command remains strictly preflight-only: it does not log in to registries, create tags, upload artifacts, sign packages or publish anything. Continue only through the reviewed protected publication workflow.
