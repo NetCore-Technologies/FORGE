@@ -112,6 +112,63 @@ Get-Content .\forge-install.ps1
 .\forge-install.ps1
 ~~~
 
+## Run the local multi-page Control Center
+
+From the source checkout:
+
+~~~bash
+npm install
+npm run dev
+~~~
+
+Open the loopback address printed by the server (default: http://127.0.0.1:4820). After a first-time local owner account has been created, the same Control Center is available from the installed CLI:
+
+~~~bash
+forge gui
+~~~
+
+The first-boot wizard selects a workspace, owner credentials, automatic/morning/evening theme and idle session timeout. The app has separate pages for overview, readiness, verification planning, execution, traces, deployments, guardrails, scripts, activity, local AI, CLI, Python SDK, installation and account settings. Passwords are scrypt-derived and session cookies are HttpOnly, SameSite=Strict and loopback-only. Local account data is stored outside the project under the user's FORGE configuration directory. Set FORGE_DATA_DIR to choose a different private state directory.
+
+The script page lists only commands declared in the selected package manifest. It shows the exact command and asks for confirmation before execution. The local AI assistant talks only to Ollama at 127.0.0.1:11434; it does not send project prompts to a hosted provider or execute model suggestions automatically.
+
+To link a source checkout into the user-local command path:
+
+~~~bash
+npm run link:cli
+export PATH="$HOME/.local/bin:$PATH"
+forge --help
+~~~
+
+See docs/CONTROL_CENTER.md for page behavior, session handling, workspace selection and local execution boundaries.
+
+## Activate the public APT repository
+
+The public APT endpoint intentionally remains inactive until a versioned signed release and a protected Pages deployment have completed. Do not change Website/apt/key-info.json to active by hand; the deployment workflow generates this metadata only after it verifies the exact package, archive key and signed Release/InRelease files.
+
+The repository requires these GitHub Actions settings in Settings → Secrets and variables → Actions:
+
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| Secret | FORGE_APT_SIGNING_PRIVATE_KEY | ASCII-armored private archive signing key |
+| Secret | FORGE_APT_SIGNING_PASSPHRASE | Archive signing-key passphrase |
+| Variable | FORGE_APT_SIGNING_KEY_ID | Hexadecimal key ID selected by the APT archive build |
+| Variable | FORGE_APT_KEY_FINGERPRINT | Full fingerprint of the APT archive key |
+| Variable | FORGE_APT_REPOSITORY_ENABLED | Set to true only after the archive key and protected environment are ready |
+| Variable | FORGE_RELEASE_ENABLED | Must be true for the signed release workflow |
+
+The release process also requires its own release-signing secrets and variables (FORGE_RELEASE_SIGNING_PRIVATE_KEY, FORGE_RELEASE_SIGNING_PASSPHRASE, FORGE_RELEASE_SIGNING_PUBLIC_KEY and FORGE_RELEASE_SIGNING_FINGERPRINT). Keep the release signing key and APT archive key separate. Protect the github-pages environment with the repository's required reviewer/approval policy.
+
+After the release signing configuration is ready, publish a reviewed, signed version tag through the existing release workflow. The successful release-assets workflow triggers the APT Pages workflow when both feature variables are enabled. The deployment independently verifies release assets, builds amd64/arm64/all package indexes, signs Release and InRelease, publishes the ASCII public key and writes active key pins. Confirm that https://netcore-technologies.github.io/FORGE/apt/key-info.json reports status: active before using the APT installer.
+
+Only then is this command usable:
+
+~~~bash
+sudo apt update
+sudo apt install forge
+~~~
+
+If required signing credentials, key IDs, fingerprint variables, release approval or Pages deployment are missing, leave the archive inactive. The interactive APT bootstrapper intentionally fails closed.
+
 ## Trust boundaries
 
 - Release assets are built from the exact tagged source and carry checksums, detached signatures and GitHub build provenance where configured.
