@@ -1070,8 +1070,8 @@ Contextual automation that assists without hiding risk or taking unsafe actions
 - [ ] **F0954 —** Failure log summarization
 - [ ] **F0955 —** Command intent preview
 - [ ] **F0956 —** Command risk classification
-- [ ] **F0957 —** Natural-language check plan drafting
-- [ ] **F0958 —** Human-reviewed plan generation
+- [x] **F0957 —** Natural-language check plan drafting
+- [x] **F0958 —** Human-reviewed plan generation
 - [ ] **F0959 —** Policy-aware command suggestions
 - [ ] **F0960 —** Policy denial remediation guidance
 - [ ] **F0961 —** Documentation answer retrieval
