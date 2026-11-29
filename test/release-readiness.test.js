@@ -12,7 +12,7 @@ function manifest() {
     engines: { node: '>=22.14.0' },
     publishConfig: { access: 'public' },
     bin: { forge: './bin/forge.js' },
-    files: ['bin/', 'src/', 'README.md', 'docs/LICENSE', 'CHANGELOG.md'],
+    files: ['bin/', 'src/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md'],
     scripts: { prepack: 'npm run check' },
   };
 }
@@ -22,7 +22,7 @@ function lockfile() {
 function packageFiles() {
   return [
     'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
-    'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'CHANGELOG.md',
+    'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
     'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
   ].map((file) => ({ path: file, size: 100 }));
 }

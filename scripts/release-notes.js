@@ -142,7 +142,7 @@ export function renderReleaseNotes({ version, date, fragments } = {}) {
 
 export function insertReleaseNotes(changelog, version, notes) {
   if (typeof changelog !== 'string' || !/^# Changelog\s/m.test(changelog)) {
-    throw new Error('CHANGELOG.md must begin with a # Changelog heading.');
+    throw new Error('docs/CHANGELOG.md must begin with a # Changelog heading.');
   }
   if (typeof version !== 'string' || !SEMVER.test(version)) throw new Error('A valid semantic version is required.');
   if (typeof notes !== 'string' || !notes.startsWith('## [' + version + '] - ')) {
@@ -153,7 +153,7 @@ export function insertReleaseNotes(changelog, version, notes) {
     throw new Error('CHANGELOG.md already contains version ' + version + '.');
   }
   const header = changelog.match(/^# Changelog\s*\r?\n/);
-  if (!header) throw new Error('CHANGELOG.md must have a newline after its heading.');
+  if (!header) throw new Error('docs/CHANGELOG.md must have a newline after its heading.');
   const remainder = changelog.slice(header[0].length).replace(/^\s*/, '');
   return header[0] + '\n' + notes.trimEnd() + '\n\n' + remainder;
 }
@@ -283,16 +283,16 @@ function run() {
     date: options['--date'],
     fragments: loaded.fragments,
   });
-  const changelogPath = path.join(root, 'CHANGELOG.md');
+  const changelogPath = path.join(root, 'docs', 'CHANGELOG.md');
   const changelogInfo = lstatSync(changelogPath);
   if (changelogInfo.isSymbolicLink() || !changelogInfo.isFile()) {
-    throw new Error('CHANGELOG.md must be a regular non-symlink file.');
+    throw new Error('docs/CHANGELOG.md must be a regular non-symlink file.');
   }
   const changelogDescriptor = openSync(changelogPath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
   let current;
   try {
     const opened = fstatSync(changelogDescriptor);
-    if (!opened.isFile() || opened.size > 2 * 1024 * 1024) throw new Error('CHANGELOG.md is not a bounded regular file.');
+    if (!opened.isFile() || opened.size > 2 * 1024 * 1024) throw new Error('docs/CHANGELOG.md is not a bounded regular file.');
     current = readFileSync(changelogDescriptor, 'utf8');
   } finally {
     closeSync(changelogDescriptor);
@@ -300,10 +300,10 @@ function run() {
   const updated = insertReleaseNotes(current, options['--version'], notes);
   if (options['--write']) {
     writeTextAtomic(changelogPath, updated);
-    process.stdout.write('Inserted reviewed release notes for ' + options['--version'] + ' into CHANGELOG.md.\n');
+    process.stdout.write('Inserted reviewed release notes for ' + options['--version'] + ' into docs/CHANGELOG.md.\n');
   } else {
     process.stdout.write(notes);
-    process.stderr.write('Preview only: CHANGELOG.md was not modified. Use --write after review.\n');
+    process.stderr.write('Preview only: docs/CHANGELOG.md was not modified. Use --write after review.\n');
   }
 }
 

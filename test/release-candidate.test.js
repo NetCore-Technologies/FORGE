@@ -24,7 +24,7 @@ function fixture() {
     description: 'Candidate fixture',
     bin: { forge: './bin/forge.js' },
     engines: { node: '>=22.14.0' },
-    files: ['bin/', 'src/', 'ui/', 'README.md', 'docs/LICENSE'],
+    files: ['bin/', 'src/', 'ui/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md'],
     dependencies: { '@scope/example': '^2.0.0' },
   }, null, 2));
   writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
