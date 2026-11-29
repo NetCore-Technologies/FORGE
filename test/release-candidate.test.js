@@ -10,6 +10,7 @@ import {
   buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate,
 } from '../src/engine/candidate.js';
 import { runExecutionEngine } from '../src/engine/index.js';
+import { main as forgeMain } from '../src/cli.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
@@ -129,6 +130,15 @@ test('candidate build requires explicit confirmation and produces a hashed npm a
     const verified = await verifyReleaseCandidate(f.root, result.candidateId);
     assert.equal(verified.valid, true);
     assert.ok(verified.checks.every((check) => check.status === 'passed'));
+    let cliStdout = '';
+    let cliStderr = '';
+    const cliCode = await forgeMain(['engine', 'verify-candidate', result.candidateId, '--json'], {
+      cwd: f.root,
+      stdout: { write: (value) => { cliStdout += value; } },
+      stderr: { write: (value) => { cliStderr += value; } },
+    });
+    assert.equal(cliCode, 0, cliStderr);
+    assert.equal(JSON.parse(cliStdout).valid, true);
     const history = listReleaseCandidates(f.root);
     assert.equal(history.length, 1);
     assert.equal(history[0].candidateId, result.candidateId);
