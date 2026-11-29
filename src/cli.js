@@ -17,7 +17,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile } from './gui.js';
+import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile, getLocalAiStatus } from './gui.js';
 import { createGuiAuth } from './gui-auth.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
@@ -26,6 +26,7 @@ import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
 import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate, compareExecutionTraces } from './engine/index.js';
+import { draftLocalExecutionPlan } from './ai.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -61,7 +62,7 @@ Core commands:
   gui [directory] [--port N]   Start the local Control Center and verification runner
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
-  trace list [options]         Filter and export local execution evidence
+  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
   engine plan [directory]     Infer the project execution workflow without running it
   engine run [directory]      Execute checks, evaluate gates and persist a correlated trace
@@ -1327,6 +1328,44 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? positionals[0]
       : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
+    if (command === 'ai') {
+      const action = positionals.shift();
+      if (action !== 'plan' || positionals.length > 0) {
+        throw new Error('usage: forge ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]');
+      }
+      if (typeof flags.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(flags.model)) {
+        throw new Error('--model must name a valid local Ollama model');
+      }
+      if (typeof flags.goal !== 'string' || !flags.goal.trim() || flags.goal.length > 4000) {
+        throw new Error('--goal must contain 1–4000 characters');
+      }
+      const profile = flags.profile || 'standard';
+      if (!['quick', 'standard', 'release'].includes(profile)) {
+        throw new Error('--profile must be quick, standard or release');
+      }
+      const fetchImplementation = overrides.fetch || globalThis.fetch;
+      const status = await getLocalAiStatus(fetchImplementation);
+      if (status.status !== 'online' || !status.models.some((item) => item.name === flags.model)) {
+        throw new Error('The selected model is not available from local Ollama at 127.0.0.1:11434');
+      }
+      const plan = inferExecutionPlan(projectRoot, { profile });
+      const draft = await draftLocalExecutionPlan({
+        fetchImplementation, model: flags.model, goal: flags.goal, profile, checks: plan.checks,
+      });
+      if (flags.json) writeJson(io, draft);
+      else {
+        io.stdout.write('FORGE AI plan draft · LOCAL OLLAMA · REVIEW REQUIRED\n');
+        io.stdout.write('  Goal: ' + draft.goal + '\n');
+        io.stdout.write('  Profile: ' + draft.profile + ' · Model: ' + draft.model + '\n');
+        io.stdout.write('  Rationale: ' + draft.rationale + '\n');
+        for (const check of draft.selectedChecks) {
+          io.stdout.write('  CHECK  ' + check.name + ' · ' + check.adapter + ' · ' + check.command + ' ' + check.args.join(' ') + '\n');
+        }
+        for (const note of draft.riskNotes) io.stdout.write('  RISK   ' + note + '\n');
+        io.stdout.write('  Not executed. Review the checks before running anything.\n');
+      }
+      return 0;
+    }
     if (command === 'init') {
       if (positionals[0] && positionals[0] !== requestedProject) throw new Error('unexpected extra argument');
       return runInit(projectRoot, flags, io);

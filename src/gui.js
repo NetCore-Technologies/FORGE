@@ -10,6 +10,7 @@ import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
+import { draftLocalExecutionPlan } from './ai.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -659,6 +660,7 @@ export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
 export function createGuiServer(projectRoot, options = {}) {
+  const fetchImplementation = typeof options.fetch === 'function' ? options.fetch : globalThis.fetch;
   const launchRoot = path.resolve(projectRoot || process.cwd());
   let root = launchRoot;
   let workspaceWarning = null;
@@ -1381,7 +1383,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/ai/status' && (method === 'GET' || method === 'HEAD')) {
       try {
-        const result = await getLocalAiStatus();
+        const result = await getLocalAiStatus(fetchImplementation);
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
@@ -1433,6 +1435,40 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : 'Local AI request failed.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/ai/plan-draft' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const allowed = new Set(['model', 'goal', 'profile']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported AI planning option(s): ' + unexpected.join(', '));
+        if (typeof body.goal !== 'string' || !body.goal.trim() || body.goal.length > 4000) {
+          throw requestError(400, 'Planning goal must contain 1–4000 characters.');
+        }
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+          throw requestError(400, 'Select a valid model reported by local Ollama.');
+        }
+        const profile = body.profile === undefined ? 'standard' : body.profile;
+        if (!['quick', 'standard', 'release'].includes(profile)) {
+          throw requestError(400, 'Profile must be quick, standard or release.');
+        }
+        const status = await getLocalAiStatus(fetchImplementation);
+        if (status.status !== 'online' || !status.models.some((item) => item.name === body.model)) {
+          throw requestError(409, 'The selected model is not currently available from local Ollama.');
+        }
+        const plan = inferExecutionPlan(root, { profile });
+        const draft = await draftLocalExecutionPlan({
+          fetchImplementation, model: body.model, goal: body.goal, profile, checks: plan.checks,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ draft }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Local plan drafting failed.',
         }));
       }
       return;
