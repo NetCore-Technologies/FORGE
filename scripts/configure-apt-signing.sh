@@ -51,53 +51,20 @@ printf '\n'
   exit 2
 }
 
-TEMP_DIR="$(mktemp -d "\${TMPDIR:-/tmp}/forge-apt-key.XXXXXXXX")"
-chmod 700 "$TEMP_DIR"
-PRIVATE_EXPORT="$TEMP_DIR/apt-signing-private.asc"
-cleanup() {
-  unset PASSPHRASE
-  if [[ -n "\${TEMP_DIR:-}" && -d "$TEMP_DIR" ]]; then
-    rm -f -- "$PRIVATE_EXPORT"
-    rmdir -- "$TEMP_DIR" 2>/dev/null || true
-  fi
-}
-trap cleanup EXIT INT TERM
-
-# The private key export remains in a mode-0700 temporary directory and is
-# streamed to GitHub Secrets. It is never printed or written into the repo.
+# Export the passphrase-protected private key directly into GitHub Secrets.
+# No private key file is created on disk, printed or added to the repository.
 printf '%s' "$PASSPHRASE" \
   | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
-      --armor --export-secret-keys "$KEY_FINGERPRINT" > "$PRIVATE_EXPORT"
-[[ -s "$PRIVATE_EXPORT" ]] || {
-  echo "GPG did not export the selected private key." >&2
-  exit 1
-}
-chmod 600 "$PRIVATE_EXPORT"
-
-# Verify the exported secret can be parsed and identifies the same key.
-VERIFY_HOME="$TEMP_DIR/verify-gnupg"
-mkdir -m 700 "$VERIFY_HOME"
-GNUPGHOME="$VERIFY_HOME" gpg --batch --import "$PRIVATE_EXPORT" >/dev/null 2>&1
-EXPORTED_FINGERPRINT="$(
-  GNUPGHOME="$VERIFY_HOME" gpg --batch --with-colons --list-secret-keys \
-    | awk -F: '$1 == "fpr" { print toupper($10); exit }'
-)"
-[[ "$EXPORTED_FINGERPRINT" == "$KEY_FINGERPRINT" ]] || {
-  echo "The exported private key fingerprint does not match the requested pin." >&2
-  exit 1
-}
+      --armor --export-secret-keys "$KEY_FINGERPRINT" \
+  | gh secret set FORGE_APT_SIGNING_PRIVATE_KEY --repo "$REPOSITORY"
 
 printf '%s' "$PASSPHRASE" \
   | gh secret set FORGE_APT_SIGNING_PASSPHRASE --repo "$REPOSITORY"
-gh secret set FORGE_APT_SIGNING_PRIVATE_KEY --repo "$REPOSITORY" < "$PRIVATE_EXPORT"
+
 gh variable set FORGE_APT_SIGNING_KEY_ID --body "$KEY_FINGERPRINT" --repo "$REPOSITORY"
 gh variable set FORGE_APT_KEY_FINGERPRINT --body "$KEY_FINGERPRINT" --repo "$REPOSITORY"
 
 unset PASSPHRASE
-rm -f -- "$PRIVATE_EXPORT"
-rmdir -- "$TEMP_DIR/verify-gnupg" 2>/dev/null || true
-rmdir -- "$TEMP_DIR" 2>/dev/null || true
-TEMP_DIR=""
 
 cat <<EOF
 
