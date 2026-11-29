@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mkdtempSync, readFileSync, rmSync, writeFileSync,
+  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -209,3 +209,52 @@ test('trace comparison identifies regressions improvements and added or removed 
   }
 });
 
+test('execution engine enforces project-specific worker, timeout and output budgets before spawning', () => {
+  const f = fixture();
+  try {
+    mkdirSync(path.join(f.root, '.forge'));
+    writeFileSync(path.join(f.root, '.forge', 'config.json'), JSON.stringify({
+      version: 2,
+      verification: {
+        profile: 'quick',
+        resourceBudget: {
+          maxConcurrency: 2,
+          maxCheckTimeoutSeconds: 30,
+          maxOutputBytes: 4096,
+          maxChecksPerRun: 1,
+        },
+      },
+      retention: { maxEvents: 5000 },
+    }));
+    assert.throws(
+      () => inferExecutionPlan(f.root, { profile: 'quick', concurrency: 3 }),
+      /resource budget of 2 workers/,
+    );
+    assert.throws(
+      () => inferExecutionPlan(f.root, { profile: 'quick', timeoutSeconds: 31 }),
+      /resource budget of 30 seconds/,
+    );
+    assert.throws(
+      () => runExecutionEngine({
+        projectRoot: f.root,
+        concurrency: 1,
+        steps: [
+          { name: 'fixture:first', command: process.execPath, args: ['-e', 'process.exit(0)'], timeoutMs: 1000 },
+          { name: 'fixture:second', command: process.execPath, args: ['-e', 'process.exit(0)'], timeoutMs: 1000 },
+        ],
+      }),
+      /budget of 1 checks per run/,
+    );
+    assert.throws(
+      () => runExecutionEngine({
+        projectRoot: f.root,
+        concurrency: 1,
+        maxOutputBytes: 8192,
+        steps: [{ name: 'fixture:output', command: process.execPath, args: ['-e', 'process.exit(0)'], timeoutMs: 1000 }],
+      }),
+      /maxOutputBytes must be between/,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
