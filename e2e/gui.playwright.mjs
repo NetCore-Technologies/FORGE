@@ -70,12 +70,26 @@ try {
   const page = await browser.newPage();
   const failures = [];
   const credentialResponses = [];
+  const expectedAuthUnauthorizedResponses = [];
   page.on('pageerror', (error) => failures.push(error.message));
   page.on('response', (response) => {
-    if (response.url().includes('/api/credentials')) credentialResponses.push({ url: response.url(), status: response.status() });
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/api/') && response.status() === 401 && url.pathname === '/api/auth/me') {
+      expectedAuthUnauthorizedResponses.push(url.pathname);
+    } else if (url.pathname.startsWith('/api/') && response.status() >= 400) {
+      failures.push('api: ' + response.status() + ' ' + url.pathname);
+    }
+    if (url.pathname.startsWith('/api/credentials')) credentialResponses.push({ url: url.pathname, status: response.status() });
   });
   page.on('console', (message) => {
-    if (message.type() === 'error') failures.push('console: ' + message.text());
+    if (message.type() === 'error') {
+      const output = message.text();
+      if (/401 \\(Unauthorized\\)/.test(output) && expectedAuthUnauthorizedResponses.length) {
+        expectedAuthUnauthorizedResponses.shift();
+        return;
+      }
+      failures.push('console: ' + output);
+    }
   });
   page.on('dialog', async (dialog) => {
     if (dialog.type() === 'confirm') await dialog.accept();
