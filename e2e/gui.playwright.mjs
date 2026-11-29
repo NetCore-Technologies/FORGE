@@ -139,7 +139,7 @@ try {
   }
   assert.equal(await page.locator('.project-info strong').textContent(), 'forge-browser-fixture');
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');
-  assert.equal(await page.locator('html').getAttribute('data-theme'), 'morning');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'afternoon');
 
   // Each product area is a distinct browser route, not an anchor lower on one page.
   const routes = [
