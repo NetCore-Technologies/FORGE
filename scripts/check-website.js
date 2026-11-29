@@ -54,12 +54,12 @@ const roadmapRequiredIds = [
 ];
 for (const id of roadmapRequiredIds) {
   if (!roadmapHtml.includes('id="' + id + '"')) {
-    process.stderr.write('Website/roadmap.html is missing interactive feature explorer control ' + id + '\\n');
+    process.stderr.write('Website/roadmap.html is missing interactive feature explorer control ' + id + '\n');
     failed = true;
   }
 }
 if (!roadmapHtml.includes('src="roadmap.js"')) {
-  process.stderr.write('Website/roadmap.html does not load its feature explorer.\\n');
+  process.stderr.write('Website/roadmap.html does not load its feature explorer.\n');
   failed = true;
 }
 let roadmapData;
@@ -74,7 +74,7 @@ try {
     throw new Error('Feature data must contain 20 domains, 50 features per domain and an accurate completion count.');
   }
 } catch (cause) {
-  process.stderr.write('Website roadmap feature data is invalid: ' + cause.message + '\\n');
+  process.stderr.write('Website roadmap feature data is invalid: ' + cause.message + '\n');
   failed = true;
 }
 
