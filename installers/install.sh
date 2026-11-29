@@ -13,14 +13,18 @@ if [[ -t 0 && "${FORGE_NONINTERACTIVE:-0}" != "1" && -z "${FORGE_INSTALL_REF:-}"
   printf '  2) Beta channel (latest/beta)\n'
   printf '  3) Nightly channel (latest/nightly)\n'
   printf '  4) Development channel (latest/development)\n'
-  printf '  5) Exact branch or version tag\n\n'
-  read -r -p "Selection [4]: " selection
-  case "${selection:-4}" in
+  printf '  5) Keep the current pinned ref (%s)\n' "$INSTALL_REF"
+  printf '  6) Enter an exact branch or version tag\n\n'
+  default_selection=4
+  if [[ "$INSTALL_REF" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+([+-].*)?$ ]]; then default_selection=5; fi
+  read -r -p "Selection [$default_selection]: " selection
+  case "${selection:-$default_selection}" in
     1) INSTALL_REF="main" ;;
     2) INSTALL_REF="latest/beta" ;;
     3) INSTALL_REF="latest/nightly" ;;
     4) INSTALL_REF="latest/development" ;;
-    5)
+    5) : ;;
+    6)
       read -r -p "Branch or version tag: " INSTALL_REF
       ;;
     *) printf 'Invalid selection.\n' >&2; exit 2 ;;
