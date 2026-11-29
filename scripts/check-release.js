@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 const PACKAGE_NAME = '@netcore-technologies/forge';
 const REQUIRED_FILES = [
-  'package.json', 'README.md', 'LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
+  'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
   'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'CHANGELOG.md',
   'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
 ];
@@ -25,7 +25,7 @@ export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = 
   if (manifest.publishConfig?.access !== 'public') errors.push('The npm package must explicitly declare public access.');
   if (manifest.bin?.forge !== './bin/forge.js') errors.push('The forge executable must resolve to ./bin/forge.js.');
   const declaredFiles = new Set(Array.isArray(manifest.files) ? manifest.files : []);
-  for (const item of ['bin/', 'src/', 'README.md', 'LICENSE']) {
+  for (const item of ['bin/', 'src/', 'README.md', 'docs/LICENSE']) {
     if (!declaredFiles.has(item)) errors.push('The npm files allowlist must include ' + item + '.');
   }
   if (typeof manifest.scripts?.prepack !== 'string' || !manifest.scripts.prepack.includes('npm run check')) {

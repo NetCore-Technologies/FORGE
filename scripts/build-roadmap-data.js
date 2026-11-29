@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { inspectRoadmap } from './check-roadmap.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = readFileSync(path.join(root, 'ROADMAP.md'), 'utf8');
+const source = readFileSync(path.join(root, 'docs', 'ROADMAP.md'), 'utf8');
 const report = inspectRoadmap(source);
 if (!report.ok) {
   process.stderr.write(report.errors.join('\n') + '\n');
