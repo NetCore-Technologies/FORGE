@@ -13,7 +13,8 @@
     "installers/",
     "README.md",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "python/"
   ],
   "engines": {
     "node": ">=22.14.0"
