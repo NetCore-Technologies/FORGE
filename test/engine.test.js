@@ -104,7 +104,7 @@ test('workspace approval policy blocks execution until an explicit receipt is pr
       () => runExecutionEngine({ projectRoot: f.root, profile: 'quick', source: 'approval-test' }),
       /requires an explicit manual approval/,
     );
-    assert.equal(() => readFileSync(path.join(f.root, 'should-not-run.marker'), 'utf8'), assert.throws);
+    assert.throws(() => readFileSync(path.join(f.root, 'should-not-run.marker'), 'utf8'), { code: 'ENOENT' });
     const receipt = createApprovalReceipt({
       actor: 'forge-test-owner',
       method: 'cli-flag',
