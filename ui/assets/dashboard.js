@@ -888,7 +888,7 @@
   });
 
   $('#dialog-root').addEventListener('click', async (event) => {
-    const actionElement = event.target.closest('[data-action]');
+    const actionElement = event.target.closest('button[data-action]');
     if (!actionElement) {
       if (event.target.classList.contains('modal-backdrop')) closeWorkspaceBrowser();
       return;
