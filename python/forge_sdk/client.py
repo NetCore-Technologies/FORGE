@@ -490,6 +490,50 @@ class ForgeClient:
             payload={"profileName": name},
         )["run"]
 
+    def export_plan(
+        self,
+        *,
+        profile: str = "standard",
+        timeout: int = 120,
+        retries: int = 0,
+        concurrency: int = 1,
+        only: list[str] | None = None,
+    ) -> str:
+        """Export the deterministic inferred plan as portable JSON text."""
+        selected = _validate_execution_options(profile, timeout, retries, only)
+        _validate_concurrency(concurrency)
+        query = urllib.parse.urlencode({
+            "profile": profile,
+            "timeout": timeout,
+            "retries": retries,
+            "concurrency": concurrency,
+            **({"only": ",".join(selected)} if selected else {}),
+        })
+        response = self._request("/api/export/plan?" + query)
+        content = response.get("content")
+        if not isinstance(content, str):
+            raise ForgeError("FORGE returned an invalid plan export.")
+        return content
+
+    def export_trace(self, trace_id: str, *, format: str = "json") -> str:
+        """Export a redacted execution trace as JSON, CSV or JUnit XML."""
+        if not isinstance(trace_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            trace_id,
+            re.IGNORECASE,
+        ):
+            raise ValueError("trace_id must be a valid FORGE execution UUID.")
+        if format not in ("json", "csv", "junit"):
+            raise ValueError("format must be json, csv or junit.")
+        response = self._request(
+            "/api/export/traces/" + urllib.parse.quote(trace_id, safe="-")
+            + "?format=" + urllib.parse.quote(format, safe=""),
+        )
+        content = response.get("content")
+        if not isinstance(content, str):
+            raise ForgeError("FORGE returned an invalid trace export.")
+        return content
+
     def traces(self, limit: int = 20) -> list[dict[str, Any]]:
         if not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100.")
