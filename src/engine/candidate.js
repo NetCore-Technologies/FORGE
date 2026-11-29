@@ -48,7 +48,7 @@ function runCommand(command, args, options = {}) {
     const finish = (error, result) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timeout);
+      globalThis.clearTimeout(timeout);
       if (error) reject(error);
       else resolve(result);
     };
@@ -72,7 +72,7 @@ function runCommand(command, args, options = {}) {
         + ': ' + (stderr.trim() || stdout.trim()).slice(-4000)
       ));
     });
-    const timeout = setTimeout(() => {
+    const timeout = globalThis.setTimeout(() => {
       child.kill('SIGTERM');
       setTimeout(() => {
         if (!settled) child.kill('SIGKILL');
