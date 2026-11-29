@@ -74,7 +74,7 @@ jobs:
           git fetch --no-tags origin "refs/tags/$FORGE_RELEASE_TAG:refs/tags/$FORGE_RELEASE_TAG"
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Build package archive without lifecycle scripts
-        run: mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
+        run: rm -rf -- dist && mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
       - name: Generate SPDX software bill of materials
         run: npm sbom --sbom-format spdx > dist/forge.spdx.json
       - name: Verify archive checksums
