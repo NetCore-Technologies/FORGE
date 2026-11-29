@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
+  lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
