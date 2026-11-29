@@ -934,6 +934,23 @@ export function createGuiServer(projectRoot, options = {}) {
       }
       return;
     }
+    if (pathname === '/api/auth/profile' && method === 'PUT') {
+      try {
+        const body = await readJsonRequest(request);
+        if (Object.keys(body).some((key) => key !== 'displayName')) {
+          throw requestError(400, 'Only the display name can be changed through this endpoint.');
+        }
+        const user = auth.updateProfile({ session, displayName: body.displayName });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ user }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
     if (pathname === '/api/auth/password' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
