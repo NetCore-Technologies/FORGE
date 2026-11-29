@@ -93,6 +93,7 @@ try {
     ['/python', 'Python SDK'],
     ['/assistant', 'AI assistant'],
     ['/installations', 'Installations'],
+    ['/credentials', 'Credential vault'],
     ['/settings', 'Settings & account'],
   ];
   for (const [route, heading] of routes) {
@@ -100,6 +101,26 @@ try {
     await page.waitForURL('**' + route);
     await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
+
+  // The local encrypted credential vault requires owner re-authentication for every operation.
+  await page.locator('a[data-route="/credentials"]').click();
+  await page.locator('#credential-unlock-form').waitFor();
+  await page.locator('#credential-unlock-form [name="currentPassword"]').fill('browser-test-password-strong');
+  await page.locator('#credential-unlock-form button[type="submit"]').click();
+  await page.locator('#credential-form').waitFor();
+  await page.locator('#credential-form [name="label"]').fill('Browser E2E token');
+  await page.locator('#credential-form [name="username"]').fill('forge-e2e');
+  await page.locator('#credential-form [name="secret"]').fill('browser-e2e-secret-value');
+  await page.locator('#credential-form [name="notes"]').fill('Temporary browser test credential');
+  await page.locator('#credential-form button[type="submit"]').click();
+  await page.getByText('Browser E2E token', { exact: true }).waitFor();
+  await page.locator('[data-action="reveal-credential"]').click();
+  await page.getByText('browser-e2e-secret-value', { exact: true }).waitFor();
+  await page.locator('[data-action="hide-credential"]').click();
+  await page.locator('[data-action="delete-credential"]').click();
+  await page.getByText('Vault is empty', { exact: true }).waitFor();
+  await page.locator('[data-action="lock-vault"]').click();
+  await page.locator('#credential-unlock-form').waitFor();
 
   // Local profile and settings update the running session.
   await page.locator('#profile-form [name="displayName"]').fill('FORGE Browser Maintainer');
