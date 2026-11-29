@@ -4,12 +4,59 @@ on:
     branches: [main, 'latest/development']
   pull_request:
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  platform-static-contract:
+    name: Platform static contract · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install the locked project workspace
+        run: npm ci
+      - name: Validate JavaScript source and repository policy
+        run: npm run lint
+      - name: Validate documentation and website assets
+        run: npm run check:docs && npm run check:website
+      - name: Validate the public CLI entry points
+        run: |
+          node bin/forge.js --version
+          node bin/forge.js --help
+      - name: Validate distributable package contents
+        run: npm pack --dry-run
+      - name: Validate POSIX installer syntax
+        if: runner.os != 'Windows'
+        shell: bash
+        run: bash -n scripts/install.sh scripts/install-apt.sh scripts/build-deb.sh scripts/build-apt-repo.sh
+      - name: Parse the Windows PowerShell installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path 'scripts/install.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+            exit 1
+          }
+          Write-Host 'PowerShell installer syntax check passed.'
+
   checks:
     name: Node ${{ matrix.node }} · checks
     runs-on: ubuntu-latest
