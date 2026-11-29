@@ -2,6 +2,7 @@ import {
   constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync,
 } from 'node:fs';
 import path from 'node:path';
+import { TextDecoder } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
