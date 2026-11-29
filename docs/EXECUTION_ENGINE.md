@@ -11,6 +11,36 @@ The engine is the shared local execution path behind `forge engine` and the Cont
 5. **Trace** — append ordered, timestamped events to `.forge/traces/<trace-id>.jsonl` and write one summary record to `.forge/events.jsonl`.
 6. **Deploy preflight** — inspect package metadata, verification evidence, worktree state, release workflow, APT pipeline, published signing pins and approval requirements.
 
+## Verification lifecycle hooks
+
+A workspace may declare pre- and post-verification hooks in `package.json`. Hooks reference existing package-script names only; they do not accept shell commands, executable paths or argument arrays from the configuration:
+
+```json
+{
+  "scripts": {
+    "prepare:verification": "node scripts/prepare-verification.js",
+    "cleanup:verification": "node scripts/cleanup-verification.js"
+  },
+  "forge": {
+    "hooks": {
+      "preVerification": ["prepare:verification"],
+      "postVerification": ["cleanup:verification"]
+    }
+  }
+}
+```
+
+FORGE resolves the package manager from the manifest and lockfiles, validates each referenced script, and includes the exact hook names and commands in the inferred plan and plan export. A maximum of eight hooks per phase is supported. Hooks have no retry budget and execute sequentially with the configured check timeout. A failed pre-verification hook prevents project checks from starting, but post-verification cleanup hooks still run. Post hooks are skipped when the run is cancelled. Hooks count against the workspace's `maxChecksPerRun` resource budget and their results are included in the quality gate and trace.
+
+Hook scripts execute with the current operating-system user's permissions, just like normal package scripts. Inspect their contents before enabling them. A dry-run previews discovered hooks without executing any project scripts:
+
+```bash
+forge verify . --profile quick --dry-run
+forge engine plan . --profile standard
+```
+
+Running a one-off project script through the Control Center is not a verification run and does not trigger these lifecycle hooks.
+
 ## Runtime controls
 
 - Cancellation aborts the active child and its process group on POSIX. Windows uses the direct child termination path and escalates to taskkill /T /F after the configured grace period.
