@@ -69,6 +69,26 @@ test('rejects an index missing one of the required architectures', () => {
   assert.match(report.error, /linux\/arm64/);
 });
 
+test('honours an explicitly requested architecture variant', () => {
+  const manifest = index([
+    descriptor('linux', 'amd64', 'b'),
+    descriptor('linux', 'arm64', 'c', 'v8'),
+  ]);
+  const correct = parseContainerManifest({
+    reference,
+    rawManifest: manifest,
+    requiredPlatforms: ['linux/amd64', 'linux/arm64/v8'],
+  });
+  assert.equal(correct.ok, true);
+  const wrongVariant = parseContainerManifest({
+    reference,
+    rawManifest: manifest,
+    requiredPlatforms: ['linux/amd64', 'linux/arm64/v9'],
+  });
+  assert.equal(wrongVariant.ok, false);
+  assert.match(wrongVariant.error, /linux\/arm64\/v9/);
+});
+
 test('rejects duplicate platform descriptors and malformed descriptor digests', () => {
   const duplicate = index([descriptor('linux', 'amd64', 'b'), descriptor('linux', 'amd64', 'c'), descriptor('linux', 'arm64', 'd')]);
   assert.match(parseContainerManifest({ reference, rawManifest: JSON.stringify(duplicate) }).error, /duplicate platform/);
