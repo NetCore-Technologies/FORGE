@@ -75,3 +75,10 @@ See [Installation](INSTALLATION.md) for the exact protected GitHub Actions setti
 ## Security boundary
 
 The Control Center is local-first and single-owner. It is not a cloud/team identity provider or remote control plane. It rejects cross-origin mutations, checks the loopback Host/Origin, bounds file/request sizes, rejects symlinks in the explorer, and requires an authenticated session for project APIs. Review project scripts before running them: they still have the current user's operating-system permissions.
+
+
+## Workspace execution manifests
+
+The Verify planner reports whether \`.forge/verification-manifest.json\` is active, how many checks have dependencies, which checks branch on terminal outcomes and which checks are excluded by path/platform conditions. A manifest can reorder and select existing adapter-discovered checks, but it cannot introduce arbitrary command strings. Package-defined custom checks remain governed by the exact per-profile script allowlist in \`package.json\`.
+
+Selecting a downstream check automatically includes its prerequisite chain; the resolved plan records those extra checks before execution. A \`runWhen\` branch can deliberately respond to a failed, errored, skipped or cancelled prerequisite, while all other prerequisites still have to pass. The planner shows these edges and branch rules alongside the exact command so they can be reviewed before starting a run.
