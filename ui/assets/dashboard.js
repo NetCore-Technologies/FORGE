@@ -17,6 +17,10 @@
     traces: [],
     ai: null,
     fileExplorer: null,
+    vaultPassword: null,
+    vaultEntries: [],
+    vaultError: null,
+    revealedCredential: null,
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
@@ -37,6 +41,7 @@
     python: 'PYTHON SDK',
     assistant: 'AI ASSISTANT',
     installations: 'INSTALLATIONS',
+    credentials: 'CREDENTIALS',
     settings: 'SETTINGS',
   };
 
@@ -151,6 +156,7 @@
 
   function showAuth(setupRequired, message = '') {
     window.clearTimeout(state.runTimer);
+    clearCredentialVaultMemory();
     appShell.hidden = true;
     authShell.hidden = false;
     $('#setup-view').hidden = !setupRequired;
@@ -280,6 +286,7 @@
 
   function navigate(route) {
     const target = pageNames[route] ? '/' + route : '/overview';
+    if (routeName() === 'credentials' && target !== '/credentials') clearCredentialVaultMemory();
     if (routeName() === 'files' && target !== '/files' && state.fileExplorer?.dirty) {
       if (!window.confirm('Leave the file editor and discard your unsaved draft?')) return;
       state.fileExplorer.dirty = false;
@@ -319,6 +326,7 @@
         case 'python': renderPython(); break;
         case 'assistant': await renderAssistant(); break;
         case 'installations': await renderInstallations(); break;
+        case 'credentials': await renderCredentials(); break;
         case 'settings': await renderSettings(); break;
         default: await renderOverview();
       }
@@ -930,6 +938,125 @@
     state.workspaceBrowseTarget = null;
   }
 
+  function clearCredentialVaultMemory() {
+    state.vaultPassword = null;
+    state.vaultEntries = [];
+    state.vaultError = null;
+    state.revealedCredential = null;
+  }
+
+  async function renderCredentials() {
+    if (!state.vaultPassword) {
+      pageContent.innerHTML = pageHeader('15 / ACCOUNT SECURITY', 'Credential vault', 'Store local API tokens and service credentials encrypted on disk. Unlock the vault with your owner password; secrets are never placed in project files or browser storage.')
+        + '<section class="content-grid"><div class="stack"><form id="credential-unlock-form" class="panel settings-form"><div class="eyebrow">AES-256-GCM / SCRYPT</div><h2>Unlock your vault</h2><p class="panel-copy">Your vault is encrypted using a key derived from your local owner password. Re-enter it to access, add, reveal or delete credentials.</p><label>OWNER PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label>'
+        + (state.vaultError ? '<div class="form-message" role="alert">' + escapeHtml(state.vaultError) + '</div>' : '')
+        + '<button class="button button-primary" type="submit">UNLOCK CREDENTIAL VAULT ↗</button></form></div><div class="stack">'
+        + panel('Encrypted storage', 'LOCAL ONLY', '<div class="feature-list"><div class="feature-row"><span>✓</span>AES-256-GCM authenticated encryption</div><div class="feature-row"><span>✓</span>Scrypt-derived key from your owner password</div><div class="feature-row"><span>✓</span>Only ciphertext is stored on disk</div><div class="feature-row"><span>✓</span>Password changes re-encrypt existing entries</div><div class="feature-row"><span>✓</span>Secrets are omitted from traces and activity</div></div>')
+        + panel('Usage boundary', 'NO AUTOMATIC INTEGRATION', '<p class="panel-copy">The vault stores secrets for your local workflows. It does not send credentials to a server or automatically attach them to project scripts, requests or deployments. Reveal a secret only when you need to copy it into a specific integration.</p>') + '</div></section>';
+      return;
+    }
+    const entries = state.vaultEntries || [];
+    const revealed = state.revealedCredential;
+    pageContent.innerHTML = pageHeader('15 / ACCOUNT SECURITY', 'Credential vault', 'Local encrypted credentials. Unlock state and revealed values live only in this page session; locking or leaving the page clears them.')
+      + '<section class="credential-toolbar"><div><div class="eyebrow">ENCRYPTED LOCAL STORE</div><strong>' + entries.length + ' / 50 credentials</strong><small>Owner re-authentication required for every vault operation</small></div>'
+      + '<button type="button" class="button button-danger button-small" data-action="lock-vault">LOCK VAULT</button></section>'
+      + '<section class="content-grid"><div class="stack"><section class="panel"><header class="panel-heading"><div><div class="eyebrow">SAVED ENTRIES</div><h2>Your credentials</h2></div>' + badge('good', 'ENCRYPTED AT REST') + '</header>'
+      + (entries.length ? '<div class="credential-list">' + entries.map((entry) => '<article class="credential-card"><div class="credential-card-main"><span class="credential-icon">⚿</span><div><strong>' + escapeHtml(entry.label) + '</strong><small>' + escapeHtml(entry.username || 'No username') + ' · ' + entry.secretLength + ' character secret</small>' + (entry.notes ? '<p>' + escapeHtml(entry.notes) + '</p>' : '') + '</div></div><div class="credential-card-actions"><button type="button" class="button button-secondary button-small" data-action="reveal-credential" data-id="' + escapeHtml(entry.id) + '">REVEAL</button><button type="button" class="button button-danger button-small" data-action="delete-credential" data-id="' + escapeHtml(entry.id) + '">DELETE</button></div></article>').join('') + '</div>' : emptyState('Vault is empty', 'Add a service token or local integration secret. The secret itself is encrypted before it is written to disk.'))
+      + (revealed ? '<section class="revealed-credential"><header><div><div class="eyebrow">SECRET REVEALED</div><strong>' + escapeHtml(revealed.label) + '</strong></div><button type="button" class="button button-quiet button-small" data-action="hide-credential">HIDE</button></header>'
+        + (revealed.username ? '<div class="revealed-username"><small>USERNAME</small><span>' + escapeHtml(revealed.username) + '</span></div>' : '')
+        + '<div class="secret-value"><code>' + escapeHtml(revealed.secret) + '</code><button type="button" data-action="copy" data-copy="' + escapeHtml(revealed.secret) + '">COPY SECRET</button></div></section>' : '') + '</section>'
+      + '</div><div class="stack"><form id="credential-form" class="panel settings-form"><div class="eyebrow">NEW ENCRYPTED ENTRY</div><h2>Add a credential</h2><label>LABEL<input name="label" maxlength="80" placeholder="GitHub token, registry key…" required></label><label>USERNAME / KEY ID<input name="username" maxlength="160" placeholder="Optional identifier"></label><label>SECRET<input name="secret" type="password" maxlength="4096" autocomplete="new-password" required></label><label>NOTES<textarea name="notes" rows="3" maxlength="500" placeholder="Optional purpose or rotation note"></textarea></label><button class="button button-primary" type="submit">ENCRYPT & SAVE CREDENTIAL ↗</button></form>'
+      + panel('Vault protection', 'CURRENT OWNER SESSION', '<p class="panel-copy">The credential file uses a random salt and nonce for every save. The owner password is verified before each read or write. When the owner password changes, FORGE re-encrypts the entries with the new password-derived key.</p><p class="muted">FORGE will not display a secret unless you explicitly choose REVEAL. Lock the vault or navigate away to clear the active reveal.</p>') + '</div></section>';
+  }
+
+  async function unlockCredentialVault(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const password = String(data.get('currentPassword') || '');
+    const button = $('button[type="submit"]', event.currentTarget);
+    button.disabled = true;
+    try {
+      const result = await api('/api/credentials/list', {
+        method: 'POST',
+        body: { currentPassword: password },
+      });
+      state.vaultPassword = password;
+      state.vaultEntries = result.credentials || [];
+      state.vaultError = null;
+      state.revealedCredential = null;
+      renderCredentials();
+      notify('Credential vault unlocked.');
+    } catch (error) {
+      state.vaultError = error.message;
+      await renderCredentials();
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function refreshCredentialEntries() {
+    const result = await api('/api/credentials/list', {
+      method: 'POST',
+      body: { currentPassword: state.vaultPassword },
+    });
+    state.vaultEntries = result.credentials || [];
+    state.revealedCredential = null;
+    renderCredentials();
+  }
+
+  async function createCredential(event) {
+    event.preventDefault();
+    if (!state.vaultPassword) {
+      clearCredentialVaultMemory();
+      renderCredentials();
+      return;
+    }
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const button = $('button[type="submit"]', form);
+    button.disabled = true;
+    try {
+      const result = await api('/api/credentials', {
+        method: 'POST',
+        body: {
+          currentPassword: state.vaultPassword,
+          label: data.get('label'),
+          username: data.get('username'),
+          secret: data.get('secret'),
+          notes: data.get('notes'),
+        },
+      });
+      form.reset();
+      notify('Credential encrypted and saved.');
+      await refreshCredentialEntries();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function revealCredential(id) {
+    if (!state.vaultPassword) return;
+    const result = await api('/api/credentials/reveal', {
+      method: 'POST',
+      body: { currentPassword: state.vaultPassword, id },
+    });
+    state.revealedCredential = result.credential;
+    renderCredentials();
+  }
+
+  async function removeCredential(id) {
+    const item = state.vaultEntries.find((entry) => entry.id === id);
+    if (!item || !window.confirm('Permanently delete the encrypted credential "' + item.label + '"?')) return;
+    await api('/api/credentials/delete', {
+      method: 'POST',
+      body: { currentPassword: state.vaultPassword, id },
+    });
+    notify('Credential deleted.');
+    await refreshCredentialEntries();
+  }
+
   async function renderSettings() {
     const [profile, settings] = await Promise.all([api('/api/auth/me'), api('/api/settings')]);
     state.settings = settings.settings;
@@ -1066,6 +1193,17 @@
           state.fileExplorer.aiReview = null;
           renderFilesPage();
         }
+      } else if (action === 'lock-vault') {
+        clearCredentialVaultMemory();
+        renderCredentials();
+        notify('Credential vault locked.');
+      } else if (action === 'reveal-credential') {
+        await revealCredential(actionElement.dataset.id);
+      } else if (action === 'hide-credential') {
+        state.revealedCredential = null;
+        renderCredentials();
+      } else if (action === 'delete-credential') {
+        await removeCredential(actionElement.dataset.id);
       } else if (action === 'save-file') {
         await saveFileEdit();
       } else if (action === 'discard-file') {
@@ -1137,6 +1275,10 @@
         await askLocalAi(data.get('model'), data.get('prompt'));
       } else if (form.id === 'settings-form') {
         await saveSettings(event);
+      } else if (form.id === 'credential-unlock-form') {
+        await unlockCredentialVault(event);
+      } else if (form.id === 'credential-form') {
+        await createCredential(event);
       } else if (form.id === 'profile-form') {
         await saveProfile(event);
       } else if (form.id === 'password-form') {
