@@ -75,6 +75,10 @@ forge credentials delete <credential-id>
 
 The add command prompts separately for the owner password and secret. Delete requires typing `DELETE`. The CLI does not automatically inject stored secrets into project scripts or release workflows.
 
+## Release candidates
+
+Use `forge engine package` to inspect candidate build gates. After the latest quality-gate run passes and the worktree is clean, add `--confirm` to build an unsigned local npm archive and (on Linux) a Debian package. Use `forge engine candidates` to inspect the local candidate history. This does not sign or publish the artifacts.
+
 ## Workspace file operations
 
 The file explorer and the CLI use the same bounded local file services. The explorer hides environment files, token/credential/key names, Git metadata, dependency/build folders and symlinks. Only regular UTF-8 text files up to 512 KiB can be read or edited. Saving uses an atomic replacement and verifies that the original file still matches the supplied SHA-256.
