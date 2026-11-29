@@ -696,5 +696,51 @@ class ForgeClientTests(unittest.TestCase):
         self.assertEqual(parsed.max_output_bytes, 8192)
         self.assertEqual(parsed.max_checks_per_run, 25)
 
+
+    def test_plan_and_trace_exports_return_portable_content(self):
+        client = ForgeClient()
+        trace_id = "7a568ef1-b76c-4237-a8d3-785bcb2d9341"
+        client._request = Mock(side_effect=[
+            {"filename": "forge-execution-plan.json", "content": '{"type":"forge.execution-plan"}'},
+            {"filename": "forge-execution-" + trace_id + ".csv", "content": "traceId,check,status\\n"},
+        ])
+        plan = client.export_plan(
+            profile="quick", timeout=45, retries=1, concurrency=3, only=["node:test"],
+        )
+        self.assertIn("forge.execution-plan", plan)
+        exported = client.export_trace(trace_id, format="csv")
+        self.assertIn("traceId,check,status", exported)
+        self.assertIn("/api/export/plan?", client._request.call_args_list[0].args[0])
+        self.assertIn("concurrency=3", client._request.call_args_list[0].args[0])
+        self.assertEqual(
+            client._request.call_args_list[1].args[0],
+            "/api/export/traces/" + trace_id + "?format=csv",
+        )
+
+    def test_export_methods_reject_invalid_inputs_before_network(self):
+        client = ForgeClient()
+        client._request = Mock()
+        with self.assertRaisesRegex(ValueError, "UUID"):
+            client.export_trace("../secrets")
+        with self.assertRaisesRegex(ValueError, "format"):
+            client.export_trace("7a568ef1-b76c-4237-a8d3-785bcb2d9341", format="yaml")
+        with self.assertRaisesRegex(ValueError, "concurrency"):
+            client.export_plan(concurrency=9)
+        with self.assertRaisesRegex(ValueError, "selected check"):
+            client.export_plan(only=["../secret"])
+        client._request.assert_not_called()
+
+    def test_python_cli_exposes_export_plan_and_trace_formats(self):
+        parser = build_parser()
+        plan = parser.parse_args(["export", "plan", "--profile", "release", "--concurrency", "4"])
+        self.assertEqual(plan.export_action, "plan")
+        self.assertEqual(plan.profile, "release")
+        self.assertEqual(plan.concurrency, 4)
+        trace = parser.parse_args([
+            "export", "trace", "7a568ef1-b76c-4237-a8d3-785bcb2d9341", "--format", "junit",
+        ])
+        self.assertEqual(trace.export_action, "trace")
+        self.assertEqual(trace.format, "junit")
+
 if __name__ == "__main__":
     unittest.main()
