@@ -45,7 +45,8 @@
     "support:windows": "node scripts/support-windows.js",
     "check:support": "node scripts/support-windows.js --check",
     "compatibility:matrix": "node scripts/compatibility-matrix.js",
-    "check:compatibility": "node scripts/compatibility-matrix.js --check"
+    "check:compatibility": "node scripts/compatibility-matrix.js --check",
+    "verify:archive": "node scripts/verify-cross-platform-archive.js"
   },
   "keywords": [
     "developer-tools",
