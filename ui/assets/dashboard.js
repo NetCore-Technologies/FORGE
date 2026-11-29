@@ -674,6 +674,21 @@
         + '<p class="panel-copy">The local model proposed ' + draftedNames.size + ' check(s). Review the exact project commands below before execution.</p>'
         + (state.aiPlanDraft.riskNotes.length ? '<div class="readiness-list">' + state.aiPlanDraft.riskNotes.map((note) => '<div class="readiness-row"><span class="readiness-mark pending">!</span><div><strong>MODEL RISK NOTE</strong><small>' + escapeHtml(note) + '</small></div></div>').join('') + '</div>' : ''))
       : '';
+    const dependencyCount = plan.checks.filter((check) => check.dependsOn?.length).length;
+    const branchCount = plan.checks.filter((check) => check.runWhen).length;
+    const conditionalSkipCount = plan.checks.filter((check) => check.enabled === false).length;
+    const manifestBanner = panel('Workspace execution manifest', 'PLAN SOURCE / DEPENDENCIES / CONDITIONAL BRANCHES',
+      '<div class="info-table"><div><small>OVERLAY FILE</small><strong>' + escapeHtml(plan.manifest?.path || '.forge/verification-manifest.json') + '</strong></div>'
+      + '<div><small>OVERLAY STATUS</small><strong>' + (plan.manifest?.applied ? 'Applied' : 'Not configured') + '</strong></div>'
+      + '<div><small>CHECKS IN PLAN</small><strong>' + plan.total + '</strong></div>'
+      + '<div><small>DEPENDENCY EDGES</small><strong>' + dependencyCount + '</strong></div>'
+      + '<div><small>OUTCOME BRANCHES</small><strong>' + branchCount + '</strong></div>'
+      + '<div><small>CONDITIONALLY SKIPPED</small><strong>' + conditionalSkipCount + '</strong></div></div>'
+      + '<p class="panel-copy">' + (plan.manifest?.applied
+        ? 'The workspace overlay controls ordering and dependencies over existing discovered adapter checks. It cannot provide or execute arbitrary commands.'
+        : 'No additional .forge overlay is active. Automatic discovery and any package.json forge.verification allowlists and scripts are still in effect.') + '</p>'
+      + (plan.prerequisiteChecks?.length
+        ? '<p class="panel-copy">Automatically included prerequisites: ' + plan.prerequisiteChecks.map(escapeHtml).join(', ') + '</p>' : ''));
     pageContent.innerHTML = pageHeader('02 / VERIFICATION', 'Plan before you run.', 'FORGE infers checks from project manifests and local toolchains. Review the commands, select the checks and then start a real local execution.')
       + draftBanner
       + manifestBanner
