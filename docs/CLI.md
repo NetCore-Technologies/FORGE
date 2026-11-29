@@ -134,6 +134,27 @@ forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID \
 
 The comparison reports quality-score and runtime deltas, per-check regressions and improvements, and checks added or removed from the plan. The default budget allows no check regressions or score drop and permits up to a 100% runtime increase. The three threshold flags let a project explicitly change those limits. Invalid values are rejected; a non-zero exit code means at least one configured budget was exceeded.
 
+## Verification lifecycle hooks
+
+A project can declare pre- and post-verification hooks in `package.json` under `forge.hooks`. Each entry must reference an existing package-script name; arbitrary command strings are not accepted:
+
+~~~json
+{
+  "scripts": {
+    "prepare:verification": "node scripts/prepare-verification.js",
+    "cleanup:verification": "node scripts/cleanup-verification.js"
+  },
+  "forge": {
+    "hooks": {
+      "preVerification": ["prepare:verification"],
+      "postVerification": ["cleanup:verification"]
+    }
+  }
+}
+~~~
+
+`forge verify --dry-run` displays the discovered package scripts without executing them. A failed pre-hook blocks project checks, while post-hooks run for cleanup after failed checks. Cancellation skips post-hooks. Hooks have no retries and count against the workspace check budget. They run with the current OS user's permissions, so inspect scripts before enabling them. `forge engine run` and the Control Center use the same lifecycle.
+
 ## Portable execution exports
 
 Export the deterministic plan for a workspace or export a stored execution trace for an external report system:
