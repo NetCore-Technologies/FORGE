@@ -69,6 +69,7 @@ test('workspace explorer lists safe files and blocks credentials, generated outp
       const rootNames = listing.files.map((item) => item.name);
       assert.ok(rootNames.includes('README.md'));
       assert.ok(!rootNames.includes('.env'));
+      assert.ok(!rootNames.includes('secrets.json'));
       assert.ok(!listing.directories.some((item) => ['node_modules', '.forge'].includes(item.name)));
 
       const source = await request('/api/files?path=src');
