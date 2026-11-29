@@ -17,6 +17,7 @@
     traces: [],
     traceComparison: null,
     ai: null,
+    aiPlanDraft: null,
     fileExplorer: null,
     vaultPassword: null,
     vaultEntries: [],
@@ -294,7 +295,8 @@
       moveSetupStep(1);
       return;
     }
-    if (!validateSetupStep(3) || !validateSetupStep(2)) {
+    if (!validateSetupStep(3)) return;
+    if (!validateSetupStep(2)) {
       setSetupStep(2);
       return;
     }
@@ -505,13 +507,21 @@
   }
 
   async function renderPlanner() {
-    const params = state.planner || { profile: 'standard', timeout: 120, retries: 0 };
+    const params = state.planner || { profile: state.aiPlanDraft?.profile || 'standard', timeout: 120, retries: 0 };
     const plan = await loadPlan(params.profile, params.timeout, params.retries);
     state.plan = plan;
+    const draftedNames = new Set((state.aiPlanDraft?.selectedChecks || []).map((item) => item.name));
+    const draftBanner = state.aiPlanDraft
+      ? panel('AI plan ready for your review', 'NOT EXECUTED · HUMAN APPROVAL REQUIRED',
+        '<p class="panel-copy">' + escapeHtml(state.aiPlanDraft.rationale) + '</p>'
+        + '<p class="panel-copy">The local model proposed ' + draftedNames.size + ' check(s). Review the exact project commands below before execution.</p>'
+        + (state.aiPlanDraft.riskNotes.length ? '<div class="readiness-list">' + state.aiPlanDraft.riskNotes.map((note) => '<div class="readiness-row"><span class="readiness-mark pending">!</span><div><strong>MODEL RISK NOTE</strong><small>' + escapeHtml(note) + '</small></div></div>').join('') + '</div>' : ''))
+      : '';
     pageContent.innerHTML = pageHeader('02 / VERIFICATION', 'Plan before you run.', 'FORGE infers checks from project manifests and local toolchains. Review the commands, select the checks and then start a real local execution.')
+      + draftBanner
       + '<section class="content-grid"><div class="stack">'
       + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button></div></form></section>'
-      + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" checked><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
+      + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" ' + (!state.aiPlanDraft || draftedNames.has(check.name) ? 'checked' : '') + '><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
       + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
       + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
   }
@@ -533,6 +543,7 @@
         method: 'POST',
         body: { profile, timeoutSeconds, retries, only: selected.join(',') },
       });
+      state.aiPlanDraft = null;
       state.currentRun = result.run;
       state.activeRunId = result.run.id;
       state.planner = { profile, timeout: timeoutSeconds, retries };
@@ -1129,11 +1140,42 @@
     const result = await api('/api/ai/status');
     state.ai = result;
     const modelOptions = result.models.map((model) => '<option value="' + escapeHtml(model.name) + '">' + escapeHtml(model.name) + '</option>').join('');
-    pageContent.innerHTML = pageHeader('11 / LOCAL AI', 'AI assistant', 'Optional local assistance powered by Ollama on this machine. Prompts are sent only to 127.0.0.1:11434; FORGE does not call a hosted model.')
-      + '<section class="content-grid"><div class="stack">' + panel('Local model provider', 'OLLAMA / LOOPBACK', '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama</strong><small>http://127.0.0.1:11434</small></div>' + badge(result.status, result.status.toUpperCase()) + '</div><p class="panel-copy">' + escapeHtml(result.status === 'online' ? result.models.length + ' local model(s) discovered.' : 'Ollama is not running or did not respond. Start Ollama locally and pull a model to enable this assistant.') + '</p>' + (result.status === 'online' ? '<form id="ai-form" class="settings-form"><label>LOCAL MODEL<select name="model">' + modelOptions + '</select></label><label>WHAT WOULD YOU LIKE HELP WITH?<textarea name="prompt" rows="6" maxlength="8000" placeholder="Explain the latest failure, suggest a test strategy, or review a verification plan…" required></textarea></label><button type="submit" class="button button-primary">ASK LOCAL MODEL ↗</button></form>' : commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b')) )
+    const online = result.status === 'online';
+    pageContent.innerHTML = pageHeader('11 / LOCAL AI', 'AI assistant', 'Optional local assistance powered by Ollama on this machine. Prompts and planning requests are sent only to 127.0.0.1:11434.')
+      + '<section class="content-grid"><div class="stack">' + panel('Local model provider', 'OLLAMA / LOOPBACK', '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama</strong><small>http://127.0.0.1:11434</small></div>' + badge(result.status, result.status.toUpperCase()) + '</div><p class="panel-copy">' + escapeHtml(online ? result.models.length + ' local model(s) discovered.' : 'Ollama is not running or did not respond. Start Ollama locally and pull a model to enable this assistant.') + '</p>' + (online ? '<form id="ai-form" class="settings-form"><label>LOCAL MODEL<select name="model">' + modelOptions + '</select></label><label>WHAT WOULD YOU LIKE HELP WITH?<textarea name="prompt" rows="4" maxlength="8000" placeholder="Explain the latest failure or review a verification plan…" required></textarea></label><button type="submit" class="button button-primary">ASK LOCAL MODEL ↗</button></form>' : commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b')))
       + '<div id="ai-response" class="ai-response" hidden></div></div><div class="stack">'
+      + (online ? panel('Draft a verification plan', 'AI-ASSISTED · HUMAN REVIEW', '<form id="ai-plan-form" class="settings-form"><label>LOCAL MODEL<select name="model">' + modelOptions + '</select></label><label>VERIFICATION PROFILE<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label>WHAT SHOULD FORGE VERIFY?<textarea name="goal" rows="5" maxlength="4000" placeholder="For example: focus on Python correctness, run the fast tests and check formatting…" required></textarea></label><p class="panel-copy">Only FORGE-discovered check names and adapter types are sent to the local model. Model output cannot add commands or execute actions.</p><button type="submit" class="button button-primary">DRAFT REVIEW PLAN ↗</button></form><div id="ai-plan-response" class="ai-response" hidden></div>') : '')
       + panel('Suggested requests', 'ASSISTANT PROMPTS', '<div class="suggestion-list">' + ['Explain why the latest verification failed.','Suggest focused tests for the current project.','Review the release readiness gates.','Explain this execution trace and its quality score.'].map((suggestion) => '<button type="button" class="suggestion-button" data-action="use-prompt" data-prompt="' + escapeHtml(suggestion) + '">' + escapeHtml(suggestion) + ' ↗</button>').join('') + '</div>')
-      + panel('Human approval always required', 'NO SILENT EXECUTION', '<p class="panel-copy">AI responses are advisory. FORGE will not apply patches, execute shell commands, publish a release or change credentials just because a model suggested it. Review changes and explicitly approve actions in their dedicated pages.</p>') + '</div></section>';
+      + panel('Human approval always required', 'NO SILENT EXECUTION', '<p class="panel-copy">AI responses are advisory. FORGE does not apply patches, execute model-generated commands, publish a release or change credentials because a model suggested it. Review a draft in the Planner and explicitly start checks yourself.</p>') + '</div></section>';
+  }
+
+  async function draftLocalAiPlan(form) {
+    const data = new FormData(form);
+    const button = form.querySelector('button[type="submit"]');
+    const target = $('#ai-plan-response');
+    if (button) { button.disabled = true; button.textContent = 'DRAFTING LOCALLY…'; }
+    if (target) { target.hidden = false; target.textContent = 'Asking local Ollama to select from FORGE-discovered checks…'; }
+    try {
+      const result = await api('/api/ai/plan-draft', {
+        method: 'POST',
+        body: { model: data.get('model'), profile: data.get('profile'), goal: data.get('goal') },
+      });
+      const draft = result.draft;
+      state.aiPlanDraft = draft;
+      const checks = draft.selectedChecks.map((check) =>
+        '<div class="readiness-row"><span class="readiness-mark ok">✓</span><div><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml(check.adapter + ' · ' + [check.command, ...check.args].join(' ')) + '</small></div></div>'
+      ).join('');
+      const risks = draft.riskNotes.map((note) =>
+        '<div class="readiness-row"><span class="readiness-mark pending">!</span><div><strong>RISK NOTE</strong><small>' + escapeHtml(note) + '</small></div></div>'
+      ).join('');
+      if (target) target.innerHTML = '<div class="eyebrow">LOCAL DRAFT · ' + escapeHtml(draft.model) + '</div><p class="panel-copy">' + escapeHtml(draft.rationale) + '</p><div class="readiness-list">' + checks + risks + '</div><p class="panel-copy">Nothing has executed. This draft selected ' + draft.selectedChecks.length + ' check(s) from the trusted catalog.</p><button type="button" class="button button-primary" data-action="review-ai-plan">REVIEW SELECTED CHECKS IN PLANNER ↗</button>';
+      notify('Local plan draft is ready for review.');
+    } catch (error) {
+      if (target) target.textContent = error.message;
+      notify(error.message, 'error');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'DRAFT REVIEW PLAN ↗'; }
+    }
   }
 
   async function askLocalAi(model, prompt) {
@@ -1503,6 +1545,10 @@
         await runProjectScript(actionElement.dataset.name, actionElement.dataset.command);
       } else if (action === 'remove-policy') {
         await savePolicyRule(actionElement.dataset.effect, 'remove', actionElement.dataset.pattern);
+      } else if (action === 'review-ai-plan') {
+        if (!state.aiPlanDraft) throw new Error('There is no local AI draft to review.');
+        state.planner = { profile: state.aiPlanDraft.profile, timeout: 120, retries: 0 };
+        navigate('planner');
       } else if (action === 'use-prompt') {
         await useSuggestedPrompt(actionElement.dataset.prompt);
       } else if (action === 'browse-workspace') {
@@ -1605,6 +1651,9 @@
         event.preventDefault();
         const data = new FormData(form);
         await evaluatePolicy(data.get('tool'));
+      } else if (form.id === 'ai-plan-form') {
+        event.preventDefault();
+        await draftLocalAiPlan(form);
       } else if (form.id === 'ai-form') {
         event.preventDefault();
         const data = new FormData(form);
