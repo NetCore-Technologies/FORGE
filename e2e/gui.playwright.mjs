@@ -259,7 +259,7 @@ try {
   await page.locator('[data-action="compare-traces"]').click();
   await page.locator('.comparison-summary').waitFor();
   assert.match(await page.locator('#trace-comparison-result').innerText(), /QUALITY SCORE/);
-  assert.match(await page.locator('#trace-comparison-result').innerText(), /Regressions/);
+  assert.match(await page.locator('#trace-comparison-result').innerText(), /REGRESSIONS/i);
   assert.match(await page.locator('#trace-comparison-result').innerText(), /REGRESSION BUDGETS PASSED/);
 
   // AI is optional and explicitly local. CI does not need an Ollama daemon.
