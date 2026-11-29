@@ -53,7 +53,17 @@ try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   const failures = [];
+  const verificationResponses = [];
   page.on('pageerror', (error) => failures.push(error.message));
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname.startsWith('/api/verification-runs')) {
+      verificationResponses.push({
+        method: response.request().method(),
+        path: new URL(response.url()).pathname,
+        status: response.status(),
+      });
+    }
+  });
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.locator('.brand').waitFor();
   await page.locator('#project-name').waitFor();
@@ -112,7 +122,29 @@ try {
   await page.locator('#preview-plan').click();
   await page.locator('#run-verification').waitFor({ state: 'visible' });
   await page.locator('#run-verification').click();
-  await page.waitForFunction(() => document.querySelector('#run-status')?.textContent === 'PASSED', null, { timeout: 15000 });
+  let runState = null;
+  try {
+    const stateHandle = await page.waitForFunction(() => {
+      const status = document.querySelector('#run-status')?.textContent?.trim();
+      return ['PASSED', 'FAILED', 'ERROR', 'CANCELLED', 'NOT STARTED'].includes(status) ? status : null;
+    }, null, { timeout: 20000 });
+    runState = await stateHandle.jsonValue();
+  } catch {
+    throw new Error([
+      'Control Center verification did not reach a terminal state.',
+      'Status: ' + await page.locator('#run-status').textContent(),
+      'Detail: ' + await page.locator('#run-detail').textContent(),
+      'Checks: ' + await page.locator('#run-checks').innerText(),
+      'Responses: ' + JSON.stringify(verificationResponses),
+      'Page errors: ' + JSON.stringify(failures),
+    ].join('\\n'));
+  }
+  assert.equal(runState, 'PASSED', [
+    'Control Center verification did not pass.',
+    'Detail: ' + await page.locator('#run-detail').textContent(),
+    'Checks: ' + await page.locator('#run-checks').innerText(),
+    'Responses: ' + JSON.stringify(verificationResponses),
+  ].join('\\n'));
   await page.waitForFunction(() => document.querySelector('#run-detail')?.textContent?.includes('EVIDENCE SAVED'));
   assert.equal(await page.locator('#run-count').textContent(), '1/1');
   assert.match(await page.locator('#run-checks').innerText(), /node:test/);
