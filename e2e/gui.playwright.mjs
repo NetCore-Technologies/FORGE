@@ -84,7 +84,7 @@ try {
   page.on('console', (message) => {
     if (message.type() === 'error') {
       const output = message.text();
-      if (/401 \\(Unauthorized\\)/.test(output) && expectedAuthUnauthorizedResponses.length) {
+      if (output.includes('401 (Unauthorized)') && expectedAuthUnauthorizedResponses.length) {
         expectedAuthUnauthorizedResponses.shift();
         return;
       }
