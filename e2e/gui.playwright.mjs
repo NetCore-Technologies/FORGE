@@ -113,6 +113,7 @@ try {
   await page.locator('#run-verification').waitFor({ state: 'visible' });
   await page.locator('#run-verification').click();
   await page.waitForFunction(() => document.querySelector('#run-status')?.textContent === 'PASSED', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('#run-detail')?.textContent?.includes('EVIDENCE SAVED'));
   assert.equal(await page.locator('#run-count').textContent(), '1/1');
   assert.match(await page.locator('#run-checks').innerText(), /node:test/);
   assert.match(await page.locator('#run-checks').innerText(), /PASSED/);
