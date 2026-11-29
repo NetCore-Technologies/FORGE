@@ -731,6 +731,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true, concurrency,
+      approvalRequired: hooks.requireApproval === true,
       hooks: {
         preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
         postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
