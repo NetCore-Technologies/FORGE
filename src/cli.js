@@ -57,7 +57,7 @@ Core commands:
   profiles list [directory]    List saved workspace execution profiles
   profiles save NAME [directory] [--profile quick|standard|release] [--concurrency 1..8] [--only CHECK,...]
                                Save a named pack of discovered checks
-  profiles run NAME [directory]  Execute a saved profile and write a trace
+  profiles run NAME [directory] [--approve]  Execute a saved profile and write an approved trace
   profiles delete NAME [directory]  Delete a saved profile
   export plan [directory]      Export the inferred execution plan as JSON
   export trace ID [directory]  Export a redacted execution result (--format json|csv|junit)
@@ -83,7 +83,7 @@ Core commands:
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
   engine plan [directory]     Infer the project workflow (--concurrency 1..8)
-  engine run [directory]      Execute, evaluate and trace checks (--concurrency 1..8)
+  engine run [directory] [--approve] Execute, evaluate and trace checks (--concurrency 1..8)
   engine trace ID             Inspect a complete execution trace
   engine evaluate ID          Read the recorded quality-gate evaluation
   engine deploy --dry-run     Inspect release and signed APT publication readiness
@@ -1574,16 +1574,23 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       if (action === 'run') {
         const name = positionals.shift();
         if (!name || positionals.length > 1) {
-          throw new Error('usage: forge profiles run NAME [directory] [--json]');
+          throw new Error('usage: forge profiles run NAME [directory] [--approve] [--json]');
         }
         const saved = getExecutionProfile(projectRoot, name);
-        inferExecutionPlan(projectRoot, {
+        const savedPlan = inferExecutionPlan(projectRoot, {
           profile: saved.profile,
           timeoutSeconds: saved.timeoutSeconds,
           retries: saved.retries,
           concurrency: saved.concurrency || 1,
           only: saved.only,
         });
+        if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
+        if (savedPlan.approvalRequired && flags.approve !== true) {
+          throw new Error('This workspace requires manual approval. Review the saved profile and rerun with --approve.');
+        }
+        const approval = flags.approve
+          ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
+          : null;
         const result = await runExecutionEngine({
           projectRoot,
           profile: saved.profile,
@@ -1591,6 +1598,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           retries: saved.retries,
           concurrency: saved.concurrency || 1,
           only: saved.only,
+          approval,
           source: 'cli-profile',
         });
         if (flags.json) writeJson(io, { profile: saved, execution: result });
@@ -1715,12 +1723,16 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         return 0;
       }
       if (action === 'run') {
-        if (positionals.length > 1) throw new Error('usage: forge engine run [directory]');
+        if (positionals.length > 1) throw new Error('usage: forge engine run [directory] [--approve]');
         const controller = new globalThis.AbortController();
         const interrupt = () => controller.abort(new Error('Engine execution interrupted.'));
         process.once('SIGINT', interrupt);
         process.once('SIGTERM', interrupt);
         try {
+          if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
+          const approval = flags.approve
+            ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
+            : null;
           const result = await runExecutionEngine({
             projectRoot,
             profile: flags.profile || 'standard',
@@ -1728,6 +1740,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
             retries: parseBoundedInteger('retries', 0, 0, 5),
             concurrency: parseBoundedInteger('concurrency', 1, 1, 8),
             only: flags.only === undefined ? null : flags.only,
+            approval,
             signal: controller.signal,
             source: 'cli',
           });
