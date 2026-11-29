@@ -1980,6 +1980,8 @@
         await askLocalAi(data.get('model'), data.get('prompt'));
       } else if (form.id === 'settings-form') {
         await saveSettings(event);
+      } else if (form.id === 'resource-budget-form') {
+        await saveResourceBudget(event);
       } else if (form.id === 'credential-unlock-form') {
         await unlockCredentialVault(event);
       } else if (form.id === 'credential-form') {
