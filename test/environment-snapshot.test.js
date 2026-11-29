@@ -66,13 +66,14 @@ test('only explicit safe settings affect the digest, independent of insertion or
 });
 
 test('snapshot bounds variable count and redacts oversized values', () => {
-  const env = Object.fromEntries(Array.from({ length: 520 }, (_, index) => ['CUSTOM_' + index, 'value']));
+  const env = Object.fromEntries(Array.from({ length: 510 }, (_, index) => ['A_CUSTOM_' + index, 'value']));
   env.LANG = 'x'.repeat(5000);
+  Object.assign(env, Object.fromEntries(Array.from({ length: 11 }, (_, index) => ['ZZ_CUSTOM_' + index, 'value'])));
   const snapshot = createEnvironmentSnapshot({ runtime: RUNTIME, env });
   assert.equal(snapshot.truncated, true);
   assert.equal(snapshot.variables.length, 512);
   assert.equal(snapshot.variables.find((item) => item.name === 'LANG').reason, 'value-too-large');
-  assert.equal(snapshot.variableCount, 521);
+  assert.equal(snapshot.variableCount, 522);
 });
 
 test('snapshot sanitizer validates its fingerprint and ignores extra fields', () => {
