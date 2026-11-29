@@ -410,8 +410,14 @@ test('protected release workflows require the matching environment audit and a m
   const singleEnvironmentApproval = npmPublish.replace('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release', 'FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm');
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: singleEnvironmentApproval, releaseAssets, manualAudit })
     .some((message) => message.includes('distinct approvals in both')));
-  const missingDependency = releaseAssets.replace('    needs: authorize-npm\n', '');
+  const missingDependency = releaseAssets.replace('    needs: [authorize-npm, quality-gates]\n', '');
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: missingDependency, manualAudit })
+    .some((message) => message.includes('must depend on the first protected environment')));
+  const bypassedApproval = releaseAssets.replace(
+    '    needs: [authorize-npm, quality-gates]',
+    '    needs: [quality-gates]',
+  );
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: bypassedApproval, manualAudit })
     .some((message) => message.includes('must depend on the first protected environment')));
 
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingApprovalEvidenceStep, releaseAssets, manualAudit })
