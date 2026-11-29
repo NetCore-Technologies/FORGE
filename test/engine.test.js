@@ -30,7 +30,7 @@ test('engine infers project-native checks and exposes explicit pipeline stages',
     assert.equal(plan.engine, 'FORGE Execution Engine');
     assert.equal(plan.concurrency, 3);
     assert.deepEqual(plan.stages.map((stage) => stage.id),
-      ['discover', 'infer', 'execute', 'evaluate', 'trace', 'deploy']);
+      ['discover', 'infer', 'pre-hooks', 'execute', 'post-hooks', 'evaluate', 'trace', 'deploy']);
     assert.deepEqual(plan.checks.map((step) => step.name), ['node:lint', 'node:test']);
     assert.ok(plan.checks.every((step) => step.timeoutMs === 20_000 && step.retryBudget === 1));
     assert.throws(() => inferExecutionPlan(f.root, { only: 'python:tests' }), /not in the inferred plan/);
@@ -267,7 +267,7 @@ test('trace comparison identifies regressions improvements and added or removed 
   }
 });
 
-test('execution engine enforces project-specific worker, timeout and output budgets before spawning', () => {
+test('execution engine enforces project-specific worker, timeout and output budgets before spawning', async () => {
   const f = fixture();
   try {
     mkdirSync(path.join(f.root, '.forge'));
@@ -292,7 +292,7 @@ test('execution engine enforces project-specific worker, timeout and output budg
       () => inferExecutionPlan(f.root, { profile: 'quick', timeoutSeconds: 31 }),
       /resource budget of 30 seconds/,
     );
-    assert.throws(
+    await assert.rejects(
       () => runExecutionEngine({
         projectRoot: f.root,
         concurrency: 1,
