@@ -211,10 +211,14 @@ test('workspace, theme and idle timeout preferences validate and persist', async
 test('AI status only describes the local Ollama endpoint', async () => {
   const f = fixture();
   try {
-    await withServer(f.root, async ({ request }) => {
-      const response = await request('http://127.0.0.1:4820/api/ai/status').catch(() => null);
-      // Use the actual ephemeral origin rather than the default development port.
-      assert.equal(response, null);
+    await withServer(f.root, async ({ origin, request }) => {
+      const response = await request(origin + '/api/ai/status');
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.provider, 'ollama');
+      assert.equal(result.endpoint, 'http://127.0.0.1:11434');
+      assert.ok(['online', 'offline'].includes(result.status));
+      assert.ok(Array.isArray(result.models));
     });
   } finally {
     f.cleanup();
