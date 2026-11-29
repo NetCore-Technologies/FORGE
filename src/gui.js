@@ -448,7 +448,11 @@ export function createGuiServer(projectRoot) {
       send(response, method, 421, 'text/plain; charset=utf-8', 'Use the local FORGE address printed in the terminal.');
       return;
     }
-    if (method === 'POST' && request.headers.origin !== expectedOrigin) {
+    const isVerificationAction = method === 'POST' && (
+      request.url === '/api/verification-runs'
+      || /^\\/api\\/verification-runs\\/[0-9a-f-]{36}\\/cancel(?:\\?.*)?$/i.test(request.url || '')
+    );
+    if (isVerificationAction && request.headers.origin !== expectedOrigin) {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
         error: 'A same-origin browser request is required for local verification actions.',
       }));
@@ -466,7 +470,7 @@ export function createGuiServer(projectRoot) {
         return;
       }
     }
-    if (method === 'POST' && request.headers['sec-fetch-site']
+    if (isVerificationAction && request.headers['sec-fetch-site']
       && request.headers['sec-fetch-site'] !== 'same-origin') {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
         error: 'Cross-site verification requests are not allowed.',
