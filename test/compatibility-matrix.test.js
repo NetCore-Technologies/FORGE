@@ -57,7 +57,7 @@ test('compatibility contract rejects runtime version drift and incomplete CI cov
     .some((message) => message.includes('does not match package.json engines.node')));
   const wrongInstaller = {
     ...input,
-    windowsInstaller: input.windowsInstaller.replace('22.14.0', '20.0.0'),
+    windowsInstaller: input.windowsInstaller.replaceAll('22.14.0', '20.0.0'),
   };
   assert.ok(inspectCompatibilityMatrix(matrix, wrongInstaller)
     .some((message) => message.includes('Windows installer minimum Node.js version')));

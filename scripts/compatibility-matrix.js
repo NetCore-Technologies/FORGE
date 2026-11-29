@@ -80,8 +80,12 @@ export function inspectCompatibilityMatrix(matrix, evidence = {}) {
       && !evidence.posixInstaller.includes(runtime.minimumNodeVersion)) {
       errors.push('POSIX installer minimum Node.js version does not match the compatibility contract.');
     }
+    const windowsMinimum = typeof evidence.windowsInstaller === 'string'
+      ? evidence.windowsInstaller.match(/\$nodeVersion\s+-lt\s+\[version\]'([^']+)'/i)
+      : null;
     if (runtime.minimumNodeVersion && typeof evidence.windowsInstaller === 'string'
-      && !evidence.windowsInstaller.includes(runtime.minimumNodeVersion)) {
+      && (!windowsMinimum || windowsMinimum[1] !== runtime.minimumNodeVersion
+        || !evidence.windowsInstaller.includes('FORGE requires Node.js ' + runtime.minimumNodeVersion + ' or later'))) {
       errors.push('Windows installer minimum Node.js version does not match the compatibility contract.');
     }
     if (typeof evidence.ciWorkflow === 'string'
