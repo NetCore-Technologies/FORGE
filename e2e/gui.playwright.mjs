@@ -75,7 +75,8 @@ try {
   page.on('response', (response) => {
     const url = new URL(response.url());
     const isExpectedSessionProbe = url.pathname === '/api/auth/me'
-      || /^\\/api\\/verification-runs\\/[0-9a-f-]{36}$/.test(url.pathname);
+      || (url.pathname.startsWith('/api/verification-runs/')
+        && /^[0-9a-f-]{36}$/.test(url.pathname.slice('/api/verification-runs/'.length)));
     if (url.pathname.startsWith('/api/') && response.status() === 401 && isExpectedSessionProbe) {
       expectedAuthUnauthorizedResponses.push(url.pathname);
     } else if (url.pathname.startsWith('/api/') && response.status() >= 400) {
