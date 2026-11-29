@@ -42,6 +42,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--timeout", type=int, default=120)
     run.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the execution")
     run.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
+    cancel = commands.add_parser("cancel", help="Request cancellation of an active verification run")
+    cancel.add_argument("run_id")
     traces = commands.add_parser("traces", help="List recent execution traces")
     traces.add_argument("--limit", type=int, default=20)
     trace = commands.add_parser("trace", help="Inspect one execution trace")
@@ -122,6 +124,8 @@ def main(argv: list[str] | None = None) -> int:
             output(result)
             if result.get("status") in ("failed", "cancelled", "error"):
                 return 1
+        elif args.command == "cancel":
+            output(client.cancel_run(args.run_id))
         elif args.command == "traces":
             output(client.traces(args.limit))
         elif args.command == "trace":
