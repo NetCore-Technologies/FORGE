@@ -124,6 +124,8 @@ jobs:
       - name: Build npm archive
         run: rm -rf -- dist && mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
       - name: Build Debian package and portable installer assets
+        env:
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
         shell: bash
         run: |
           set -euo pipefail
