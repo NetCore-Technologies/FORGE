@@ -471,3 +471,5 @@ export function createDeploymentPlan(projectRoot) {
     nextAction: 'Pass the blocked checks, configure the protected APT signing secret and key pins, then use the reviewed GitHub Release workflow.',
   };
 }
+
+export { createReleaseCandidatePlan, buildReleaseCandidate } from './candidate.js';
