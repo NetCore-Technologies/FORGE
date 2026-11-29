@@ -11,6 +11,8 @@
   execution evidence and software delivery controls into one developer platform.
 </p>
 
+<div align="center">
+
 [![Status](https://img.shields.io/badge/status-early--development-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/manit6752025/AXIOM-AI)
 [![Version](https://img.shields.io/badge/version-no--release-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/manit6752025/AXIOM-AI/releases)
 [![License](https://img.shields.io/badge/license-MIT-7c3aed?style=flat-square&labelColor=0f172a)](LICENSE)
