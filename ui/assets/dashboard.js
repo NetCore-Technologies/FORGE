@@ -1065,6 +1065,24 @@
     const readyCount = plan.checks.filter((item) => item.status === 'ready' || item.status === 'configured').length;
     const candidateReady = candidatePlan.ready;
     const candidates = history.candidates || [];
+    const targetMatrix = (plan.targets || []).map((target) => {
+      const stateLabel = target.status === 'ready' ? 'READY'
+        : target.status === 'pending' ? 'AWAITING APPROVAL / CONFIGURATION' : 'BLOCKED';
+      const detailRows = [
+        ...target.blockers.map((gate) => ({ ...gate, state: 'blocked' })),
+        ...target.pending.map((gate) => ({ ...gate, state: 'pending' })),
+      ].map((gate) => '<div class="readiness-row"><span class="readiness-mark '
+        + (gate.state === 'blocked' ? 'bad' : 'warning') + '">' + (gate.state === 'blocked' ? '×' : '…')
+        + '</span><div><strong>' + escapeHtml(gate.label) + '</strong><small>' + escapeHtml(gate.detail)
+        + '</small></div>' + badge(gate.state, gate.state.toUpperCase()) + '</div>').join('');
+      return '<article class="target-readiness-card"><div class="target-readiness-heading"><div><strong>'
+        + escapeHtml(target.name) + '</strong><small>' + escapeHtml(target.description) + '</small></div>'
+        + badge(target.status, stateLabel) + '</div><div class="target-readiness-score"><strong>'
+        + target.readyGateCount + '/' + target.gateCount + '</strong><span>local gates ready</span></div>'
+        + (detailRows ? '<div class="readiness-list">' + detailRows + '</div>'
+          : '<p class="panel-copy">All local gates are ready; publication still requires the protected human approval workflow.</p>')
+        + '<small class="muted">PREFLIGHT ONLY · NO PUBLISH · HUMAN APPROVAL REQUIRED</small></article>';
+    }).join('');
     const candidateHistory = candidates.length ? '<div class="candidate-history">' + candidates.map((candidate) => {
       const live = state.candidateVerifications[candidate.candidateId];
       const verification = live?.verification || candidate.lastVerification || null;
@@ -1109,6 +1127,7 @@
         + '<span class="muted">Runs npm pack with lifecycle scripts disabled; builds a Debian package on Linux when available. No signing, tag, upload or publication is performed.</span></div>')
       + panel('Recent local candidates', 'ARTIFACT HISTORY', candidateHistory)
       + '</div><div class="stack">'
+      + panel('Deployment target matrix', 'TARGET-SCOPED PREFLIGHT / NO PUBLISH', '<div class="target-readiness-grid">' + (targetMatrix || emptyState('No target gates available', 'The deployment engine did not return any target profiles.')) + '</div>')
       + panel('Release gate status', 'CONFIGURATION / HUMAN APPROVAL', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' || item.status === 'configured' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'configured' ? '◇' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
       + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive remains disabled until a protected Pages deployment publishes the verified archive key fingerprint and SHA-256 pin.</p></div></div><p class="panel-copy">Local candidate builds never change public repository metadata or bypass the signing workflow.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>')
       + panel('Rollback & promotion', 'RELEASE SAFETY', '<p class="panel-copy">A local candidate is unsigned and unpublished. Final promotion requires the reviewed signed tag, checksum/SBOM/provenance verification, a protected release approval, and an approved APT Pages deployment.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>') + '</div></section>';
