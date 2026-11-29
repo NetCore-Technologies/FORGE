@@ -27,7 +27,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge profiles run NAME [directory]` | Revalidate and execute a saved check pack with a trace |
 | `forge profiles delete NAME [directory]` | Delete a saved execution profile |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
-| `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
+| `forge config set KEY VALUE` | Update an allow-listed verification, resource-budget or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
 | `forge files list [directory]` | Browse permitted project folders and file metadata |
 | `forge files read PATH` | Read a bounded UTF-8 project text file |
@@ -79,11 +79,16 @@ Profiles are workspace-local, capped at 50 entries and persisted in `.forge/prof
 
 ## Configuration
 
-New workspaces use configuration schema version 2. Version 1 files remain readable; use `forge config migrate` to add the standard verification profile and bounded event-retention defaults without discarding existing project metadata. Migration is idempotent. Inspect the current configuration with `forge config show`.
+New workspaces use configuration schema version 2. Version 1 files remain readable; use `forge config migrate` to add the standard verification profile and bounded event-retention defaults without discarding existing project metadata. Migration is idempotent. Inspect the current configuration with `forge config show`. Project resource budgets cap parallel workers (1–8), each check's timeout (1–1800 seconds), captured output (1 KiB–16 MiB) and checks per run (1–500). The same limits are editable from Control Center → Settings and the Python SDK. Attempts to exceed a project's configured limit are rejected before a process starts.
 
 ```bash
 forge config show
 forge config migrate --json
+forge config set verification.resourceBudget.maxConcurrency 3
+forge config set verification.resourceBudget.maxCheckTimeoutSeconds 300
+forge config set verification.resourceBudget.maxOutputBytes 1048576
+forge config set verification.resourceBudget.maxChecksPerRun 100
+forge config show
 forge doctor
 ```
 
