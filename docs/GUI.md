@@ -54,9 +54,13 @@ The file explorer only reads regular, UTF-8 text files up to 512 KiB. It hides c
 
 A draft must be reviewed in the diff panel before saving. The save request includes the original SHA-256 and fails if the file changed after it was opened. The UI asks for a second confirmation before writing. Saves use an atomic replacement. The same file service is available through `forge files` and the Python SDK.
 
-## Local AI
+## Local inference and model evaluation
 
-When Ollama is available at `127.0.0.1:11434`, the assistant can answer prompts and review the currently selected safe text file. Requests are sent only to the local Ollama endpoint. The model's response is advisory; FORGE never applies model output or executes commands automatically.
+The AI workspace connects to Ollama at `127.0.0.1:11434` only. Model discovery and generation requests are pinned to loopback, reject redirects, use bounded request timeouts and limit response sizes. Inference results include elapsed time, prompt/generated token counts when provided by Ollama, model-load time and generated-token throughput.
+
+The Model Evaluation Lab runs a user-supplied dataset of up to 50 cases against a selected local model. Cases support exact, contains and starts-with matching, a configurable minimum pass score and a bounded concurrency of up to four requests. The report presents per-case outcomes, overall score, average and percentile latency, and a quality-gate verdict. Dataset fields are schema-validated; they cannot contain shell commands or execution instructions. Evaluation prompts and model responses are returned to the current authenticated browser session and are not written to FORGE's execution traces or evidence journal.
+
+Evaluation measures the response conditions expressed by the dataset; it is not a general measure of model intelligence, factuality or safety. Build representative datasets for the tasks you care about and review the cases and thresholds before using a score as a release signal. Model responses remain advisory. FORGE never applies model output or executes commands automatically.
 
 ## Encrypted credentials
 
