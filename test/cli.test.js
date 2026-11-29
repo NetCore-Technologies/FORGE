@@ -1105,3 +1105,36 @@ test('verify and execution engine CLI expose bounded concurrency settings', asyn
     f.cleanup();
   }
 });
+
+test('saved CLI execution profiles retain their validated worker limit when run', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'saved-parallel-cli-fixture',
+      version: '1.0.0',
+      scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main([
+      'profiles', 'save', 'parallel-checks', '.', '--profile', 'quick',
+      '--concurrency', '3', '--only', 'node:test', '--json',
+    ], { cwd: f.cwd, ...f.io }), 0);
+    const saved = JSON.parse(f.out.value.trim()).profile;
+    assert.equal(saved.concurrency, 3);
+
+    f.out.value = '';
+    f.err.value = '';
+    assert.equal(await main([
+      'profiles', 'run', 'parallel-checks', '.', '--json',
+    ], { cwd: f.cwd, ...f.io }), 0);
+    const run = JSON.parse(f.out.value.trim()).execution;
+    assert.equal(run.status, 'passed');
+    assert.equal(run.concurrency, 3);
+
+    f.out.value = '';
+    f.err.value = '';
+    assert.equal(await main(['profiles', 'list', '.', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(JSON.parse(f.out.value.trim()).profiles[0].concurrency, 3);
+  } finally {
+    f.cleanup();
+  }
+});
