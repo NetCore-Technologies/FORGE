@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mkdtempSync, readFileSync, rmSync, writeFileSync,
+  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,6 +14,12 @@ function fixture(script) {
     name: 'forge-gui-run-fixture',
     version: '1.0.0',
     scripts: { test: script },
+  }));
+  mkdirSync(path.join(root, '.forge'));
+  writeFileSync(path.join(root, '.forge', 'config.json'), JSON.stringify({
+    version: 2,
+    verification: { profile: 'standard' },
+    retention: { maxEvents: 5000 },
   }));
   return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
@@ -124,6 +130,29 @@ test('Control Center runs project checks and stores correlated evidence without 
       const { run: savedRun } = await savedRunResponse.json();
       assert.equal(savedRun.concurrency, 4);
       assert.equal((await waitForRun(request, origin, savedRun.id)).status, 'passed');
+      const initialBudget = await request(origin + '/api/resource-budget');
+      assert.equal(initialBudget.status, 200);
+      assert.equal((await initialBudget.json()).resourceBudget.maxConcurrency, 8);
+      const updatedBudget = await request(origin + '/api/resource-budget', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxConcurrency: 2, maxOutputBytes: 4096 }),
+      });
+      assert.equal(updatedBudget.status, 200);
+      assert.deepEqual((await updatedBudget.json()).resourceBudget, {
+        maxConcurrency: 2,
+        maxCheckTimeoutSeconds: 1800,
+        maxOutputBytes: 4096,
+        maxChecksPerRun: 500,
+      });
+      const overBudgetPlan = await request(origin + '/api/engine/plan?profile=quick&concurrency=3');
+      assert.equal(overBudgetPlan.status, 400);
+      const invalidBudget = await request(origin + '/api/resource-budget', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ maxConcurrency: 9 }),
+      });
+      assert.equal(invalidBudget.status, 400);
       const deploymentPlan = await (await request(origin + '/api/deployment/plan')).json();
       assert.equal(deploymentPlan.mode, 'preflight-only');
       assert.equal(deploymentPlan.publishPerformed, false);
