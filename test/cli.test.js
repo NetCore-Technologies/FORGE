@@ -709,7 +709,7 @@ test('GUI is loopback-only, requires a local account and protects authenticated 
     });
     const port = server.address().port;
     const baseUrl = 'http://127.0.0.1:' + port;
-    const setup = await apiFetch('/api/auth/setup', {
+    const setup = await fetch(baseUrl + '/api/auth/setup', {
       method: 'POST',
       headers: { Origin: baseUrl, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -730,7 +730,7 @@ test('GUI is loopback-only, requires a local account and protects authenticated 
         ...(options.method && options.method !== 'GET' ? { Origin: baseUrl } : {}),
       },
     });
-    const anonymous = await apiFetch('/api/overview');
+    const anonymous = await fetch(baseUrl + '/api/overview');
     assert.equal(anonymous.status, 401);
     const page = await fetch(baseUrl);
     assert.equal(page.status, 200);
