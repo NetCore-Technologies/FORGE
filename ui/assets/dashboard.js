@@ -95,6 +95,39 @@
     return payload;
   }
 
+
+  function downloadTextFile(filename, content, contentType = 'application/json') {
+    const blob = new Blob([content], { type: contentType + '; charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function exportTrace(id, format = 'json') {
+    const result = await api('/api/export/traces/' + encodeURIComponent(id) + '?format=' + encodeURIComponent(format));
+    downloadTextFile(result.filename, result.content, result.contentType);
+    notify('Execution trace exported as ' + format.toUpperCase() + '.');
+  }
+
+  async function exportCurrentPlan() {
+    const options = state.planner || { profile: 'standard', timeout: 120, retries: 0, concurrency: 1 };
+    const query = new URLSearchParams({
+      profile: options.profile || 'standard',
+      timeout: String(options.timeout || 120),
+      retries: String(options.retries || 0),
+      concurrency: String(options.concurrency || 1),
+    });
+    const result = await api('/api/export/plan?' + query.toString());
+    downloadTextFile(result.filename, result.content, result.contentType);
+    notify('Inferred execution plan exported.');
+  }
+
   function formatDate(value) {
     if (!value) return 'Not recorded';
     const date = new Date(value);
@@ -937,6 +970,7 @@
       detail.innerHTML = '<div class="trace-meta">' + badge(trace.status, trace.status.toUpperCase())
         + '<strong>' + escapeHtml(trace.traceId) + '</strong><small>Started ' + escapeHtml(formatDate(trace.startedAt)) + '</small></div>'
         + (trace.evaluation ? '<div class="score-inline"><strong>' + trace.evaluation.score + '/100</strong><span>' + escapeHtml(trace.evaluation.verdict) + '</span></div>' : '')
+        + '<div class="form-actions"><button type="button" class="button button-secondary button-small" data-action="export-trace" data-id="' + escapeHtml(trace.traceId) + '" data-format="json">EXPORT JSON</button><button type="button" class="button button-secondary button-small" data-action="export-trace" data-id="' + escapeHtml(trace.traceId) + '" data-format="csv">EXPORT CSV</button><button type="button" class="button button-secondary button-small" data-action="export-trace" data-id="' + escapeHtml(trace.traceId) + '" data-format="junit">EXPORT JUNIT</button></div>'
         + '<div class="event-stream">' + trace.events.map((event) => '<div class="event-row"><time>' + escapeHtml(new Date(event.timestamp).toLocaleTimeString()) + '</time><div><strong>' + escapeHtml(event.type) + '</strong><small>' + escapeHtml(JSON.stringify(event.data || {})) + '</small></div></div>').join('') + '</div>';
       detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (error) { notify(error.message, 'error'); }
@@ -1840,6 +1874,10 @@
         await openTrace(actionElement.dataset.id);
       } else if (action === 'compare-traces') {
         await compareTraceRuns();
+      } else if (action === 'export-trace') {
+        await exportTrace(actionElement.dataset.id, actionElement.dataset.format || 'json');
+      } else if (action === 'export-plan') {
+        await exportCurrentPlan();
       } else if (action === 'select-run') {
         state.activeRunId = actionElement.dataset.id;
         await renderExecution();
