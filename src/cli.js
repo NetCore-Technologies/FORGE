@@ -37,6 +37,7 @@ import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget } from './resource-budget.js';
+import { getProjectEnvironmentAllowlist, normalizeEnvironmentAllowlist } from './execution-environment.js';
 import { applyVerificationManifest } from './engine/manifest.js';
 import { selectVerificationSteps } from './verification-manifest.js';
 
@@ -417,7 +418,11 @@ function runConfig(projectRoot, positionals, flags, io) {
   const config = readJson(file, '.forge/config.json');
   if (action === 'show') {
     const display = config.version === 2
-      ? { ...config, verification: { ...config.verification, resourceBudget: getProjectResourceBudget(projectRoot) } }
+      ? { ...config, verification: {
+        ...config.verification,
+        resourceBudget: getProjectResourceBudget(projectRoot),
+        environmentAllowlist: getProjectEnvironmentAllowlist(projectRoot),
+      } }
       : config;
     writeJson(io, display);
     return 0;
@@ -426,7 +431,7 @@ function runConfig(projectRoot, positionals, flags, io) {
     const key = positionals.shift();
     const value = positionals.shift();
     if (positionals.length || typeof key !== 'string' || typeof value !== 'string') {
-      throw new Error('usage: forge config set <verification.profile|verification.resourceBudget.*|retention.maxEvents> <value>');
+      throw new Error('usage: forge config set <verification.profile|verification.environmentAllowlist|verification.resourceBudget.*|retention.maxEvents> <value>');
     }
     if (config.version !== 2) throw new Error('configuration must be schema version 2; run forge config migrate first');
     if (!config.verification || typeof config.verification !== 'object' || !config.retention || typeof config.retention !== 'object') {
@@ -439,6 +444,10 @@ function runConfig(projectRoot, positionals, flags, io) {
       }
       config.verification.profile = value;
       normalized = value;
+    } else if (key === 'verification.environmentAllowlist') {
+      const names = value.toLowerCase() === 'none' ? [] : value.split(',').map((name) => name.trim());
+      config.verification.environmentAllowlist = normalizeEnvironmentAllowlist(names);
+      normalized = config.verification.environmentAllowlist;
     } else if (key.startsWith('verification.resourceBudget.')) {
       const budgetKey = key.slice('verification.resourceBudget.'.length);
       const bounds = {
@@ -465,7 +474,7 @@ function runConfig(projectRoot, positionals, flags, io) {
       config.retention.maxEvents = count;
       normalized = count;
     } else {
-      throw new Error('unsupported configuration key; supported keys: verification.profile, verification.resourceBudget.maxConcurrency, verification.resourceBudget.maxCheckTimeoutSeconds, verification.resourceBudget.maxOutputBytes, verification.resourceBudget.maxChecksPerRun, retention.maxEvents');
+      throw new Error('unsupported configuration key; supported keys: verification.profile, verification.resourceBudget.maxConcurrency, verification.resourceBudget.maxCheckTimeoutSeconds, verification.resourceBudget.maxOutputBytes, verification.resourceBudget.maxChecksPerRun, verification.environmentAllowlist, retention.maxEvents');
     }
     writeJsonAtomic(file, config);
     const result = { command: 'config set', key, value: normalized, status: 'updated' };

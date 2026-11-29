@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { createVerificationEnvironment, redactExecutionSecrets } from './execution-environment.js';
 import { spawn as spawnProcess, spawnSync } from 'node:child_process';
 import { Buffer } from 'node:buffer';
 import { setTimeout as scheduleTimer, clearTimeout as clearScheduledTimer } from 'node:timers';
@@ -117,6 +118,7 @@ export function runVerificationPlan(steps, projectRoot, {
   if (typeof sleep !== 'function') throw new TypeError('sleep must be a function');
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
+  const executionEnvironment = createVerificationEnvironment(projectRoot, env);
   const emit = (event) => {
     if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
   };
@@ -134,7 +136,7 @@ export function runVerificationPlan(steps, projectRoot, {
       attempts += 1;
       result = spawn(step.command, step.args, {
         cwd: projectRoot,
-        env,
+        env: executionEnvironment,
         encoding: 'utf8',
         stdio: capture ? 'pipe' : 'inherit',
         timeout: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : step.timeoutMs || 120_000,
@@ -162,7 +164,7 @@ export function runVerificationPlan(steps, projectRoot, {
       attempts,
       retryCount: attempts - 1,
       error: result.error?.message,
-      output: capture ? `${result.stdout || ''}${result.stderr || ''}`.slice(-4000) : undefined,
+      output: capture ? redactExecutionSecrets(`${result.stdout || ''}${result.stderr || ''}`.slice(-4000), executionEnvironment) : undefined,
     };
     emit({
       type: 'verification.check.completed',
@@ -403,6 +405,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     }
   }
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
+  const executionEnvironment = createVerificationEnvironment(projectRoot, env);
 
   const emit = (event) => {
     if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
@@ -478,7 +481,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       }
       attempts += 1;
       result = await runVerificationChild(step, projectRoot, {
-        capture, env, timeoutMs: stepTimeout, signal, maxOutputBytes, killGraceMs, spawn,
+        capture, env: executionEnvironment, timeoutMs: stepTimeout, signal, maxOutputBytes, killGraceMs, spawn,
       });
       const transient = result.status === 'error' && ASYNC_TRANSIENT_SPAWN_ERRORS.has(result.errorCode);
       if (!transient || attempts > retryBudget || signal?.aborted) break;
@@ -506,7 +509,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       retryCount: attempts - 1,
       error: result.error,
       errorCode: result.errorCode,
-      output: result.output,
+      output: redactExecutionSecrets(result.output || '', executionEnvironment) || undefined,
     };
     results[index] = completed;
     emit({
