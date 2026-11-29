@@ -18,6 +18,7 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 - Evidence readers and writers use bounded, descriptor-based operations, an exclusive writer lock and atomic replacement when retention pruning is required.
 - Webhook HMAC-SHA256 verification operates on exact payload bytes and uses constant-time digest comparison.
 - Container image signing uses GitHub Actions OIDC keyless certificates; verification pins the exact publishing workflow identity and issuer, then checks the signed payload against the requested GHCR repository and immutable digest.
+- Downloaded release provenance is verified per artifact with GitHub CLI against the exact repository, release tag, signer workflow, SLSA v1 predicate, OIDC issuer and the SHA-256 digest of the downloaded bytes.
 - Secrets are read from environment variables and are not stored in event records.
 - Timestamped webhook deliveries use a persistent, descriptor-checked replay cache with an exclusive lock, bounded size and atomic replacement.
 - CI, CodeQL, dependency review and scheduled dependency audits complement manual review.
