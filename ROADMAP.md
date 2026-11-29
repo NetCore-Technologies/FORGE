@@ -60,7 +60,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0039 —** Release compatibility matrix
 - [x] **F0040 —** Cross-platform archive verification
 - [x] **F0041 —** Container digest promotion
-- [ ] **F0042 —** Container signature verification
+- [x] **F0042 —** Container signature verification
 - [ ] **F0043 —** Multi-architecture manifest validation
 - [ ] **F0044 —** Release SBOM vulnerability gate
 - [ ] **F0045 —** License policy release gate
