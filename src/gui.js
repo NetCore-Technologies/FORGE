@@ -481,7 +481,7 @@ export function createGuiServer(projectRoot) {
       return;
     }
     const pathname = requestUrl.pathname;
-    if (pathname === '/api/policy/evaluate') {
+    if (pathname === '/api/policy/evaluate' && (method === 'GET' || method === 'HEAD')) {
       try {
         const tool = requestUrl.searchParams.get('tool') || '';
         if (tool.length > 128) throw new Error('tool identifier must be no longer than 128 characters');
@@ -503,7 +503,7 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    if (pathname === '/api/overview') {
+    if (pathname === '/api/overview' && (method === 'GET' || method === 'HEAD')) {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
       return;
     }
