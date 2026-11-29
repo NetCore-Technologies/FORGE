@@ -194,12 +194,14 @@ try {
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
   assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 62);
   await page.locator('#roadmap-search').fill('F0136');
+  await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1 of 1'));
   await page.locator('[data-feature-id="F0136"]').waitFor();
   assert.equal(await page.locator('.roadmap-feature').count(), 1);
   assert.match(await page.locator('[data-feature-id="F0136"]').innerText(), /Java Maven test adapter/);
   await page.locator('#roadmap-status').selectOption('planned');
   await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('0 of 0'));
   await page.locator('[data-action="reset-roadmap"]').click();
+  await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1000 of 1000'));
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
 
   // The local encrypted credential vault requires owner re-authentication for every operation.
