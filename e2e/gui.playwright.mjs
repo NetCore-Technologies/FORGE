@@ -17,18 +17,35 @@ async function existingRunIds(page) {
 }
 
 async function waitForAdditionalTerminalRun(page, previousIds) {
-  const runHandle = await page.waitForFunction(async (knownIds) => {
-    const response = await fetch('/api/verification-runs', { cache: 'no-store' });
-    if (!response.ok) return null;
-    const payload = await response.json();
-    const completed = (payload.runs || []).find((run) => (
-      !knownIds.includes(run.id)
-      && ['passed', 'failed', 'cancelled', 'error'].includes(run.status)
-      && typeof run.traceId === 'string'
-    ));
-    return completed || null;
-  }, previousIds, { timeout: 30000 });
-  return runHandle.jsonValue();
+  const deadline = Date.now() + 30000;
+  let lastObserved = [];
+  while (Date.now() < deadline) {
+    const snapshot = await page.evaluate(async (knownIds) => {
+      const response = await fetch('/api/verification-runs', { cache: 'no-store' });
+      if (!response.ok) return { error: 'HTTP ' + response.status, runs: [] };
+      const payload = await response.json();
+      const runs = Array.isArray(payload.runs) ? payload.runs : [];
+      const completed = runs.find((run) => (
+        !knownIds.includes(run.id)
+        && ['passed', 'failed', 'cancelled', 'error'].includes(run.status)
+        && typeof run.traceId === 'string'
+      ));
+      return {
+        completed: completed || null,
+        runs: runs.slice(0, 5).map((run) => ({
+          id: run.id,
+          status: run.status,
+          traceId: run.traceId || null,
+          completedAt: run.completedAt || null,
+        })),
+      };
+    }, previousIds);
+    lastObserved = snapshot.runs || [];
+    if (snapshot.completed) return snapshot.completed;
+    await page.waitForTimeout(250);
+  }
+  throw new Error('No new terminal execution appeared within 30 seconds. Last observed runs: '
+    + JSON.stringify(lastObserved));
 }
 
 const authDirectory = path.join(project, '.forge-control-center-auth');
