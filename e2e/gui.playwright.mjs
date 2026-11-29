@@ -119,7 +119,7 @@ try {
     const badges = [...document.querySelectorAll('.run-overview .status-badge')];
     return badges.some((badge) => badge.textContent.trim().toLowerCase() === 'passed');
   }, null, { timeout: 20000 });
-  assert.match(await page.locator('.run-overview').innerText(), /script:test/);
+  assert.match(await page.locator('.run-overview').innerText(), /Project script: test/);
 
   // Planner execution uses native project checks and persists an inspectable trace.
   await page.locator('a[data-route="/planner"]').click();
