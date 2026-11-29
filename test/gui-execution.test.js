@@ -27,7 +27,7 @@ async function withServer(projectRoot, callback) {
   });
   const address = server.address();
   const origin = 'http://127.0.0.1:' + address.port;
-  const setup = await request(origin + '/api/auth/setup', {
+  const setup = await fetch(origin + '/api/auth/setup', {
     method: 'POST',
     headers: { Origin: origin, 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -67,7 +67,7 @@ test('Control Center runs project checks and stores correlated evidence without 
   const f = fixture('node -e "process.exit(0)"');
   try {
     await withServer(f.root, async ({ origin, request }) => {
-      const response = await fetch(origin + '/api/verification-runs', {
+      const response = await request(origin + '/api/verification-runs', {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' },
         body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30, retries: 0 }),
@@ -90,20 +90,20 @@ test('Control Center runs project checks and stores correlated evidence without 
       assert.equal(events[0].correlationId, accepted.id);
       assert.equal(completed.traceId, accepted.id);
       assert.equal(completed.evaluation.qualityGate, true);
-      const traceResponse = await fetch(origin + '/api/traces/' + accepted.id);
+      const traceResponse = await request(origin + '/api/traces/' + accepted.id);
       assert.equal(traceResponse.status, 200);
       const tracePayload = await traceResponse.json();
       assert.equal(tracePayload.trace.status, 'passed');
       assert.equal(tracePayload.trace.evaluation.score, 100);
-      const traceIndex = await (await fetch(origin + '/api/traces?limit=5')).json();
+      const traceIndex = await (await request(origin + '/api/traces?limit=5')).json();
       assert.equal(traceIndex.traces[0].traceId, accepted.id);
-      const enginePlan = await (await fetch(origin + '/api/engine/plan?profile=quick')).json();
+      const enginePlan = await (await request(origin + '/api/engine/plan?profile=quick')).json();
       assert.equal(enginePlan.engine, 'FORGE Execution Engine');
       assert.ok(enginePlan.stages.some((stage) => stage.id === 'trace'));
-      const deploymentPlan = await (await fetch(origin + '/api/deployment/plan')).json();
+      const deploymentPlan = await (await request(origin + '/api/deployment/plan')).json();
       assert.equal(deploymentPlan.mode, 'preflight-only');
       assert.equal(deploymentPlan.publishPerformed, false);
-      const overview = await (await fetch(origin + '/api/overview')).json();
+      const overview = await (await request(origin + '/api/overview')).json();
       assert.equal(overview.verification.status, 'passed');
     });
   } finally {
@@ -114,23 +114,23 @@ test('Control Center runs project checks and stores correlated evidence without 
 test('Control Center rejects cross-origin, origin-less and non-JSON execution requests', async () => {
   const f = fixture('node -e "process.exit(0)"');
   try {
-    await withServer(f.root, async ({ origin }) => {
+    await withServer(f.root, async ({ origin, request }) => {
       const payload = JSON.stringify({ profile: 'quick' });
-      const withoutOrigin = await fetch(origin + '/api/verification-runs', {
+      const withoutOrigin = await request(origin + '/api/verification-runs', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload,
       });
       assert.equal(withoutOrigin.status, 403);
-      const crossOrigin = await fetch(origin + '/api/verification-runs', {
+      const crossOrigin = await request(origin + '/api/verification-runs', {
         method: 'POST',
         headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
         body: payload,
       });
       assert.equal(crossOrigin.status, 403);
-      const nonJson = await fetch(origin + '/api/verification-runs', {
+      const nonJson = await request(origin + '/api/verification-runs', {
         method: 'POST', headers: { Origin: origin, 'Content-Type': 'text/plain' }, body: payload,
       });
       assert.equal(nonJson.status, 415);
-      const invalid = await fetch(origin + '/api/verification-runs', {
+      const invalid = await request(origin + '/api/verification-runs', {
         method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
         body: JSON.stringify({ profile: 'unbounded', shell: 'arbitrary command' }),
       });
@@ -146,16 +146,16 @@ test('Control Center prevents concurrent runs and cancels the active child proce
   try {
     await withServer(f.root, async ({ origin }) => {
       const headers = { Origin: origin, 'Content-Type': 'application/json' };
-      const start = await fetch(origin + '/api/verification-runs', {
+      const start = await request(origin + '/api/verification-runs', {
         method: 'POST', headers, body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30 }),
       });
       assert.equal(start.status, 202);
       const { run } = await start.json();
-      const duplicate = await fetch(origin + '/api/verification-runs', {
+      const duplicate = await request(origin + '/api/verification-runs', {
         method: 'POST', headers, body: JSON.stringify({ profile: 'quick' }),
       });
       assert.equal(duplicate.status, 409);
-      const cancel = await fetch(origin + '/api/verification-runs/' + run.id + '/cancel', {
+      const cancel = await request(origin + '/api/verification-runs/' + run.id + '/cancel', {
         method: 'POST', headers,
       });
       assert.equal(cancel.status, 202);
