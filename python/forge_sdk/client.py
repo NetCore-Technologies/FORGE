@@ -429,6 +429,8 @@ class ForgeClient:
             selected = [item["name"] for item in plan.get("checks", [])]
         if not selected:
             raise ValueError("The selected base profile discovered no checks to save.")
+        if len(selected) > 100:
+            raise ValueError("a saved execution profile can include at most 100 checks.")
         if any(not isinstance(check, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,127}", check)
                for check in selected):
             raise ValueError("each saved check must be a safe discovered check identifier.")
