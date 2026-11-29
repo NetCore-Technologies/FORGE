@@ -603,7 +603,8 @@ export function createGuiServer(projectRoot, options = {}) {
     }
 
     const session = auth.getUser(request.headers.cookie);
-    if (pathname.startsWith('/api/') && !session) {
+    if (pathname.startsWith('/api/') && !session
+      && !(pathname === '/api/workspace/browse' && !auth.isConfigured())) {
       send(response, method, 401, 'application/json; charset=utf-8', JSON.stringify({
         error: 'Sign in to the local FORGE Control Center to continue.',
         authenticationRequired: true,
@@ -613,6 +614,62 @@ export function createGuiServer(projectRoot, options = {}) {
     if (session) {
       const refreshed = auth.refreshCookie(request.headers.cookie);
       if (refreshed) response.setHeader('Set-Cookie', refreshed);
+    }
+    if (pathname === '/api/workspace/browse' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const requestedPath = requestUrl.searchParams.get('path') || auth.getSettings().workspacePath;
+        if (!requestedPath || requestedPath.length > 4096) {
+          throw requestError(400, 'Choose a valid absolute directory path.');
+        }
+        const selected = path.resolve(requestedPath);
+        const selectedInfo = lstatSync(selected);
+        if (selectedInfo.isSymbolicLink() || !selectedInfo.isDirectory()) {
+          throw requestError(400, 'The selected path must be an existing directory, not a symbolic link.');
+        }
+        const canonical = realpathSync(selected);
+        let home = null;
+        if (!session) {
+          if (auth.isConfigured()) throw requestError(401, 'Sign in to browse workspace folders.');
+          home = realpathSync(os.homedir());
+          const relative = path.relative(home, canonical);
+          if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+            throw requestError(403, 'First-time setup can browse folders inside your home directory only.');
+          }
+        }
+        const directories = readdirSync(canonical, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory()
+            && !['.git', '.cache', 'node_modules'].includes(entry.name))
+          .map((entry) => {
+            const child = path.join(canonical, entry.name);
+            try {
+              const info = lstatSync(child);
+              if (info.isSymbolicLink() || !info.isDirectory()) return null;
+              return { name: entry.name, path: child };
+            } catch {
+              return null;
+            }
+          })
+          .filter(Boolean)
+          .sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }))
+          .slice(0, 150);
+        const parentCandidate = path.dirname(canonical);
+        const parent = parentCandidate === canonical ? null
+          : !session && parentCandidate !== home
+            && (path.relative(home, parentCandidate) === '..'
+              || path.relative(home, parentCandidate).startsWith('..' + path.sep))
+            ? null : parentCandidate;
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          path: canonical,
+          parent,
+          directories,
+        }));
+      } catch (cause) {
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
     }
     if (pathname === '/api/auth/me' && (method === 'GET' || method === 'HEAD')) {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
