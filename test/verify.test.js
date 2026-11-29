@@ -108,6 +108,45 @@ test('verification retries only transient process-start errors and records attem
   } finally { f.cleanup(); }
 });
 
+test('synchronous retry backoff uses an injectable bounded random source', () => {
+  const f = fixture();
+  try {
+    let calls = 0;
+    let randomCalls = 0;
+    const result = runVerificationPlan([{
+      name: 'node:retry', command: process.execPath, args: [],
+    }], f.root, {
+      retries: 1,
+      retryDelayMs: 0,
+      random: () => { randomCalls += 1; return 0.25; },
+      spawn: () => {
+        calls += 1;
+        if (calls === 1) {
+          const error = new Error('temporary process table exhaustion');
+          error.code = 'EAGAIN';
+          return { error, status: null, signal: null, stdout: '', stderr: '' };
+        }
+        return { error: undefined, status: 0, signal: null, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result[0].status, 'passed');
+    assert.equal(randomCalls, 1);
+
+    assert.throws(() => runVerificationPlan([{
+      name: 'node:invalid-random', command: process.execPath, args: [],
+    }], f.root, {
+      retries: 1,
+      retryDelayMs: 0,
+      random: () => 1,
+      spawn: () => {
+        const error = new Error('temporary process table exhaustion');
+        error.code = 'EAGAIN';
+        return { error, status: null, signal: null, stdout: '', stderr: '' };
+      },
+    }), /random must return a number in the range/);
+  } finally { f.cleanup(); }
+});
+
 test('verification never retries ordinary command failures or timeouts', () => {
   const f = fixture();
   try {
