@@ -282,8 +282,8 @@ const WORKSPACE_MAX_EDIT_BYTES = 512 * 1024;
 function isSensitiveWorkspaceName(name) {
   const lower = String(name).toLowerCase();
   return lower === '.env' || lower.startsWith('.env.')
-    || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519', 'credentials', 'secrets'].includes(lower)
-    || /(^|[._-])(private[-_]?key|access[-_]?token|client[-_]?secret)([._-]|$)/i.test(lower)
+    || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519'].includes(lower)
+    || /(^|[._-])(secret|secrets|token|tokens|credential|credentials|private[-_]?key|access[-_]?token|client[-_]?secret)([._-]|$)/i.test(lower)
     || /\.(pem|key|p12|pfx|keystore)$/i.test(lower);
 }
 
