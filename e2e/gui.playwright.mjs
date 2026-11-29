@@ -7,6 +7,26 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 const project = await mkdtemp(path.join(os.tmpdir(), 'forge-browser-e2e-'));
+async function existingTraceIds(page) {
+  return page.evaluate(async () => {
+    const response = await fetch('/api/traces?limit=100', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Unable to inspect persisted execution traces.');
+    const payload = await response.json();
+    return (payload.traces || []).map((trace) => trace.traceId);
+  });
+}
+
+async function waitForAdditionalPassedTrace(page, previousIds) {
+  await page.waitForFunction(async (knownIds) => {
+    const response = await fetch('/api/traces?limit=100', { cache: 'no-store' });
+    if (!response.ok) return false;
+    const payload = await response.json();
+    return (payload.traces || []).some((trace) => (
+      !knownIds.includes(trace.traceId) && trace.status === 'passed'
+    ));
+  }, previousIds, { timeout: 30000 });
+}
+
 const authDirectory = path.join(project, '.forge-control-center-auth');
 await mkdir(path.join(project, '.forge'), { recursive: true });
 await writeFile(path.join(project, 'package.json'), JSON.stringify({
@@ -199,12 +219,10 @@ try {
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
+  const tracesBeforeFirstPlannerRun = await existingTraceIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
-  await page.waitForFunction(() => {
-    const status = document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase();
-    return status === 'passed' || status === 'failed' || status === 'error';
-  }, null, { timeout: 20000 });
+  await waitForAdditionalPassedTrace(page, tracesBeforeFirstPlannerRun);
   assert.equal(
     (await page.locator('.run-overview .status-badge').first().textContent()).trim().toLowerCase(),
     'passed',
@@ -217,11 +235,10 @@ try {
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
+  const tracesBeforeSecondPlannerRun = await existingTraceIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
-  await page.waitForFunction(() => (
-    document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase() === 'passed'
-  ), null, { timeout: 20000 });
+  await waitForAdditionalPassedTrace(page, tracesBeforeSecondPlannerRun);
 
   await page.locator('a[data-route="/traces"]').click();
   await page.locator('.trace-row').first().waitFor();
