@@ -1237,7 +1237,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/ai/status' && (method === 'GET' || method === 'HEAD')) {
       try {
-        const controller = new AbortController();
+        const controller = new globalThis.AbortController();
         const timeout = setTimeout(() => controller.abort(), 1600);
         try {
           const result = await fetch('http://127.0.0.1:11434/api/tags', {
@@ -1258,7 +1258,7 @@ export function createGuiServer(projectRoot, options = {}) {
             models,
           }));
         } finally {
-          clearTimeout(timeout);
+          globalThis.clearTimeout(timeout);
         }
       } catch (cause) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
