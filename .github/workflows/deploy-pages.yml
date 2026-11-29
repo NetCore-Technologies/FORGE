@@ -55,9 +55,9 @@ jobs:
               exit 1
             fi
             FORGE_RELEASE_TAG="${release_tags[0]}"
-            printf 'FORGE_RELEASE_TAG=%s\\n' "$FORGE_RELEASE_TAG" >> "$GITHUB_ENV"
+            printf 'FORGE_RELEASE_TAG=%s\n' "$FORGE_RELEASE_TAG" >> "$GITHUB_ENV"
           fi
-          [[ "$FORGE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$ ]] || {
+          [[ "$FORGE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || {
             echo "::error::APT deployment requires an exact semantic-version release tag." >&2
             exit 1
           }
@@ -145,7 +145,7 @@ jobs:
             component: 'main',
             architectures: ['amd64', 'arm64', 'all']
           };
-          fs.writeFileSync('Website/apt/key-info.json', JSON.stringify(metadata, null, 2) + '\\n', { mode: 0o644 });
+          fs.writeFileSync('Website/apt/key-info.json', JSON.stringify(metadata, null, 2) + '\n', { mode: 0o644 });
           NODE
           node - "$key_sha256" "$expected" <<'NODE'
           const fs = require('node:fs');
