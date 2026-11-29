@@ -327,7 +327,7 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
     || !signing.includes('cosign sign --yes')
     || !signatureVerification.includes(digestOutput)
     || !signatureVerification.includes('node scripts/verify-container-signature.js')) {
-    errors.push('Container signatures must sign and verify the exact immutable build digest with the pinned GitHub OIDC workflow before alias promotion.');
+    errors.push('Container signature steps must sign and verify the exact digest from the immutable build output with the pinned GitHub OIDC workflow before alias promotion.');
   }
   if (buildIndex < 0 || promotionIndex <= buildIndex
     || !promotion.includes("if: github.ref_type == 'tag'")
