@@ -222,6 +222,9 @@ class ForgeClientTests(unittest.TestCase):
             {"max_score_drop": 101},
             {"max_runtime_increase_percent": 10001},
             {"max_score_drop": True},
+            {"max_regressions": "1"},
+            {"max_score_drop": 1.5},
+            {"max_runtime_increase_percent": "100"},
         )
         for options in invalid:
             with self.subTest(options=options):
