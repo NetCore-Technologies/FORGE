@@ -292,3 +292,30 @@ test('saved workspace survives a server restart while old browser sessions are r
     rmSync(second, { recursive: true, force: true });
   }
 });
+test('authenticated owner profile updates persist and refresh the active browser session', async () => {
+  const f = fixture();
+  try {
+    await withServer(f.root, async ({ origin, request }) => {
+      const updated = await request(origin + '/api/auth/profile', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ displayName: 'New Local Owner Name' }),
+      });
+      assert.equal(updated.status, 200);
+      assert.equal((await updated.json()).user.displayName, 'New Local Owner Name');
+
+      const me = await request(origin + '/api/auth/me');
+      assert.equal(me.status, 200);
+      assert.equal((await me.json()).user.displayName, 'New Local Owner Name');
+
+      const unsupported = await request(origin + '/api/auth/profile', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'someone-else' }),
+      });
+      assert.equal(unsupported.status, 400);
+    });
+  } finally {
+    f.cleanup();
+  }
+});
