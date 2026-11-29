@@ -2,6 +2,12 @@ import { sanitizeDiagnosticText, summarizeExecutionTrace } from './trace-analysi
 
 const FORMATS = new Set(['json', 'csv', 'junit']);
 const MAX_EXPORT_BYTES = 2 * 1024 * 1024;
+const RESOURCE_BUDGET_KEYS = [
+  'maxConcurrency',
+  'maxCheckTimeoutSeconds',
+  'maxOutputBytes',
+  'maxChecksPerRun',
+];
 
 function boundedExport(value) {
   if (Buffer.byteLength(value, 'utf8') > MAX_EXPORT_BYTES) {
@@ -15,9 +21,16 @@ function safeText(value, maximum = 512) {
   return value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, maximum);
 }
 
+function safeResourceBudget(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(RESOURCE_BUDGET_KEYS
+    .filter((key) => Number.isSafeInteger(value[key]) && value[key] >= 1)
+    .map((key) => [key, value[key]]));
+}
+
 function csv(value) {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[\\s]*[=+@]/.test(text) || /^[\\s]*-[A-Za-z]/.test(text)) text = "'" + text;
+  if (/^\s*[=+@]/.test(text) || /^\s*-[A-Za-z]/.test(text)) text = "'" + text;
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
@@ -46,8 +59,8 @@ export function serializeExecutionPlan(plan) {
     timeoutSeconds: Number.isSafeInteger(plan.timeoutSeconds) ? plan.timeoutSeconds : null,
     retries: Number.isSafeInteger(plan.retries) ? plan.retries : null,
     concurrency: Number.isSafeInteger(plan.concurrency) ? plan.concurrency : 1,
-    resourceBudget: plan.resourceBudget && typeof plan.resourceBudget === 'object' ? plan.resourceBudget : {},
-    stages: plan.stages.map((stage) => ({
+    resourceBudget: safeResourceBudget(plan.resourceBudget),
+    stages: plan.stages.slice(0, 32).map((stage) => ({
       id: safeText(stage?.id, 48),
       label: safeText(stage?.label, 120),
       mode: safeText(stage?.mode, 48),
@@ -56,7 +69,9 @@ export function serializeExecutionPlan(plan) {
       name: safeText(check?.name, 128),
       adapter: safeText(check?.adapter, 64),
       command: sanitizeDiagnosticText(safeText(check?.command, 2048), 2048),
-      args: Array.isArray(check?.args) ? check.args.slice(0, 100).map((arg) => sanitizeDiagnosticText(safeText(String(arg), 2048), 2048)) : [],
+      args: Array.isArray(check?.args)
+        ? check.args.slice(0, 100).map((arg) => sanitizeDiagnosticText(safeText(String(arg), 2048), 2048))
+        : [],
       timeoutMs: Number.isSafeInteger(check?.timeoutMs) ? check.timeoutMs : null,
       retryBudget: Number.isSafeInteger(check?.retryBudget) ? check.retryBudget : null,
     })),
@@ -68,7 +83,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
   if (!FORMATS.has(format)) throw new TypeError('Trace export format must be json, csv or junit.');
   const { summary, checks } = traceChecks(trace);
   if (format === 'json') {
-    return JSON.stringify({
+    return boundedExport(JSON.stringify({
       schemaVersion: 1,
       type: 'forge.execution-result',
       exportedAt: new Date().toISOString(),
@@ -84,7 +99,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
       checks,
       failedChecks: summary.failedChecks,
       recommendations: summary.recommendations,
-    }, null, 2) + '\n';
+    }, null, 2) + '\n');
   }
   if (format === 'csv') {
     const headers = ['traceId', 'check', 'status', 'durationMs', 'attempts', 'retryCount', 'exitCode', 'errorCode'];
@@ -112,7 +127,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
     }
     return '  <testcase ' + identity + '/>';
   }).join('\n');
-  return [
+  return boundedExport([
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<testsuite name="FORGE execution" id="' + xml(summary.traceId) + '" tests="' + checks.length
       + '" failures="' + failures + '" errors="' + errors + '" skipped="' + skipped
@@ -120,5 +135,5 @@ export function serializeExecutionTrace(trace, format = 'json') {
     cases,
     '</testsuite>',
     '',
-  ].join('\n');
+  ].join('\n'));
 }
