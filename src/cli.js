@@ -581,6 +581,8 @@ function runBackends(projectRoot, flags, io) {
       args: step.args,
       shell: step.shell,
       timeoutMs: step.timeoutMs,
+      ...(step.dependsOn?.length ? { dependsOn: [...step.dependsOn] } : {}),
+      ...(step.runWhen ? { runWhen: { ...step.runWhen } } : {}),
     });
   }
   const backends = [...groups.values()];
@@ -590,6 +592,7 @@ function runBackends(projectRoot, flags, io) {
     profile,
     backendCount: backends.length,
     checkCount: plan.steps.length,
+    manifest: { applied: manifest.applied, path: manifest.path, checkCount: plan.steps.length },
     backends,
   };
   if (flags.json) {
@@ -791,6 +794,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
     status: cancelled ? 'cancelled' : passed ? 'passed' : 'failed', durationMs: Date.now() - started,
+    manifest: { applied: manifest.applied, path: manifest.path, checkCount: plan.steps.length },
     selectedChecks: selectedNames,
     prerequisiteChecks: selectedNames
       ? selectedSteps.filter((step) => !selectedNames.includes(step.name)).map((step) => step.name)
