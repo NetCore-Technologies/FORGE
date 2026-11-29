@@ -1,90 +1,114 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1112"><meta name="description" content="FORGE local developer Control Center"><title>FORGE Control Center</title><link rel="stylesheet" href="/assets/dashboard.css"><script src="/assets/dashboard.js" defer></script></head>
+<html lang="en" data-theme="evening">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#09110f">
+  <meta name="description" content="FORGE local developer Control Center">
+  <title>FORGE Control Center</title>
+  <link rel="icon" href="/assets/forge-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script src="/assets/dashboard.js" defer></script>
+</head>
 <body>
-<div class="ambient"><i></i><i></i></div>
-<a class="skip-link" href="#overview">Skip to workspace</a>
-<aside class="sidebar">
-  <a class="brand" href="#overview" aria-label="FORGE Control Center home"><span class="mark"><img src="/assets/forge-mark.svg" alt=""></span><span>FORGE<small>CONTROL CENTER</small></span></a>
-  <div class="side-label">WORKSPACE</div>
-  <nav aria-label="Workspace navigation">
-    <a class="active" href="#overview" data-nav="overview"><span>◈</span> Overview</a>
-    <a href="#readiness" data-nav="readiness"><span>◎</span> Readiness</a>
-    <a href="#planner" data-nav="planner"><span>⌁</span> Verify planner</a>
-    <a href="#engine" data-nav="engine"><span>⌘</span> Execution engine</a>
-    <a href="#policy" data-nav="policy"><span>◇</span> Guardrails</a>
-    <a href="#activity" data-nav="activity"><span>↳</span> Activity</a>
-    <a href="#commands" data-nav="commands"><span>›_</span> CLI commands</a>
-    <a href="#installations" data-nav="installations"><span>↓</span> Installations</a>
-  </nav>
-  <div class="side-bottom"><span class="live-dot"></span><b>LOCAL SESSION</b><small>Loopback only · read-only</small><p>FORGE / 0.1.x<br>NETCORE TECHNOLOGIES</p></div>
-</aside>
-<main id="overview" class="main">
-<header class="topbar"><div class="breadcrumbs">WORKSPACE <i>/</i> <b id="breadcrumb-current">OVERVIEW</b></div><div class="topbar-actions"><span class="connection"><i></i> LOCAL CONNECTION</span><span id="last-refresh" class="last-refresh">NOT YET SYNCED</span><button id="refresh" type="button" aria-label="Refresh dashboard" title="Refresh workspace">↻</button></div></header>
-<section class="welcome"><div class="welcome-copy"><div class="eyebrow"><i class="live-dot"></i> DEVELOPER WORKBENCH / LOCAL MODE</div><h1>Good work starts<br><span>with a clear view.</span></h1><p>One workspace for repository health, safe verification planning, automation policy and execution evidence. Your project stays on your machine.</p><div class="welcome-actions"><a href="#planner" class="primary-action">Preview verification <span>↗</span></a><a href="#readiness" class="secondary-action">Inspect workspace</a></div></div><div class="orb" aria-hidden="true"><i></i><i></i><i></i><b>F</b></div></section>
-<section class="project"><div class="project-info"><div class="project-mark"><img src="/assets/forge-mark.svg" alt=""></div><div class="project-name"><small>ACTIVE PROJECT</small><h2 id="project-name">Loading workspace…</h2><p id="project-path">Reading local project metadata</p></div></div><div class="project-meta"><small>VERSION <b id="project-version">—</b></small><small>RUNTIME <b id="runtime-version">—</b></small><small>PLATFORM <b id="runtime-platform">—</b></small></div></section>
-<section class="metrics">
-<article><small>REPOSITORY READINESS</small><strong id="ready-count">—</strong><p id="ready-label">Checks ready</p><div class="meter"><i id="ready-meter"></i></div></article>
-<article><small>RECOMMENDATIONS</small><strong id="warn-count">—</strong><p>Items to review in this workspace</p><div class="meter warm"><i id="warn-meter"></i></div></article>
-<article><small>TOOL POLICY</small><strong class="word" id="policy-default">—</strong><p id="policy-summary">Local policy state</p><em id="policy-status">DEFAULT DENY</em></article>
-<article><small>PROJECT SCRIPTS</small><strong id="script-count">—</strong><p id="dependency-count">Runtime dependencies</p><em>LOCAL EXECUTION</em></article>
-<article class="verification-metric"><small>LATEST VERIFICATION</small><strong class="word" id="verification-status">—</strong><p id="verification-detail">No verification run recorded</p><em id="verification-profile">AWAITING FIRST RUN</em></article>
-</section>
-<section class="panels">
-<article class="panel toolchain-panel"><header><div class="eyebrow">05 / LANGUAGES & TOOLCHAINS</div><h2>Detected environments</h2><p>Project manifests and source-file types across supported languages. No dependencies are installed or scripts executed.</p></header>
-<div class="language-tools" role="search" aria-label="Filter detected languages">
-<label for="language-search">SEARCH LANGUAGES<input id="language-search" type="search" maxlength="40" placeholder="Python, Java, TypeScript…" autocomplete="off"></label>
-<label for="language-group">LANGUAGE GROUP<select id="language-group"><option value="all">All groups</option><option value="compiled">Compiled & JVM</option><option value="scripting">Scripting</option><option value="web">Web & markup</option><option value="data">Data & query</option><option value="other">Other</option></select></label>
-<button id="language-reset" type="button">RESET FILTERS</button>
-</div>
-<p class="language-count" id="language-count" role="status" aria-live="polite">Waiting for workspace scan…</p>
-<div id="toolchains" class="checks"><p>Detecting project manifests…</p></div></article>
-<article class="panel"><header><div class="eyebrow">06 / SOURCE CONTROL</div><h2>Git workspace</h2><p>Branch and working-tree metadata from the local repository.</p></header><div class="policy-graphic"><div>BRANCH<strong id="git-branch">—</strong></div><span id="git-state">CHECKING…</span></div></article>
-<article class="panel" id="readiness"><header><div class="eyebrow">01 / PROJECT HEALTH</div><h2>Repository readiness</h2><p>Local file checks only. No scripts are executed.</p></header><div id="checks" class="checks"><p>Loading repository checks…</p></div><footer><span id="checked-at">Updated —</span><button id="refresh-checks" type="button">Refresh checks ↗</button></footer></article>
-<article class="panel policy" id="policy"><div class="eyebrow">02 / AUTOMATION GUARDRAILS</div><h2>Explicit by design.</h2><p>Policy defaults to deny. FORGE explains decisions, but this view does not intercept tools or sandbox processes.</p><div class="policy-graphic"><div>POLICY<strong id="policy-center">DENY</strong></div><span>ALLOW <b id="allow-count">0</b></span><span>DENY <b id="deny-count">0</b></span></div><div class="policy-rules"><section><h3>ALLOW RULES <span id="allow-rules-count">0</span></h3><div id="allow-rules" class="rule-list"><small>No explicit allow rules</small></div></section><section><h3>DENY RULES <span id="deny-rules-count">0</span></h3><div id="deny-rules" class="rule-list"><small>No explicit deny rules</small></div></section></div><div class="policy-playground"><div><strong>POLICY PLAYGROUND</strong><small>Test a tool name against the current workspace policy.</small></div><div class="policy-evaluator"><label for="policy-tool">TOOL IDENTIFIER</label><div class="policy-input-row"><input id="policy-tool" type="text" value="filesystem.read" maxlength="128" spellcheck="false" autocomplete="off" aria-label="Tool identifier to evaluate"><button id="policy-evaluate" type="button">EVALUATE ↗</button></div></div><div id="policy-result" class="policy-result" role="status" aria-live="polite"><span>READY</span><small>Evaluation is local and read-only.</small></div></div><div class="policy-config"><span>DEFAULT PROFILE <b id="configured-profile">STANDARD</b></span><span>EVENT RETENTION <b id="configured-retention">5,000</b></span></div><small>Manage rules and settings with the FORGE CLI.</small><a href="#commands">Open policy commands ↗</a></article>
-<article class="panel activity-panel" id="activity"><header><div class="eyebrow">03 / EXECUTION EVIDENCE</div><h2>Recent activity</h2><p>Local records with correlation IDs. Raw output, secrets and webhook bodies are not displayed.</p></header><div class="activity-tools"><label><span>Event type</span><select id="activity-filter" aria-label="Filter activity"><option value="all">All events</option><option value="verification">Verification</option><option value="guard-decision">Guard decisions</option><option value="policy-update">Policy updates</option><option value="webhook-signature">Webhook signatures</option></select></label><label><span>Search history</span><input id="activity-search" type="search" placeholder="Search events…" aria-label="Search activity"></label></div><small id="activity-count">0 events</small><div id="activity-list" class="activity-list" aria-live="polite"><p>No events loaded.</p></div></article>
-<article class="panel planner" id="planner"><header><div class="eyebrow">07 / VERIFICATION PLANNER</div><h2>Preview, then run locally.</h2><p>Inspect every planned command, start a real verification run, follow per-check progress and cancel an active run from this workspace.</p></header><div class="activity-tools planner-controls"><label class="planner-field"><span>Verification profile</span><select id="plan-profile" aria-label="Verification profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label class="planner-field"><span>Per-check timeout · seconds</span><input id="plan-timeout" type="number" min="1" max="1800" step="1" value="120" inputmode="numeric" aria-label="Per-check timeout in seconds"></label><label class="planner-field"><span>Transient retries · 0–3</span><input id="plan-retries" type="number" min="0" max="3" step="1" value="0" inputmode="numeric" aria-label="Transient process-start retry count"></label><label class="planner-field"><span>Selected checks · optional</span><input id="plan-only" type="text" placeholder="All detected checks" autocomplete="off" spellcheck="false" aria-label="Optional comma-separated check names"></label><div class="planner-actions"><button id="preview-plan" type="button">Refresh preview ↗</button><button id="copy-plan" type="button" class="subtle-button">Copy all</button><button id="run-verification" type="button" class="run-button" disabled>RUN CHECKS ↗</button><button id="cancel-verification" type="button" class="cancel-button" disabled>CANCEL</button></div></div><div class="plan-overview"><span class="plan-pulse"></span><span id="plan-summary">Preparing a read-only plan…</span><strong id="plan-check-count">—</strong></div><div id="plan-steps" class="checks"><p>Loading verification plan…</p></div>
-<div class="verification-run" id="verification-run">
-  <div class="run-heading">
-    <div><strong id="run-status" role="status" aria-live="polite">READY</strong><small id="run-detail">No verification has been run from this Control Center yet.</small></div>
-    <b id="run-count">0/0</b>
+  <div class="ambient" aria-hidden="true"><i></i><i></i></div>
+
+  <section id="auth-shell" class="auth-shell" hidden aria-live="polite">
+    <div class="auth-brand">
+      <span class="brand-mark"><img src="/assets/forge-mark.svg" alt=""></span>
+      <span><strong>FORGE</strong><small>CONTROL CENTER</small></span>
+    </div>
+    <div class="auth-card">
+      <div class="eyebrow"><span class="live-dot"></span> LOCAL-FIRST / PRIVATE WORKSPACE</div>
+      <section id="setup-view" hidden>
+        <p class="step-label">FIRST BOOT · 01 / YOUR WORKSPACE</p>
+        <h1>Make this space<br><span>yours.</span></h1>
+        <p class="auth-intro">Create your local owner account and set up the Control Center. Your account and session data stay on this machine.</p>
+        <form id="setup-form" class="auth-form">
+          <div class="form-grid">
+            <label>DISPLAY NAME<input name="displayName" maxlength="80" autocomplete="name" placeholder="Your name" required></label>
+            <label>USERNAME<input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,31}" autocomplete="username" placeholder="forge-owner" required></label>
+          </div>
+          <label>WORKSPACE FOLDER<input name="workspacePath" id="setup-workspace" maxlength="1024" autocomplete="off" required></label>
+          <div class="form-grid">
+            <label>PASSWORD<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="At least 12 characters" required></label>
+            <label>CONFIRM PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="Repeat password" required></label>
+          </div>
+          <div class="form-grid">
+            <label>APPEARANCE<select name="theme"><option value="auto">Automatic · morning / evening</option><option value="morning">Morning</option><option value="evening">Evening</option></select></label>
+            <label>SESSION TIMEOUT<select name="sessionTimeoutMinutes"><option value="15">15 minutes idle</option><option value="30">30 minutes idle</option><option value="60" selected>1 hour idle</option><option value="120">2 hours idle</option><option value="240">4 hours idle</option><option value="720">12 hours idle</option></select></label>
+          </div>
+          <div class="auth-note"><strong>Local owner account</strong><span>Password is hashed with scrypt. The Control Center binds to loopback and expires inactive sessions.</span></div>
+          <button class="button button-primary button-wide" type="submit">CREATE LOCAL ACCOUNT <span>↗</span></button>
+        </form>
+      </section>
+      <section id="login-view" hidden>
+        <p class="step-label">LOCAL SESSION · SIGN IN</p>
+        <h1>Welcome<br><span>back.</span></h1>
+        <p class="auth-intro">Sign in to open your FORGE workspace. Your session is protected by a local idle timeout.</p>
+        <form id="login-form" class="auth-form">
+          <label>USERNAME<input name="username" maxlength="32" autocomplete="username" required autofocus></label>
+          <label>PASSWORD<input name="password" type="password" maxlength="256" autocomplete="current-password" required></label>
+          <button class="button button-primary button-wide" type="submit">SIGN IN TO FORGE <span>↗</span></button>
+        </form>
+        <p class="auth-footnote">This is a local account, not a NetCore cloud account. The session is stored only in this running Control Center process.</p>
+      </section>
+      <div id="auth-message" class="form-message" role="alert" hidden></div>
+    </div>
+    <div class="auth-footer"><span>FORGE / LOCAL CONTROL CENTER</span><span>PRIVATE BY DESIGN · LOOPBACK ONLY</span></div>
+  </section>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="/overview" data-route="/overview" aria-label="FORGE Control Center overview">
+        <span class="mark"><img src="/assets/forge-mark.svg" alt=""></span>
+        <span>FORGE<small>CONTROL CENTER</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <nav aria-label="Workspace navigation">
+        <a href="/overview" data-route="/overview"><span class="nav-icon">◈</span> Overview</a>
+        <a href="/readiness" data-route="/readiness"><span class="nav-icon">◎</span> Readiness</a>
+        <a href="/planner" data-route="/planner"><span class="nav-icon">⌁</span> Verify planner</a>
+        <a href="/execution" data-route="/execution"><span class="nav-icon">⌘</span> Execution engine</a>
+        <a href="/traces" data-route="/traces"><span class="nav-icon">▤</span> Traces & evidence</a>
+        <a href="/deployments" data-route="/deployments"><span class="nav-icon">↗</span> Deployments</a>
+        <a href="/scripts" data-route="/scripts"><span class="nav-icon">›_</span> Project scripts</a>
+      </nav>
+      <div class="side-label side-label-spaced">OPERATIONS</div>
+      <nav aria-label="Operations navigation">
+        <a href="/guardrails" data-route="/guardrails"><span class="nav-icon">◇</span> Guardrails</a>
+        <a href="/activity" data-route="/activity"><span class="nav-icon">↳</span> Activity</a>
+        <a href="/assistant" data-route="/assistant"><span class="nav-icon">✳</span> AI assistant</a>
+        <a href="/cli" data-route="/cli"><span class="nav-icon">⌘</span> CLI commands</a>
+        <a href="/python" data-route="/python"><span class="nav-icon">⌁</span> Python SDK</a>
+        <a href="/installations" data-route="/installations"><span class="nav-icon">↓</span> Installations</a>
+      </nav>
+      <div class="side-bottom">
+        <span class="live-dot"></span><b>LOCAL SESSION</b>
+        <strong id="sidebar-user">OWNER</strong>
+        <small id="sidebar-session">Loopback only · session protected</small>
+        <a href="/settings" data-route="/settings">ACCOUNT & SETTINGS ↗</a>
+        <p>FORGE / LOCAL<br>NETCORE TECHNOLOGIES</p>
+      </div>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>WORKSPACE</span><i>/</i><b id="page-breadcrumb">OVERVIEW</b></div>
+        <div class="topbar-actions">
+          <span class="connection"><i></i> LOCAL CONNECTION</span>
+          <span id="last-refresh" class="last-refresh">SESSION CONNECTING</span>
+          <button id="theme-toggle" type="button" class="icon-button" aria-label="Switch appearance" title="Switch appearance">◐</button>
+          <button id="refresh-page" type="button" class="icon-button" aria-label="Refresh current page" title="Refresh">↻</button>
+          <button id="logout" type="button" class="logout-button">SIGN OUT</button>
+        </div>
+      </header>
+      <main id="page-content" class="page-content" tabindex="-1"></main>
+      <footer class="app-footer"><span>FORGE / LOCAL CONTROL CENTER</span><span>LOCAL-FIRST · REVIEWABLE EXECUTION · NO TELEMETRY</span></footer>
+    </div>
   </div>
-  <div id="run-progress-track" class="run-progress-track" role="progressbar" aria-label="Verification progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="run-progress-fill"></span></div>
-  <div id="run-checks" class="run-checks" aria-live="polite"><p class="empty-state">Preview the commands, then start a local run.</p></div>
-</div><p class="planner-footnote">Running checks executes the selected project's commands with your current operating-system permissions. Review the plan before clicking Run; FORGE keeps command output out of the dashboard and evidence journal. Terminal equivalent: <code id="plan-execute-command">forge verify . --profile standard</code>.</p></article>
-<article class="panel commands" id="commands"><header><div class="eyebrow">04 / COMMAND LINE</div><h2>Quick commands</h2><p>Run these in your terminal from the project.</p></header>
-<div class="command"><code>$ forge inspect . --deep</code><button data-copy="forge inspect . --deep" type="button">COPY</button></div>
-<div class="command"><code>$ forge verify . --dry-run --profile standard</code><button data-copy="forge verify . --dry-run --profile standard" type="button">COPY</button></div>
-<div class="command"><code>$ forge doctor --json</code><button data-copy="forge doctor --json" type="button">COPY</button></div>
-<div class="command"><code>$ forge verify .</code><button data-copy="forge verify ." type="button">COPY</button></div>
-<div class="command"><code>$ forge trace prune</code><button data-copy="forge trace prune" type="button">COPY</button></div>
-<div class="command"><code>$ forge trace list --limit 10</code><button data-copy="forge trace list --limit 10" type="button">COPY</button></div>
-<div class="command"><code>$ forge guard policy show</code><button data-copy="forge guard policy show" type="button">COPY</button></div>
-</article>
-<article class="panel engine-panel" id="engine">
-  <header><div class="eyebrow">08 / EXECUTION ENGINE</div><h2>Plan it. Run it. Prove it.</h2><p>The engine discovers the project, infers native checks, executes them locally, evaluates quality gates and stores a correlated trace. Deployment is a separate, fail-closed preflight.</p></header>
-  <div class="engine-toolbar">
-    <div><small>ENGINE STATUS</small><strong id="engine-summary">Loading execution plan…</strong></div>
-    <div class="engine-actions"><button id="engine-plan" type="button">REFRESH PLAN</button><button id="engine-run" type="button" class="run-button">RUN ENGINE ↗</button></div>
-  </div>
-  <div class="engine-stages" id="engine-stages"><p>Discover → infer → execute → evaluate → trace → deploy preflight</p></div>
-  <div class="engine-grid">
-    <section><h3>INFERRED CHECKS <span id="engine-check-count">—</span></h3><div class="checks" id="engine-checks"><p>Waiting for plan…</p></div></section>
-    <section><h3>RECENT EXECUTION TRACES</h3><div class="trace-list" id="engine-traces"><p>No traces loaded.</p></div></section>
-  </div>
-  <div class="deployment-preflight"><div><small>DEPLOYMENT GATE</small><strong id="deploy-status">PREFLIGHT ONLY</strong><p id="deploy-detail">The engine will check signatures, APT metadata, latest evaluation and release approvals. It will not publish artifacts.</p></div><button id="engine-deploy-plan" type="button">RUN DEPLOYMENT PREFLIGHT</button></div>
-  <div id="engine-trace-detail" class="trace-detail" hidden></div>
-</article>
-<article class="panel install-panel" id="installations">
-  <header><div class="eyebrow">09 / INSTALLATION & DISTRIBUTION</div><h2>One command to get started.</h2><p>Use the interactive installer for a user-scoped CLI setup, or install a signed Debian package after the protected APT archive is published.</p></header>
-  <div class="installation-status"><span class="status-indicator pending"></span><div><strong>APT REPOSITORY: NOT YET PUBLISHED</strong><small>Repository activation requires the protected archive signing key and a completed signed Pages deployment.</small></div><a href="https://netcore-technologies.github.io/FORGE/apt/key-info.json" target="_blank" rel="noreferrer">KEY STATUS ↗</a></div>
-  <div class="install-methods">
-    <section><div class="eyebrow">LINUX / macOS</div><h3>Interactive installer</h3><p>Choose stable, beta, nightly or a specific version. Review the selected ref, confirm installation and update your user PATH.</p><div class="install-command"><code>curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.sh -o forge-install.sh &amp;&amp; bash forge-install.sh</code><button data-copy="curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.sh -o forge-install.sh && bash forge-install.sh" type="button">COPY</button></div></section>
-    <section><div class="eyebrow">DEBIAN / UBUNTU</div><h3>Signed APT installer</h3><p>The bootstrapper fetches the published key fingerprint and SHA-256 from the official metadata endpoint and refuses an inactive or unpinned archive.</p><div class="install-command"><code>curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/apt.sh -o forge-apt.sh &amp;&amp; bash forge-apt.sh</code><button data-copy="curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/apt.sh -o forge-apt.sh && bash forge-apt.sh" type="button">COPY</button></div><p class="install-footnote">After the signed archive is activated: <code>sudo apt update &amp;&amp; sudo apt install forge</code>. The bootstrapper exits safely while the repository is inactive.</p></section>
-    <section><div class="eyebrow">DEVELOPMENT / LOCAL GUI</div><h3>Run the Control Center</h3><p>From the FORGE source directory. The browser UI is served locally on loopback, using the same API and execution engine as the CLI.</p><div class="install-command"><code>npm install &amp;&amp; npm run dev</code><button data-copy="npm install && npm run dev" type="button">COPY</button></div></section>
-    <section><div class="eyebrow">COMMAND LINE</div><h3>Link the forge command</h3><p>Create a user-local command link without sudo. Add <code>~/.local/bin</code> to PATH for the current shell as shown by the linker.</p><div class="install-command"><code>npm run link:cli</code><button data-copy="npm run link:cli" type="button">COPY</button></div></section>
-  </div>
-  <p class="install-footnote">The interactive shell installer supports local development and version selection. The APT route remains disabled until the signed repository metadata reports <code>status: active</code>. No unsigned package source is added.</p>
-</article>
-</section>
-<footer class="footer"><span>FORGE / LOCAL CONTROL CENTER</span><span>LOCAL-FIRST · REVIEWABLE EXECUTION · NO TELEMETRY</span></footer><div id="toast" role="status" aria-live="polite"></div>
-</main></body></html>
+
+  <div id="dialog-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
