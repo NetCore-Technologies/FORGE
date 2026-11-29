@@ -1,4 +1,4 @@
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/;
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 const PROFILES = new Set(['quick', 'standard', 'release']);
 
 function validateCatalog(checks) {
