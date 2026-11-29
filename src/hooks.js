@@ -1,5 +1,5 @@
 import {
-  closeSync, constants, fstatSync, openSync, readFileSync,
+  closeSync, constants, fstatSync, lstatSync, openSync, readFileSync,
 } from 'node:fs';
 import path from 'node:path';
 
@@ -47,7 +47,8 @@ function packageManager(projectRoot, manifest) {
 
 function exists(projectRoot, filename) {
   try {
-    return fstatSync(openSync(path.join(projectRoot, filename), constants.O_RDONLY | (constants.O_NOFOLLOW || 0))).isFile();
+    const info = lstatSync(path.join(projectRoot, filename));
+    return info.isFile() && !info.isSymbolicLink();
   } catch {
     return false;
   }
