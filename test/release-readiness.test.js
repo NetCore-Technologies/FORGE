@@ -101,6 +101,12 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
   const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
   assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }), []);
+  const unpinnedInstallers = releaseAssets.replace(
+    'node scripts/pin-release-installers.js release-assets "$FORGE_RELEASE_TAG"',
+    'echo installers left on development',
+  );
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unpinnedInstallers, containerPublish })
+    .some((message) => message.includes('exact verified release tag')));
   const unsafe = npmPublish.replace(
     "  publish:\n    needs: authorize-release\n    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
     "  publish:\n    needs: authorize-release\n    if: always()",
