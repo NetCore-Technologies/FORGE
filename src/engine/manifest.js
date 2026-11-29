@@ -52,7 +52,7 @@ function readManifest(projectRoot) {
   }
 }
 
-function validateCondition(condition, name, dependencies) {
+function validateRunWhen(condition, name, dependencies) {
   if (condition === undefined) return undefined;
   if (!isRecord(condition)
     || Object.keys(condition).some((key) => !['check', 'status'].includes(key))
@@ -114,7 +114,7 @@ export function applyVerificationManifest(projectRoot, detectedSteps) {
   const declaredNames = new Set();
   const declared = manifest.checks.map((entry) => {
     if (!isRecord(entry)
-      || Object.keys(entry).some((key) => !['name', 'enabled', 'dependsOn', 'condition'].includes(key))
+      || Object.keys(entry).some((key) => !['name', 'enabled', 'dependsOn', 'runWhen'].includes(key))
       || typeof entry.name !== 'string'
       || !entry.name.trim()
       || entry.name.length > 160
@@ -142,7 +142,7 @@ export function applyVerificationManifest(projectRoot, detectedSteps) {
       name: entry.name,
       enabled: entry.enabled !== false,
       dependsOn: dependencies,
-      condition: validateCondition(entry.condition, entry.name, dependencies),
+      runWhen: validateRunWhen(entry.runWhen, entry.name, dependencies),
     };
   });
 
@@ -162,7 +162,7 @@ export function applyVerificationManifest(projectRoot, detectedSteps) {
     return {
       ...discovered,
       ...(entry.dependsOn.length ? { dependsOn: [...entry.dependsOn] } : {}),
-      ...(entry.condition ? { condition: entry.condition } : {}),
+      ...(entry.runWhen ? { condition: entry.runWhen } : {}),
     };
   });
   return { applied: true, path: MANIFEST_PATH, steps };
