@@ -144,7 +144,7 @@ test('Control Center rejects cross-origin, origin-less and non-JSON execution re
 test('Control Center prevents concurrent runs and cancels the active child process', async () => {
   const f = fixture('node -e "setTimeout(() => process.exit(0), 10000)"');
   try {
-    await withServer(f.root, async ({ origin }) => {
+    await withServer(f.root, async ({ origin, request }) => {
       const headers = { Origin: origin, 'Content-Type': 'application/json' };
       const start = await request(origin + '/api/verification-runs', {
         method: 'POST', headers, body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30 }),
