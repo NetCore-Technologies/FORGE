@@ -40,7 +40,7 @@ client.logout()
 
 - `setup(...)` creates the first local owner account when the Control Center has not yet been configured.
 - `login(...)` and `logout()` manage the loopback session.
-- `overview()`, `settings()` and `update_settings(...)` expose local workspace state. `update_profile(...)` changes the owner display name and `change_password(...)` rotates the password, re-encrypts the vault and clears the revoked client session. `evaluate_policy(...)` and `update_policy_rule(...)` evaluate and update local allow/deny rules.
+- `overview()`, `settings()` and `update_settings(...)` expose local workspace state, including the automatic morning/afternoon/evening theme schedule. `update_profile(...)` changes the owner display name and `change_password(...)` rotates the password, re-encrypts the vault and clears the revoked client session. `evaluate_policy(...)` and `update_policy_rule(...)` evaluate and update local allow/deny rules.
 - `plan(...)`, `run_verification(...)`, `runs()`, `traces()`, `trace(...)` and `compare_traces(baseline, candidate)` expose the engine. Trace comparisons report quality/runtime deltas and check-level regressions and improvements; pass `max_regressions`, `max_score_drop` and `max_runtime_increase_percent` to configure the gate budgets.
 - `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
 - `deployment_plan()` inspects protected release readiness without publishing.

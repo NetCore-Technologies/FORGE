@@ -368,6 +368,11 @@ class ForgeClientTests(unittest.TestCase):
         parsed = parser.parse_args(["candidate-build", "--no-debian", "--yes"])
         self.assertEqual(parsed.command, "candidate-build")
         self.assertTrue(parsed.no_debian)
+        parsed = parser.parse_args([
+            "settings", "--theme", "afternoon", "--afternoon-start", "13:30",
+        ])
+        self.assertEqual(parsed.theme, "afternoon")
+        self.assertEqual(parsed.afternoon_start, "13:30")
 
 
 if __name__ == "__main__":
