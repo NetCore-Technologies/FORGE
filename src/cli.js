@@ -29,6 +29,7 @@ import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeplo
 import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
+import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -48,6 +49,11 @@ Core commands:
   doctor [--json]              Inspect the runtime and project environment
   backends [directory] [--profile quick|standard|release] [--json]
                                List project-detected verification adapters and exact checks
+  profiles list [directory]    List saved workspace execution profiles
+  profiles save NAME [directory] [--profile quick|standard|release] [--only CHECK,...]
+                               Save a named pack of discovered checks
+  profiles run NAME [directory]  Execute a saved profile and write a trace
+  profiles delete NAME [directory]  Delete a saved profile
   config show                  Display local FORGE configuration
   config set KEY VALUE         Update a validated configuration setting
   config migrate [--json]      Upgrade local configuration schema
@@ -1328,9 +1334,12 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     const { positionals, flags } = parseArgs(argv);
     const command = positionals.shift();
     const engineAction = command === 'engine' ? positionals[0] : null;
+    const profileDirectory = command === 'profiles'
+      ? (positionals[0] === 'list' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
     const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend'].includes(command)
       ? positionals[0]
-      : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
+      : command === 'profiles' ? profileDirectory
+        : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'roadmap') {
       if (positionals.length) throw new Error('usage: forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]');
@@ -1372,6 +1381,94 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         io.stdout.write('  Recommendations are advisory; no action was executed.\\n');
       }
       return 0;
+    }
+    if (command === 'profiles') {
+      const action = positionals.shift();
+      if (action === 'list') {
+        if (positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+          throw new Error('usage: forge profiles list [directory] [--json]');
+        }
+        const profiles = listExecutionProfiles(projectRoot);
+        if (flags.json) writeJson(io, { profiles, total: profiles.length });
+        else {
+          io.stdout.write('FORGE saved execution profiles · ' + profiles.length + '/50\n');
+          for (const item of profiles) {
+            io.stdout.write('  ' + item.name + ' · ' + item.profile + ' · ' + item.only.length
+              + ' check(s) · ' + item.timeoutSeconds + 's · retries ' + item.retries + '\n');
+            if (item.description) io.stdout.write('    ' + item.description + '\n');
+          }
+        }
+        return 0;
+      }
+      if (action === 'save') {
+        const name = positionals.shift();
+        if (!name || positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+          throw new Error('usage: forge profiles save NAME [directory] [--profile quick|standard|release] [--timeout SECONDS] [--retries N] [--only CHECK,...]');
+        }
+        const baseProfile = flags.profile || 'standard';
+        const timeoutSeconds = Number(flags.timeout === undefined ? 120 : flags.timeout);
+        const retries = Number(flags.retries === undefined ? 0 : flags.retries);
+        if (typeof flags.timeout === 'boolean' || !Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
+          throw new Error('--timeout must be between 1 and 1800 seconds');
+        }
+        if (typeof flags.retries === 'boolean' || !Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
+          throw new Error('--retries must be between 0 and 3');
+        }
+        const plan = inferExecutionPlan(projectRoot, { profile: baseProfile, timeoutSeconds, retries });
+        const only = flags.only === undefined ? plan.checks.map((check) => check.name)
+          : typeof flags.only === 'string' ? flags.only.split(',').map((item) => item.trim()) : [];
+        const saved = saveExecutionProfile(projectRoot, {
+          name,
+          description: typeof flags.description === 'string' ? flags.description : '',
+          profile: baseProfile,
+          timeoutSeconds,
+          retries,
+          only,
+        }, { availableChecks: plan.checks.map((check) => check.name) });
+        if (flags.json) writeJson(io, { profile: saved, saved: true });
+        else io.stdout.write('Saved execution profile ' + saved.name + ' · ' + saved.only.length + ' discovered check(s)\n');
+        return 0;
+      }
+      if (action === 'delete') {
+        const name = positionals.shift();
+        if (!name || positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+          throw new Error('usage: forge profiles delete NAME [directory]');
+        }
+        const result = deleteExecutionProfile(projectRoot, name);
+        if (flags.json) writeJson(io, result);
+        else io.stdout.write('Deleted execution profile ' + result.name + '\n');
+        return 0;
+      }
+      if (action === 'run') {
+        const name = positionals.shift();
+        if (!name || positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+          throw new Error('usage: forge profiles run NAME [directory] [--json]');
+        }
+        const saved = getExecutionProfile(projectRoot, name);
+        inferExecutionPlan(projectRoot, {
+          profile: saved.profile,
+          timeoutSeconds: saved.timeoutSeconds,
+          retries: saved.retries,
+          only: saved.only,
+        });
+        const result = await runExecutionEngine({
+          projectRoot,
+          profile: 'saved:' + saved.name,
+          timeoutSeconds: saved.timeoutSeconds,
+          retries: saved.retries,
+          only: saved.only,
+          source: 'cli-profile',
+        });
+        if (flags.json) writeJson(io, { profile: saved, execution: result });
+        else {
+          io.stdout.write('FORGE saved profile · ' + saved.name + ' · ' + result.status.toUpperCase() + '\n');
+          io.stdout.write('  Checks: ' + result.evaluation.counts.passed + '/' + result.evaluation.counts.total + ' passed\n');
+          io.stdout.write('  Quality score: ' + result.evaluation.score + '/100\n');
+          io.stdout.write('  Trace: ' + result.traceId + '\n');
+        }
+        return result.status === 'passed' ? 0 : 1;
+      }
+      throw new Error('usage: forge profiles <list|save|run|delete>');
     }
     if (command === 'ai') {
       const action = positionals.shift();
