@@ -44,9 +44,10 @@ Build a verified local candidate only after the latest engine run passes and the
 forge engine package .                  # inspect local candidate gates
 forge engine package . --confirm        # build unsigned npm + Debian artifacts where supported
 forge engine candidates                 # list candidate manifests and checksums
+forge engine verify-candidate CANDIDATE_ID # re-hash candidate, SBOM and provenance
 ~~~
 
-The candidate builder runs `npm pack --ignore-scripts`, optionally creates a Debian package on Linux, writes `candidate.json` with source commit and SHA-256 hashes under `dist/candidates/`, and appends a local evidence record. Candidate output is unsigned and unpublished. It never creates a tag, pushes source, uploads an artifact or changes APT metadata.
+The candidate builder runs `npm pack --ignore-scripts`, optionally creates a Debian package on Linux, writes `candidate.json`, a CycloneDX 1.5 dependency SBOM and an in-toto SLSA provenance statement under `dist/candidates/`, and appends a local evidence record. Use `forge engine verify-candidate ID` to re-hash every artifact and validate the SBOM and provenance against the source commit. Candidate output is unsigned and unpublished. It never creates a tag, pushes source, uploads an artifact or changes APT metadata.
 
 ## API
 
@@ -58,6 +59,7 @@ When the local Control Center is running, the same engine exposes:
 - `GET /api/deployment/plan` — public release and signed APT preflight.
 - `GET /api/deployment/candidate-plan` and `GET /api/deployment/candidates` — local package gates and validated candidate history.
 - `POST /api/deployment/build` — build a local candidate after explicit confirmation.
+- `POST /api/deployment/verify-candidate` — re-hash candidate artifacts and validate CycloneDX and SLSA provenance.
 
 The HTTP server binds to loopback only and applies same-origin checks to execution mutations.
 
