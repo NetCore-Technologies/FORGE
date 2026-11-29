@@ -83,7 +83,9 @@ The auto theme follows three configurable phases using the browser's local time:
 
 The script runner executes only a declared package script using the detected package manager, with the project directory as its working directory. It does not accept arbitrary browser-supplied shell strings. The owner must confirm the command. A script can still modify project files or access the network according to the current user's operating-system permissions.
 
-Verification executes checks inferred by the existing adapters. Review the inferred plan before execution. The engine persists traces under .forge/traces/ and summary events under .forge/events.jsonl. Command output is not included in the browser's public run summary.
+Verification executes checks inferred by the existing adapters. Review the inferred plan before execution. The engine persists traces under `.forge/traces/` and summary events under `.forge/events.jsonl`. Command output is not included in the browser's public run summary.
+
+When `package.json` declares `forge.hooks.preVerification` or `forge.hooks.postVerification`, the Planner displays those package-script names and commands before execution. The engine runs pre-hooks sequentially, runs checks only when the pre-hooks pass, and runs post-hooks for cleanup unless the run is cancelled. Hook outcomes appear in the execution list, lifecycle stages, quality gate and trace. One-off package-script runs deliberately do not trigger verification hooks.
 
 Named execution profiles are stored in `.forge/profiles.json` with owner-only file permissions. They contain a base profile, check identifiers discovered for the workspace, a timeout, retry budget and parallel worker limit—not arbitrary commands. FORGE re-discovers and validates the selected check names when a profile is saved and again each time it is run, so a stale profile fails rather than executing a command that is no longer part of the project plan. Up to 50 profiles can be stored per workspace.
 
