@@ -42,7 +42,7 @@ The application has separate routes for:
 
 ## Execution capabilities
 
-The verification planner detects project-native checks and lets the owner choose which ones to run. The execution engine supports progress updates, cancellation, a quality-gate evaluation and correlated local traces. The Trace Explorer compares a baseline run with a candidate run, showing score/runtime deltas, regressions, improvements and plan changes.
+The verification planner detects project-native checks and lets the owner choose which ones to run. The execution engine supports progress updates, cancellation, a quality-gate evaluation and correlated local traces. The Trace Explorer compares a baseline run with a candidate run, showing score/runtime deltas, regressions, improvements and plan changes. Owners can set maximum check regressions, score drop and runtime increase; the comparison reports each threshold violation.
 
 The project-script page lists only entries declared in the selected `package.json`. It shows the package-manager command and requires a browser confirmation before starting the child process. The GUI does not accept arbitrary shell text from the browser.
 
