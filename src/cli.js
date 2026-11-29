@@ -18,6 +18,7 @@ import {
 import path from 'node:path';
 import os from 'node:os';
 import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile } from './gui.js';
+import { createGuiAuth } from './gui-auth.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
@@ -53,6 +54,10 @@ Core commands:
                                Preview an edit without changing the project
   files write PATH --content-file FILE --expected-sha HASH --apply
                                Save a reviewed edit after hash and confirmation checks
+  credentials list             List encrypted credential metadata
+  credentials add LABEL        Add or update an encrypted credential (hidden prompts)
+  credentials reveal ID        Reveal one credential after owner re-authentication
+  credentials delete ID        Delete a credential after typed confirmation
   gui [directory] [--port N]   Start the local Control Center and verification runner
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
@@ -906,6 +911,126 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
   return valid ? 0 : 1;
 }
 
+async function promptHidden(label, io, stdin = process.stdin) {
+  if (!stdin.isTTY || typeof stdin.setRawMode !== 'function') {
+    throw new Error('Credential commands require an interactive terminal; passwords and secrets are never accepted as command-line arguments.');
+  }
+  return new Promise((resolve, reject) => {
+    let value = '';
+    let finished = false;
+    const previousRaw = Boolean(stdin.isRaw);
+    const finish = (error) => {
+      if (finished) return;
+      finished = true;
+      stdin.removeListener('data', onData);
+      try { stdin.setRawMode(previousRaw); } catch { /* Keep the original prompt result. */ }
+      stdin.pause();
+      io.stdout.write('\n');
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const onData = (chunk) => {
+      for (const character of String(chunk)) {
+        const code = character.charCodeAt(0);
+        if (character === '\r' || character === '\n') {
+          finish();
+          return;
+        }
+        if (code === 3) {
+          finish(new Error('Credential prompt cancelled.'));
+          return;
+        }
+        if (code === 8 || code === 127) {
+          if (value.length) {
+            value = value.slice(0, -1);
+            io.stdout.write('\b \b');
+          }
+          continue;
+        }
+        if (code >= 32 && code !== 127) {
+          value += character;
+          io.stdout.write('*');
+        }
+      }
+    };
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
+    stdin.resume();
+    stdin.on('data', onData);
+    io.stdout.write(label);
+  });
+}
+
+async function runCredentials(positionals, flags, projectRoot, io, overrides) {
+  const action = positionals.shift();
+  if (!['list', 'add', 'reveal', 'delete'].includes(action)) {
+    throw new Error('usage: forge credentials <list|add|reveal|delete>');
+  }
+  if (action === 'add' && positionals.length !== 1) {
+    throw new Error('usage: forge credentials add LABEL [--username USER] [--notes TEXT] [--id ID]');
+  }
+  if ((action === 'reveal' || action === 'delete') && (positionals.length !== 1 || !positionals[0])) {
+    throw new Error('usage: forge credentials ' + action + ' ID');
+  }
+  if (action === 'list' && positionals.length) throw new Error('usage: forge credentials list [--json]');
+  for (const key of Object.keys(flags)) {
+    if (!['json', 'username', 'notes', 'id'].includes(key)) throw new Error('Unsupported credential option: --' + key);
+  }
+  const prompt = overrides.promptSecret || ((label) => promptHidden(label, io, overrides.stdin || process.stdin));
+  const password = await prompt('FORGE owner password: ');
+  if (typeof password !== 'string' || password.length < 12 || password.length > 256) {
+    throw new Error('The owner password must contain 12–256 characters.');
+  }
+  const auth = overrides.vaultAuth || createGuiAuth({ workspacePath: projectRoot });
+  const vault = auth.openCredentialVault(password);
+  if (action === 'list') {
+    const entries = vault.list();
+    if (flags.json) writeJson(io, { credentials: entries, encryptedAtRest: true });
+    else {
+      io.stdout.write('FORGE encrypted credential vault · ' + entries.length + ' entr(y/ies)\n');
+      for (const entry of entries) {
+        io.stdout.write('  ' + entry.id + '  ' + entry.label
+          + (entry.username ? ' · ' + entry.username : '')
+          + ' · ' + entry.secretLength + ' character secret\n');
+      }
+    }
+    return 0;
+  }
+  if (action === 'add') {
+    const label = positionals[0];
+    const secret = await prompt('Credential secret (hidden): ');
+    if (!secret) throw new Error('Credential secret cannot be empty.');
+    const entry = vault.save({
+      id: flags.id,
+      label,
+      username: flags.username || '',
+      notes: flags.notes || '',
+      secret,
+    });
+    if (flags.json) writeJson(io, { credential: entry, encryptedAtRest: true });
+    else io.stdout.write('Encrypted credential saved · ' + entry.id + ' · ' + entry.label + '\n');
+    return 0;
+  }
+  if (action === 'reveal') {
+    const entry = vault.reveal(positionals[0]);
+    if (flags.json) writeJson(io, { credential: entry });
+    else {
+      io.stdout.write('Credential: ' + entry.label + '\n');
+      if (entry.username) io.stdout.write('Username: ' + entry.username + '\n');
+      io.stdout.write('Secret: ' + entry.secret + '\n');
+    }
+    return 0;
+  }
+  const entry = vault.list().find((item) => item.id === positionals[0]);
+  if (!entry) throw new Error('Credential was not found in the local vault.');
+  const confirmation = await prompt('Type DELETE to permanently remove "' + entry.label + '": ');
+  if (confirmation !== 'DELETE') throw new Error('Credential deletion cancelled; no data was changed.');
+  const result = vault.delete(positionals[0]);
+  if (flags.json) writeJson(io, result);
+  else io.stdout.write('Deleted credential · ' + result.id + '\n');
+  return 0;
+}
+
 function readBoundedText(file, maxBytes = 1024 * 1024) {
   let descriptor;
   try {
@@ -1334,6 +1459,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy>');
     }
+    if (command === 'credentials') return await runCredentials(positionals, flags, projectRoot, io, overrides);
     if (command === 'files') {
       const action = positionals.shift();
       if (action === 'list') {
