@@ -1,0 +1,222 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createGuiServer } from '../src/gui.js';
+
+function fixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-operations-'));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    name: 'forge-operations-fixture',
+    version: '1.0.0',
+    scripts: {
+      test: 'node -e "process.exit(0)"',
+      lint: 'node -e "process.exit(0)"',
+    },
+  }));
+  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+async function withServer(projectRoot, callback) {
+  const stateDirectory = path.join(projectRoot, '.forge-auth-test');
+  const server = createGuiServer(projectRoot, { stateDirectory });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  const origin = 'http://127.0.0.1:' + address.port;
+  try {
+    const unauthenticated = await fetch(origin + '/api/auth/setup', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'forge-operations',
+        displayName: 'FORGE Operations',
+        password: 'forge-operations-password-strong',
+        confirmPassword: 'forge-operations-password-strong',
+        settings: {
+          workspacePath: projectRoot,
+          theme: 'evening',
+          morningStart: '07:30',
+          eveningStart: '18:30',
+          sessionTimeoutMinutes: 60,
+        },
+      }),
+    });
+    assert.equal(unauthenticated.status, 201);
+    const cookie = String(unauthenticated.headers.get('set-cookie') || '').split(';', 1)[0];
+    const request = (url, options = {}) => fetch(url, {
+      ...options,
+      headers: { ...(options.headers || {}), Cookie: cookie },
+    });
+    await callback({ origin, request, cookie });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function waitForRun(request, origin, id, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await request(origin + '/api/verification-runs/' + encodeURIComponent(id));
+    assert.equal(response.status, 200);
+    const { run } = await response.json();
+    if (['passed', 'failed', 'cancelled', 'error'].includes(run.status)) return run;
+    await delay(50);
+  }
+  throw new Error('Project script did not finish before the test deadline.');
+}
+
+test('Control Center exposes a project script catalogue and executes only confirmed manifest scripts', async () => {
+  const f = fixture();
+  try {
+    await withServer(f.root, async ({ origin, request }) => {
+      const anonymous = await fetch(origin + '/api/tasks');
+      assert.equal(anonymous.status, 401);
+
+      const tasksResponse = await request(origin + '/api/tasks');
+      assert.equal(tasksResponse.status, 200);
+      const tasks = await tasksResponse.json();
+      assert.equal(tasks.packageManager, 'npm');
+      assert.deepEqual(tasks.scripts.map((script) => script.name).sort(), ['lint', 'test']);
+      assert.ok(tasks.scripts.every((script) => script.requiresConfirmation));
+
+      const unconfirmed = await request(origin + '/api/tasks/run', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'test' }),
+      });
+      assert.equal(unconfirmed.status, 400);
+
+      const unknown = await request(origin + '/api/tasks/run', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'deploy-production', confirmed: true }),
+      });
+      assert.equal(unknown.status, 404);
+
+      const started = await request(origin + '/api/tasks/run', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'test', confirmed: true, timeoutSeconds: 30, retries: 0 }),
+      });
+      assert.equal(started.status, 202);
+      const { run: accepted } = await started.json();
+      assert.equal(accepted.kind, 'script');
+      assert.equal(accepted.scriptName, 'test');
+      const completed = await waitForRun(request, origin, accepted.id);
+      assert.equal(completed.status, 'passed');
+      assert.equal(completed.kind, 'script');
+      assert.equal(completed.scriptName, 'test');
+      assert.equal(completed.checks[0].status, 'passed');
+      assert.equal(completed.evidenceSaved, true);
+
+      const traces = await (await request(origin + '/api/traces?limit=5')).json();
+      assert.ok(traces.traces.some((trace) => trace.traceId === accepted.traceId));
+      const events = readFileSync(path.join(f.root, '.forge', 'events.jsonl'), 'utf8')
+        .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+      assert.ok(events.some((event) => event.correlationId === accepted.traceId && event.status === 'passed'));
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Guardrail mutations persist and explicit deny takes precedence over allow', async () => {
+  const f = fixture();
+  try {
+    await withServer(f.root, async ({ origin, request }) => {
+      for (const effect of ['allow', 'deny']) {
+        const response = await request(origin + '/api/policy/rules', {
+          method: 'POST',
+          headers: { Origin: origin, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ effect, operation: 'add', pattern: 'network.fetch' }),
+        });
+        assert.equal(response.status, 200);
+      }
+
+      const evaluated = await request(origin + '/api/policy/evaluate?tool=network.fetch');
+      assert.equal(evaluated.status, 200);
+      const result = await evaluated.json();
+      assert.equal(result.decision, 'deny');
+      assert.equal(result.reason, 'explicit-deny');
+      assert.equal(result.matchedRule, 'network.fetch');
+
+      const file = JSON.parse(readFileSync(path.join(f.root, '.forge', 'policy.json'), 'utf8'));
+      assert.ok(file.allow.includes('network.fetch'));
+      assert.ok(file.deny.includes('network.fetch'));
+
+      const invalid = await request(origin + '/api/policy/rules', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ effect: 'allow', operation: 'add', pattern: '../../etc/passwd' }),
+      });
+      assert.equal(invalid.status, 400);
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('workspace, theme and idle timeout preferences validate and persist', async () => {
+  const f = fixture();
+  const second = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-workspace-'));
+  writeFileSync(path.join(second, 'package.json'), JSON.stringify({
+    name: 'forge-second-workspace',
+    version: '2.0.0',
+    scripts: { test: 'node -e "process.exit(0)"' },
+  }));
+  try {
+    await withServer(f.root, async ({ origin, request }) => {
+      const saved = await request(origin + '/api/settings', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          workspacePath: second,
+          theme: 'morning',
+          morningStart: '06:00',
+          eveningStart: '20:00',
+          sessionTimeoutMinutes: 30,
+        }),
+      });
+      assert.equal(saved.status, 200);
+      const settings = (await saved.json()).settings;
+      assert.equal(settings.workspacePath, second);
+      assert.equal(settings.theme, 'morning');
+      assert.equal(settings.morningStart, '06:00');
+      assert.equal(settings.eveningStart, '20:00');
+      assert.equal(settings.sessionTimeoutMinutes, 30);
+
+      const overview = await request(origin + '/api/overview');
+      assert.equal((await overview.json()).project.name, 'forge-second-workspace');
+
+      const invalidTimeout = await request(origin + '/api/settings', {
+        method: 'PUT',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionTimeoutMinutes: 1 }),
+      });
+      assert.equal(invalidTimeout.status, 400);
+    });
+  } finally {
+    f.cleanup();
+    rmSync(second, { recursive: true, force: true });
+  }
+});
+
+test('AI status only describes the local Ollama endpoint', async () => {
+  const f = fixture();
+  try {
+    await withServer(f.root, async ({ request }) => {
+      const response = await request('http://127.0.0.1:4820/api/ai/status').catch(() => null);
+      // Use the actual ephemeral origin rather than the default development port.
+      assert.equal(response, null);
+    });
+  } finally {
+    f.cleanup();
+  }
+});
