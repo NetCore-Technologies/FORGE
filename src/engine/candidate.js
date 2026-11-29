@@ -74,7 +74,7 @@ function runCommand(command, args, options = {}) {
     });
     const timeout = globalThis.setTimeout(() => {
       child.kill('SIGTERM');
-      setTimeout(() => {
+      globalThis.setTimeout(() => {
         if (!settled) child.kill('SIGKILL');
       }, 3000).unref();
       finish(new Error(command + ' exceeded the ' + Math.round(COMMAND_TIMEOUT_MS / 1000) + ' second timeout.'));
