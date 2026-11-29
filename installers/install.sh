@@ -83,6 +83,7 @@ if command -v forge >/dev/null 2>&1; then
   forge --version
   printf 'Open the Control Center with: forge gui\n'
 else
+  # shellcheck disable=SC2016
   printf 'Open a new terminal or run: export PATH="%s:$PATH"\n' "$BIN_DIR"
   printf 'Then run: forge --version && forge gui\n'
 fi
