@@ -26,6 +26,8 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge profiles save NAME [directory] [--profile ...] [--concurrency 1..8] [--only CHECK,...]` | Save a named pack of discovered checks with bounded timeout and retries |
 | `forge profiles run NAME [directory]` | Revalidate and execute a saved check pack with a trace |
 | `forge profiles delete NAME [directory]` | Delete a saved execution profile |
+| `forge export plan [directory] [--profile ...] [--output FILE]` | Export the inferred plan as portable JSON |
+| `forge export trace ID [directory] [--format json|csv|junit] [--output FILE]` | Export a redacted execution result for reports and CI tooling |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification, resource-budget or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
