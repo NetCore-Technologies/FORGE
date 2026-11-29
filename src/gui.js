@@ -1125,7 +1125,7 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/cli/execute' && method === 'POST') {
       try {
         const body = await readJsonRequest(request, 12 * 1024);
-        const allowed = new Set(['action', 'profile', 'timeoutSeconds', 'tool', 'confirmed']);
+        const allowed = new Set(['action', 'profile', 'timeoutSeconds', 'concurrency', 'tool', 'confirmed']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported CLI runner option(s): ' + unexpected.join(', '));
         if (typeof body.action !== 'string' || !GUI_CLI_ACTIONS.some((item) => item.id === body.action)) {
@@ -1138,6 +1138,10 @@ export function createGuiServer(projectRoot, options = {}) {
         const timeoutSeconds = body.timeoutSeconds === undefined ? 120 : body.timeoutSeconds;
         if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
           throw requestError(400, 'Timeout must be a whole number from 1 to 1800 seconds.');
+        }
+        const concurrency = body.concurrency === undefined ? 1 : body.concurrency;
+        if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+          throw requestError(400, 'Concurrency must be a whole number from 1 to 8.');
         }
         if (body.action === 'engine-run' && body.confirmed !== true) {
           throw requestError(400, 'Explicit confirmation is required before executing project checks.');
@@ -1154,8 +1158,8 @@ export function createGuiServer(projectRoot, options = {}) {
           doctor: ['doctor', '--json'],
           inspect: ['inspect', root, '--deep', '--json'],
           backends: ['backends', root, '--profile', profile, '--json'],
-          'engine-plan': ['engine', 'plan', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--json'],
-          'engine-run': ['engine', 'run', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--json'],
+          'engine-plan': ['engine', 'plan', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--concurrency', String(concurrency), '--json'],
+          'engine-run': ['engine', 'run', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--concurrency', String(concurrency), '--json'],
           'engine-deploy': ['engine', 'deploy', root, '--dry-run', '--json'],
           'trace-list': ['trace', 'list', '--format', 'json', '--limit', '50'],
           'policy-show': ['guard', 'policy', 'show', '--json'],
@@ -1558,13 +1562,15 @@ export function createGuiServer(projectRoot, options = {}) {
       try {
         const timeoutText = requestUrl.searchParams.get('timeout') || '120';
         const retriesText = requestUrl.searchParams.get('retries') || '0';
-        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText)) {
-          throw new Error('timeout and retries must be whole numbers');
+        const concurrencyText = requestUrl.searchParams.get('concurrency') || '1';
+        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText) || !/^[0-9]+$/.test(concurrencyText)) {
+          throw new Error('timeout, retries and concurrency must be whole numbers');
         }
         const result = createGuiPlan(root, {
           profile: requestUrl.searchParams.get('profile') || 'standard',
           timeoutSeconds: Number(timeoutText),
           retries: Number(retriesText),
+          concurrency: Number(concurrencyText),
           only: requestUrl.searchParams.has('only') ? requestUrl.searchParams.get('only') : null,
         });
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result.plan));
