@@ -195,7 +195,7 @@ try {
   assert.match(await page.locator('.run-overview').innerText(), /Project script: test/);
 
   // Planner execution uses native project checks and persists an inspectable trace.
-  await page.locator('a[data-route="/planner"]').click();
+  await page.locator('a[data-route="/planner"]').first().click();
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
