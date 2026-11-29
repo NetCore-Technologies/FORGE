@@ -19,7 +19,11 @@ function validateArtifactNames(names, version) {
   if (sboms.length !== 1 || !names.includes('SHA256SUMS')) {
     throw new Error('Smoke planning requires one SPDX SBOM and SHA256SUMS.');
   }
-  return { archive: archives[0], sbom: sboms[0] };
+  const signatures = [archives[0] + '.asc', sboms[0] + '.asc', 'SHA256SUMS.asc'];
+  if (signatures.some((name) => !names.includes(name))) {
+    throw new Error('Smoke planning requires all three detached artifact signatures.');
+  }
+  return { archive: archives[0], sbom: sboms[0], signatures };
 }
 
 function step(id, title, command, args, expected, { required = true, category = 'artifact' } = {}) {
@@ -85,12 +89,12 @@ export function createPostReleaseSmokePlan({
   ];
   if (aptEnabled) {
     steps.push(step('apt-metadata', 'Verify the signed APT repository publishes active key pins',
-      'node', ['scripts/verify-apt-release.js', '--version', manifest.version],
+      'node', ['scripts/check-apt-status.js', '--expect-active'],
       'The repository key fingerprint, SHA-256 pin and signed Release metadata are active.',
       { category: 'distribution' }));
   } else {
     steps.push(step('apt-metadata', 'Confirm APT remains intentionally disabled',
-      'node', ['scripts/verify-apt-release.js', '--expect-disabled'],
+      'node', ['scripts/check-apt-status.js', '--expect-disabled'],
       'The public APT endpoint does not advertise an active repository.',
       { required: false, category: 'distribution' }));
   }
