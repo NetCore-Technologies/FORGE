@@ -45,5 +45,38 @@ if (htmlFiles.length !== required.length + extra.length) {
   process.stderr.write(`Expected ${required.length + extra.length} website pages; found ${htmlFiles.length}\n`);
   failed = true;
 }
+
+const roadmapHtml = readFileSync(path.join(root, 'roadmap.html'), 'utf8');
+const roadmapRequiredIds = [
+  'roadmap-total', 'roadmap-complete', 'roadmap-pending', 'roadmap-percent',
+  'roadmap-search', 'roadmap-status', 'roadmap-domain', 'roadmap-reset',
+  'roadmap-match-count', 'roadmap-error', 'roadmap-domains',
+];
+for (const id of roadmapRequiredIds) {
+  if (!roadmapHtml.includes('id="' + id + '"')) {
+    process.stderr.write('Website/roadmap.html is missing interactive feature explorer control ' + id + '\\n');
+    failed = true;
+  }
+}
+if (!roadmapHtml.includes('src="roadmap.js"')) {
+  process.stderr.write('Website/roadmap.html does not load its feature explorer.\\n');
+  failed = true;
+}
+let roadmapData;
+try {
+  roadmapData = JSON.parse(readFileSync(path.join(root, 'roadmap-data.json'), 'utf8'));
+  const domains = Array.isArray(roadmapData.domains) ? roadmapData.domains : [];
+  const features = domains.flatMap((domain) => Array.isArray(domain.features) ? domain.features : []);
+  const complete = features.filter((feature) => feature.complete === true).length;
+  if (roadmapData.schemaVersion !== 1 || roadmapData.totalFeatures !== 1000
+    || roadmapData.completedFeatures !== complete || domains.length !== 20
+    || features.length !== 1000 || domains.some((domain) => !Array.isArray(domain.features) || domain.features.length !== 50)) {
+    throw new Error('Feature data must contain 20 domains, 50 features per domain and an accurate completion count.');
+  }
+} catch (cause) {
+  process.stderr.write('Website roadmap feature data is invalid: ' + cause.message + '\\n');
+  failed = true;
+}
+
 if (failed) process.exitCode = 1;
 else process.stdout.write(`Website checks passed for ${required.length} pages and shared assets.\n`);
