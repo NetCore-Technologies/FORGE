@@ -102,3 +102,8 @@ Use ForgeClient from forge_sdk or the forge-sdk command. `ai_plan_draft(model, g
 ## Current limitations
 
 The Control Center is local-first and single-owner. It is not a remote team console, hosted authentication provider, cloud CI runner or general-purpose container sandbox. Deployment actions can produce local unsigned package candidates, but public releases and APT publication remain protected; actual release and APT publication remain in protected GitHub Actions environments.
+
+
+## Context-aware recommendations
+
+The Overview page and `/api/assistant/recommendations` endpoint produce ranked next steps from the detected verification checks, recent execution traces and the local deployment preflight. The same read-only result is available through `forge recommend --json` and `ForgeClient.recommendations()` / `forge-sdk recommendations`. Recommendations contain a stable identifier, priority, rationale and a Control Center route. They are advisory: they do not execute scripts, modify files, retry failed checks or change deployment settings. An inactive APT repository remains gated until protected signing credentials and a successful signed Pages deployment are verified.

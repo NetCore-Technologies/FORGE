@@ -430,12 +430,13 @@
   }
 
   async function renderOverview() {
-    const [overview, runs, traces, deployment, tasks] = await Promise.all([
+    const [overview, runs, traces, deployment, tasks, recommendations] = await Promise.all([
       api('/api/overview'),
       api('/api/verification-runs'),
       api('/api/traces?limit=4'),
       api('/api/deployment/plan'),
       api('/api/tasks'),
+      api('/api/assistant/recommendations'),
     ]);
     state.overview = overview;
     const latest = (runs.runs || [])[0];
@@ -444,6 +445,10 @@
     const readiness = Math.round((overview.readiness.pass / Math.max(1, total)) * 100);
     const latestTrace = (traces.traces || [])[0];
     const failed = latest?.failed || latest?.errors || 0;
+    const recommendationHtml = (recommendations.recommendations || []).map((item) =>
+      '<article class="recommendation-item"><div class="recommendation-heading"><span class="recommendation-priority ' + escapeHtml(item.priority) + '">' + escapeHtml(item.priority.toUpperCase()) + '</span><strong>' + escapeHtml(item.title) + '</strong></div><p>' + escapeHtml(item.reason) + '</p><a class="text-link" href="' + escapeHtml(item.route) + '" data-route="' + escapeHtml(item.route) + '">' + escapeHtml(item.actionLabel) + ' ↗</a></article>'
+    ).join('') || emptyState('No recommendations', 'FORGE has no further next-step suggestions from the current local signals.');
+
     pageContent.innerHTML = pageHeader('DEVELOPER WORKBENCH / LOCAL MODE',
       'Good work starts<br><span>with a clear view.</span>',
       'One workspace to inspect, execute, evaluate and deploy your project. Your code and execution data stay on this machine.',
@@ -464,7 +469,8 @@
       + panel('Recent traces', 'OBSERVABILITY', traces.traces.length ? '<div class="row-list">' + traces.traces.map((trace) => traceRow(trace)).join('') + '</div><a class="text-link" href="/traces" data-route="/traces">OPEN TRACE EXPLORER ↗</a>' : emptyState('No traces yet', 'Start an execution to generate your first trace.'))
       + panel('Deployment gate', 'RELEASE SAFETY', '<div class="deploy-summary">' + badge(deployment.ready ? 'ready' : 'blocked', deployment.ready ? 'READY FOR REVIEW' : 'BLOCKED') + '<strong>' + deployment.checks.filter((check) => check.status === 'ready').length + '/' + deployment.checks.length + ' gates ready</strong><p>' + escapeHtml(deployment.nextAction) + '</p></div><a class="text-link" href="/deployments" data-route="/deployments">REVIEW DEPLOYMENT GATES ↗</a>')
       + panel('Local execution', 'PROJECT ACTIONS', '<p class="panel-copy">Run only scripts declared by this project. FORGE shows the exact command and asks for confirmation before execution.</p><a class="button button-secondary button-small" href="/scripts" data-route="/scripts">OPEN SCRIPT RUNNER ↗</a>')
-      + '</div></section>';
+      + '</div></section>'
+      + panel('Recommended next steps', 'CONTEXT-AWARE · LOCAL SIGNALS', '<div class="recommendation-list">' + recommendationHtml + '</div>');
   }
 
   function stageItems(run) {
@@ -1133,7 +1139,7 @@
       + '<section class="content-grid"><div class="stack">'
       + panel('Install from this checkout', 'PYTHON PACKAGE', commandBox('python -m pip install -e ./python') + '<p class="panel-copy">No requests dependency is required. The SDK uses Python standard-library HTTP and cookie handling.</p>')
       + panel('Connect and run', 'PYTHON EXAMPLE', '<pre class="code-sample">from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login("forge-owner", "your-password")\n\nplan = client.plan(profile="standard")\nprint(plan["checks"])\n\nrun = client.run_verification(profile="standard")\nprint(run["traceId"])\n\ntrace = client.trace(run["traceId"])\nprint(trace["evaluation"])\nclient.logout()</pre><button class="button button-secondary button-small" data-action="copy" data-copy="from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login(&quot;forge-owner&quot;, &quot;your-password&quot;)\nplan = client.plan(profile=&quot;standard&quot;)\nrun = client.run_verification(profile=&quot;standard&quot;)\nprint(client.trace(run[&quot;traceId&quot;]))">COPY EXAMPLE</button>')
-      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing, inspection and regression comparison','Deployment preflight and local release-candidate build/verification','Owner profile and password rotation','Settings and time-based appearance preferences','Local allow/deny policy evaluation and rule management','Local Ollama assistant and human-reviewed verification-plan drafting'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
+      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing, inspection and regression comparison','Deployment preflight and local release-candidate build/verification','Owner profile and password rotation','Settings and time-based appearance preferences','Local allow/deny policy evaluation and rule management','Local Ollama assistant, reviewed plan drafting and context-aware recommendations'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
       + panel('Security model', 'PYTHON CLIENT', '<p class="panel-copy">The SDK accepts a loopback Control Center URL only. Do not put passwords into source files. Read credentials from a prompt or a secure secret manager, and call <code>logout()</code> when finished.</p>') + '</div></section>';
   }
 
