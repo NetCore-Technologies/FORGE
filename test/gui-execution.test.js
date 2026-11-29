@@ -102,6 +102,28 @@ test('Control Center runs project checks and stores correlated evidence without 
       assert.equal(enginePlan.engine, 'FORGE Execution Engine');
       assert.equal(enginePlan.concurrency, 3);
       assert.ok(enginePlan.stages.some((stage) => stage.id === 'trace'));
+      const savedResponse = await request(origin + '/api/profiles', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'parallel-checks',
+          description: 'Run the discovered test with four workers.',
+          profile: 'quick',
+          concurrency: 4,
+          only: ['node:test'],
+        }),
+      });
+      assert.equal(savedResponse.status, 201);
+      assert.equal((await savedResponse.json()).profile.concurrency, 4);
+      const savedRunResponse = await request(origin + '/api/verification-runs', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileName: 'parallel-checks' }),
+      });
+      assert.equal(savedRunResponse.status, 202);
+      const { run: savedRun } = await savedRunResponse.json();
+      assert.equal(savedRun.concurrency, 4);
+      assert.equal((await waitForRun(request, origin, savedRun.id)).status, 'passed');
       const deploymentPlan = await (await request(origin + '/api/deployment/plan')).json();
       assert.equal(deploymentPlan.mode, 'preflight-only');
       assert.equal(deploymentPlan.publishPerformed, false);
