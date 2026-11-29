@@ -73,7 +73,13 @@ try {
   await page.locator('#setup-form button[type="submit"]').click();
 
   await page.locator('#app-shell').waitFor({ state: 'visible', timeout: 15000 });
-  await page.locator('.project-strip').waitFor();
+  await page.waitForFunction(() => {
+    const content = document.querySelector('#page-content');
+    return Boolean(content && (content.querySelector('.project-strip') || content.querySelector('.page-heading h1')?.textContent.includes('could not load')));
+  }, null, { timeout: 15000 });
+  if (!(await page.locator('.project-strip').count())) {
+    throw new Error('Overview failed to load after setup: ' + await page.locator('#page-content').innerText());
+  }
   assert.equal(await page.locator('.project-info strong').textContent(), 'forge-browser-fixture');
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'morning');
