@@ -40,7 +40,17 @@ function xml(value) {
 }
 
 function traceChecks(trace) {
+  if (!trace || typeof trace !== 'object' || Array.isArray(trace)
+    || typeof trace.traceId !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trace.traceId)
+    || !['passed', 'failed', 'cancelled', 'error', 'incomplete'].includes(trace.status)
+    || !Array.isArray(trace.events) || trace.events.length > 20_000) {
+    throw new TypeError('A valid execution trace is required.');
+  }
   const summary = summarizeExecutionTrace(trace);
+  if (summary.traceId !== trace.traceId || !Array.isArray(summary.checks)) {
+    throw new TypeError('The execution trace summary is invalid.');
+  }
   return { summary, checks: summary.checks };
 }
 
