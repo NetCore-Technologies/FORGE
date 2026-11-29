@@ -1107,6 +1107,7 @@
       ['Delete one credential', 'forge credentials delete CREDENTIAL_ID'],
       ['List execution evidence', 'forge trace list --format table'],
       ['Inspect verification adapters', 'forge backends . --profile standard'],
+      ['Draft a reviewed plan with local AI', 'forge ai plan --model qwen2.5-coder:7b --goal "Run focused tests" --profile quick'],
       ['Evaluate a guardrail', 'forge guard check --tool filesystem.read'],
       ['Link the local command', 'npm run link:cli'],
     ];
@@ -1132,7 +1133,7 @@
       + '<section class="content-grid"><div class="stack">'
       + panel('Install from this checkout', 'PYTHON PACKAGE', commandBox('python -m pip install -e ./python') + '<p class="panel-copy">No requests dependency is required. The SDK uses Python standard-library HTTP and cookie handling.</p>')
       + panel('Connect and run', 'PYTHON EXAMPLE', '<pre class="code-sample">from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login("forge-owner", "your-password")\n\nplan = client.plan(profile="standard")\nprint(plan["checks"])\n\nrun = client.run_verification(profile="standard")\nprint(run["traceId"])\n\ntrace = client.trace(run["traceId"])\nprint(trace["evaluation"])\nclient.logout()</pre><button class="button button-secondary button-small" data-action="copy" data-copy="from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login(&quot;forge-owner&quot;, &quot;your-password&quot;)\nplan = client.plan(profile=&quot;standard&quot;)\nrun = client.run_verification(profile=&quot;standard&quot;)\nprint(client.trace(run[&quot;traceId&quot;]))">COPY EXAMPLE</button>')
-      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing, inspection and regression comparison','Deployment preflight and local release-candidate build/verification','Owner profile and password rotation','Settings and time-based appearance preferences','Local allow/deny policy evaluation and rule management','Local Ollama assistant endpoint and prompt calls'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
+      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing, inspection and regression comparison','Deployment preflight and local release-candidate build/verification','Owner profile and password rotation','Settings and time-based appearance preferences','Local allow/deny policy evaluation and rule management','Local Ollama assistant and human-reviewed verification-plan drafting'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
       + panel('Security model', 'PYTHON CLIENT', '<p class="panel-copy">The SDK accepts a loopback Control Center URL only. Do not put passwords into source files. Read credentials from a prompt or a secure secret manager, and call <code>logout()</code> when finished.</p>') + '</div></section>';
   }
 
@@ -1637,8 +1638,10 @@
       } else if (form.id === 'planner-form') {
         event.preventDefault();
         const data = new FormData(form);
+        const nextProfile = data.get('profile');
+        if (state.aiPlanDraft && state.aiPlanDraft.profile !== nextProfile) state.aiPlanDraft = null;
         state.planner = {
-          profile: data.get('profile'),
+          profile: nextProfile,
           timeout: Math.min(1800, Math.max(1, Number(data.get('timeout')) || 120)),
           retries: Math.min(3, Math.max(0, Number(data.get('retries')) || 0)),
         };
