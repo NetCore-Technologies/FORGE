@@ -134,9 +134,8 @@ test('password changes revoke every existing session and only the new password w
 test('account storage refuses a symbolic-link state directory', { skip: process.platform === 'win32' }, () => {
   const f = fixture();
   try {
-    const outside = path.join(f.root, 'outside');
+    const outside = mkdtempSync(path.join(f.root, 'outside-'));
     const link = path.join(f.root, 'state-link');
-    writeFileSync(outside, 'not a directory');
     symlinkSync(outside, link);
     assert.throws(() => createGuiAuth({ stateDirectory: link, workspacePath: f.root }),
       /real directory|not a directory|symbolic link/i);
