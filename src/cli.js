@@ -25,7 +25,7 @@ import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
-import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
+import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate, compareExecutionTraces } from './engine/index.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -71,6 +71,7 @@ Core commands:
   engine package --confirm    Build a verified local unsigned release candidate
   engine candidates           List local candidate manifests and SHA-256 hashes
   engine verify-candidate ID  Re-hash and validate candidate artifacts, SBOM and provenance
+  engine compare BASELINE CANDIDATE Compare two persisted runs and identify regressions
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -1426,6 +1427,35 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           process.removeListener('SIGTERM', interrupt);
         }
       }
+      if (action === 'compare') {
+        if (positionals.length !== 2) {
+          throw new Error('usage: forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID');
+        }
+        const comparison = compareExecutionTraces(projectRoot, positionals[0], positionals[1]);
+        if (flags.json) writeJson(io, comparison);
+        else {
+          io.stdout.write('FORGE execution comparison · '
+            + (comparison.qualityGateRegressed ? 'QUALITY GATE REGRESSION' : 'QUALITY GATE STABLE') + '\n');
+          io.stdout.write('  Baseline: ' + comparison.baseline.traceId + ' · '
+            + comparison.baseline.score + '/100 · ' + comparison.baseline.status + '\n');
+          io.stdout.write('  Candidate: ' + comparison.candidate.traceId + ' · '
+            + comparison.candidate.score + '/100 · ' + comparison.candidate.status + '\n');
+          io.stdout.write('  Score delta: ' + (comparison.scoreDelta > 0 ? '+' : '') + comparison.scoreDelta + '\n');
+          io.stdout.write('  Runtime delta: ' + (comparison.durationDeltaMs > 0 ? '+' : '')
+            + comparison.durationDeltaMs + ' ms\n');
+          io.stdout.write('  Regressions: ' + comparison.summary.regressions
+            + ' · Improvements: ' + comparison.summary.improvements
+            + ' · Added: ' + comparison.summary.added
+            + ' · Removed: ' + comparison.summary.removed + '\n');
+          for (const item of comparison.regressions) {
+            io.stdout.write('  REGRESSION  ' + item.name + '  ' + item.previous.status + ' → ' + item.current.status + '\n');
+          }
+          for (const item of comparison.improvements) {
+            io.stdout.write('  IMPROVEMENT ' + item.name + '  ' + item.previous.status + ' → ' + item.current.status + '\n');
+          }
+        }
+        return comparison.qualityGateRegressed || comparison.summary.regressions > 0 ? 1 : 0;
+      }
       if (action === 'trace' || action === 'evaluate') {
         const traceId = positionals.shift();
         if (!traceId || positionals.length) throw new Error('usage: forge engine ' + action + ' TRACE_ID');
@@ -1522,7 +1552,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return plan.ready ? 0 : 1;
       }
-      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy|package|candidates|verify-candidate>');
+      throw new Error('usage: forge engine <plan|run|trace|evaluate|compare|deploy|package|candidates|verify-candidate>');
     }
     if (command === 'credentials') return await runCredentials(positionals, flags, projectRoot, io, overrides);
     if (command === 'files') {
