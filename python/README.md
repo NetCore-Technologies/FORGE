@@ -66,6 +66,8 @@ forge-sdk run-script test --timeout 600 --retries 0 --wait-timeout 3600
 forge-sdk profiles save pre-merge --profile quick --concurrency 3 --only node:lint --only node:test
 forge-sdk profiles list
 forge-sdk profiles run pre-merge
+forge-sdk export plan --profile release --concurrency 4
+forge-sdk export trace TRACE_UUID --format junit
 ```
 
 Use `--no-wait` to return immediately with the queued run ID. SDK callers can start work with `run_verification()` or `run_script()`, then use `wait_for_run(run_id, timeout_seconds=3600)` to poll the authenticated local Control Center until it reaches a terminal state. The SDK never accepts a non-loopback Control Center URL.
