@@ -143,6 +143,8 @@ See docs/CONTROL_CENTER.md for page behavior, session handling, workspace select
 
 ## Activate the public APT repository
 
+See [APT activation runbook](APT_ACTIVATION.md) for the safe signing-key provisioning helper and the exact protected release and Pages sequence.
+
 The public APT endpoint intentionally remains inactive until a versioned signed release and a protected Pages deployment have completed. Do not change Website/apt/key-info.json to active by hand; the deployment workflow generates this metadata only after it verifies the exact package, archive key and signed Release/InRelease files.
 
 The repository requires these GitHub Actions settings in Settings → Secrets and variables → Actions:
