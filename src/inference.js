@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 const OLLAMA_URL = 'http://127.0.0.1:11434';
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/;
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const MAX_OUTPUT_CHARS = 128 * 1024;
 
@@ -116,6 +116,11 @@ export async function getLocalInferenceStatus(fetchImplementation = globalThis.f
       models,
       localOnly: true,
     };
+  } catch (cause) {
+    if (cause instanceof TypeError) {
+      throw new Error('Unable to connect to local Ollama at ' + OLLAMA_URL + '.');
+    }
+    throw cause;
   } finally {
     context.dispose();
   }
@@ -204,6 +209,9 @@ export async function runLocalInference({
       throw new Error(signal?.aborted
         ? 'Local model inference was cancelled.'
         : 'Local model inference exceeded its timeout.');
+    }
+    if (cause instanceof TypeError) {
+      throw new Error('Unable to connect to local Ollama at ' + OLLAMA_URL + '.');
     }
     throw cause;
   } finally {
