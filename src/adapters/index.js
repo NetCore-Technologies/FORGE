@@ -1,0 +1,58 @@
+import { createPythonChecks } from './python.js';
+import { createGoChecks } from './go.js';
+import { createRustChecks } from './rust.js';
+import { createJavaChecks } from './java.js';
+
+const ADAPTERS = Object.freeze([
+  Object.freeze({
+    id: 'python',
+    name: 'Python',
+    manifests: Object.freeze(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt']),
+    checks: Object.freeze(['syntax', 'tests', 'ruff', 'mypy']),
+    createChecks: createPythonChecks,
+  }),
+  Object.freeze({
+    id: 'go',
+    name: 'Go',
+    manifests: Object.freeze(['go.mod']),
+    checks: Object.freeze(['tests', 'vet']),
+    createChecks: createGoChecks,
+  }),
+  Object.freeze({
+    id: 'rust',
+    name: 'Rust',
+    manifests: Object.freeze(['Cargo.toml']),
+    checks: Object.freeze(['tests', 'format', 'clippy']),
+    createChecks: createRustChecks,
+  }),
+  Object.freeze({
+    id: 'java',
+    name: 'Java',
+    manifests: Object.freeze(['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts']),
+    checks: Object.freeze(['maven', 'gradle']),
+    createChecks: createJavaChecks,
+  }),
+]);
+
+export function listVerificationBackends() {
+  return ADAPTERS.map(({ id, name, manifests, checks }) => ({
+    id,
+    name,
+    manifests: [...manifests],
+    checks: [...checks],
+  }));
+}
+
+export function createLanguageVerificationChecks(projectRoot, {
+  profile = 'standard',
+  platform = process.platform,
+  pythonCommand,
+  spawn,
+} = {}) {
+  return ADAPTERS.flatMap((adapter) => adapter.createChecks(projectRoot, {
+    profile,
+    platform,
+    pythonCommand,
+    ...(spawn ? { spawn } : {}),
+  }));
+}

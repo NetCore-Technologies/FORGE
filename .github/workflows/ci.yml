@@ -123,6 +123,27 @@ jobs:
       - name: Execute Go and Rust integration fixtures
         run: node e2e/native_adapters_test.mjs
 
+  java-language-adapters:
+    name: Java Maven and Gradle integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Maven
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes maven
+      - name: Exercise Maven compilation and Gradle wrapper execution
+        run: node e2e/java_adapter_test.mjs
+
   browser-e2e:
     name: Control Center · Chromium
     runs-on: ubuntu-latest

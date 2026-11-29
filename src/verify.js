@@ -1,24 +1,16 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { spawn as spawnProcess, spawnSync } from 'node:child_process';
+import { spawn as spawnProcess } from 'node:child_process';
 import { Buffer } from 'node:buffer';
 import { setTimeout as scheduleTimer, clearTimeout as clearScheduledTimer } from 'node:timers';
 import { setTimeout as sleepTimer } from 'node:timers/promises';
+import { createLanguageVerificationChecks } from './adapters/index.js';
 
 const PROFILES = {
   quick: ['lint', 'typecheck', 'test'],
   standard: ['lint', 'typecheck', 'test', 'build'],
   release: ['lint', 'typecheck', 'test', 'build', 'audit', 'check:docs', 'check:website'],
 };
-const PYTHON_SYNTAX_CHECK = [
-  'import ast',
-  'from pathlib import Path',
-  "excluded = {'.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages'}",
-  "files = [item for item in Path('.').rglob('*.py') if not excluded.intersection(item.parts)]",
-  "for item in files: ast.parse(item.read_text(encoding='utf-8'), filename=str(item))",
-  "print(f'Parsed {len(files)} Python source file(s).')",
-].join('\n');
-
 function packageManager(projectRoot, manifest) {
   const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : null;
   if (declared && ['npm', 'pnpm', 'yarn', 'bun'].includes(declared)) return declared;
@@ -100,45 +92,7 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     add('typescript', 'typecheck', localTypeScript, ['--noEmit'], process.platform === 'win32');
   }
 
-  const hasPython = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt']
-    .some((file) => existsSync(path.join(projectRoot, file)));
-  if (hasPython) {
-    const python = pythonExecutable(projectRoot);
-    add('python', 'syntax', python, ['-c', PYTHON_SYNTAX_CHECK]);
-    if (profile !== 'quick' && hasPythonTests(projectRoot)) add('python', 'tests', python, ['-m', 'pytest', '-q']);
-    if (profile === 'release' && existsSync(path.join(projectRoot, 'pyproject.toml'))) {
-      const pyproject = readFileSync(path.join(projectRoot, 'pyproject.toml'), 'utf8');
-      if (/\[tool\.ruff\]/.test(pyproject)) add('python', 'ruff', python, ['-m', 'ruff', 'check', '.']);
-      if (/\[tool\.mypy\]/.test(pyproject)) add('python', 'mypy', python, ['-m', 'mypy', '.']);
-    }
-  }
-
-  if (existsSync(path.join(projectRoot, 'go.mod'))) {
-    add('go', 'tests', 'go', ['test', ...(profile === 'release' ? ['-race'] : []), './...']);
-    if (profile !== 'quick') add('go', 'vet', 'go', ['vet', './...']);
-  }
-  if (existsSync(path.join(projectRoot, 'Cargo.toml'))) {
-    add('rust', 'tests', 'cargo', ['test', '--all-targets']);
-    if (profile !== 'quick') add('rust', 'format', 'cargo', ['fmt', '--all', '--', '--check']);
-    if (profile === 'release') add('rust', 'clippy', 'cargo', ['clippy', '--all-targets', '--', '-D', 'warnings']);
-  }
-
-  const mavenProject = existsSync(path.join(projectRoot, 'pom.xml'));
-  if (mavenProject) {
-    const wrapper = process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw';
-    const wrapperPath = path.join(projectRoot, wrapper);
-    const command = existsSync(wrapperPath) ? wrapperPath : 'mvn';
-    add('java', 'maven', command, ['-B', 'verify'], process.platform === 'win32' && command.endsWith('.cmd'));
-  }
-
-  const gradleProject = ['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts']
-    .some((file) => existsSync(path.join(projectRoot, file)));
-  if (gradleProject) {
-    const wrapper = process.platform === 'win32' ? 'gradlew.bat' : 'gradlew';
-    const wrapperPath = path.join(projectRoot, wrapper);
-    const command = existsSync(wrapperPath) ? wrapperPath : 'gradle';
-    add('java', 'gradle', command, ['check'], process.platform === 'win32' && command.endsWith('.bat'));
-  }
+  steps.push(...createLanguageVerificationChecks(projectRoot, { profile }));
 
   if (!steps.length) {
     throw new Error('no supported project checks found; add package.json, pyproject.toml, setup.py, go.mod, Cargo.toml, pom.xml or build.gradle');
