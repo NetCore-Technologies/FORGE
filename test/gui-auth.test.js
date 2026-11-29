@@ -71,6 +71,11 @@ test('local owner account stores a scrypt hash outside the project and issues an
     assert.equal(session.username, 'forge-owner');
     assert.equal(session.role, 'owner');
     assert.equal(auth.sessionCount(), 1);
+    const updatedProfile = auth.updateProfile({ session, displayName: 'Updated FORGE Owner' });
+    assert.equal(updatedProfile.displayName, 'Updated FORGE Owner');
+    assert.equal(auth.getUser(cookie).displayName, 'Updated FORGE Owner');
+    assert.equal(JSON.parse(readFileSync(accountFile, 'utf8')).displayName, 'Updated FORGE Owner');
+    assert.throws(() => auth.updateProfile({ session, displayName: ' ' }), /Display name/);
     assert.equal(auth.logout(cookie), 'forge_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
     assert.equal(auth.getUser(cookie), null);
     assert.equal(auth.sessionCount(), 0);
