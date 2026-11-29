@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,7 +21,7 @@ const FILES = new Map([
 ]);
 const APP_ROUTES = new Set([
   '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
-  '/guardrails', '/activity', '/scripts', '/cli', '/python', '/assistant',
+  '/guardrails', '/activity', '/files', '/scripts', '/cli', '/python', '/assistant',
   '/installations', '/settings',
 ]);
 
@@ -242,20 +242,20 @@ function requestError(statusCode, message) {
   return error;
 }
 
-async function readJsonRequest(request) {
+async function readJsonRequest(request, maxBytes = 4096) {
   const contentType = String(request.headers['content-type'] || '');
   if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     throw requestError(415, 'Content-Type must be application/json.');
   }
   const declaredLength = Number(request.headers['content-length'] || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > 4096) {
-    throw requestError(413, 'Verification request exceeds the 4 KiB limit.');
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+    throw requestError(413, 'JSON request exceeds the ' + maxBytes + ' byte limit.');
   }
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > 4096) throw requestError(413, 'Verification request exceeds the 4 KiB limit.');
+    if (size > maxBytes) throw requestError(413, 'JSON request exceeds the ' + maxBytes + ' byte limit.');
     chunks.push(chunk);
   }
   if (!size) throw requestError(400, 'A JSON verification request is required.');
@@ -269,6 +269,198 @@ async function readJsonRequest(request) {
     if (cause.statusCode) throw cause;
     throw requestError(400, 'Invalid JSON verification request: ' + cause.message);
   }
+}
+
+const WORKSPACE_IGNORED_DIRECTORIES = new Set([
+  '.git', '.forge', 'node_modules', 'vendor', '.venv', 'venv', '__pycache__',
+  'dist', 'build', 'coverage', 'target', '.next', '.cache', '.turbo', 'out',
+  '.ssh', '.gnupg', '.aws', '.azure',
+]);
+const WORKSPACE_MAX_FILE_BYTES = 512 * 1024;
+const WORKSPACE_MAX_EDIT_BYTES = 512 * 1024;
+
+function isSensitiveWorkspaceName(name) {
+  const lower = String(name).toLowerCase();
+  return lower === '.env' || lower.startsWith('.env.')
+    || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519', 'credentials', 'secrets'].includes(lower)
+    || /(^|[._-])(private[-_]?key|access[-_]?token|client[-_]?secret)([._-]|$)/i.test(lower)
+    || /\.(pem|key|p12|pfx|keystore)$/i.test(lower);
+}
+
+function safeWorkspaceRelativePath(projectRoot, suppliedPath, { allowRoot = false } = {}) {
+  if (typeof suppliedPath !== 'string' || suppliedPath.length > 2048 || suppliedPath.includes('\0')) {
+    throw requestError(400, 'Workspace path must be a relative path under the selected project.');
+  }
+  if (path.isAbsolute(suppliedPath) || /^[A-Za-z]:/.test(suppliedPath)) {
+    throw requestError(400, 'Absolute paths are not accepted by the workspace file explorer.');
+  }
+  const normalizedInput = suppliedPath.replace(/[\\/]+/g, path.sep);
+  const candidate = path.resolve(projectRoot, normalizedInput || '.');
+  const relative = path.relative(projectRoot, candidate);
+  if (relative === '' && !allowRoot) throw requestError(400, 'Select a file or directory inside the workspace.');
+  if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    throw requestError(403, 'Workspace path escapes the selected project directory.');
+  }
+  const segments = relative ? relative.split(path.sep) : [];
+  let current = projectRoot;
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (!segment || segment === '.' || segment === '..'
+      || WORKSPACE_IGNORED_DIRECTORIES.has(segment.toLowerCase())
+      || isSensitiveWorkspaceName(segment)) {
+      throw requestError(403, 'This workspace path is hidden or restricted by the local file safety policy.');
+    }
+    current = path.join(current, segment);
+    let info;
+    try {
+      info = lstatSync(current);
+    } catch (cause) {
+      if (cause?.code === 'ENOENT') throw requestError(404, 'Workspace path does not exist.');
+      throw cause;
+    }
+    if (info.isSymbolicLink()) {
+      throw requestError(403, 'Symbolic links are not followed by the workspace file explorer.');
+    }
+    if (index < segments.length - 1 && !info.isDirectory()) {
+      throw requestError(400, 'A parent component of the workspace path is not a directory.');
+    }
+  }
+  return { absolutePath: candidate, relativePath: relative, segments };
+}
+
+function workspaceDirectoryListing(projectRoot, suppliedPath = '') {
+  const selected = safeWorkspaceRelativePath(projectRoot, suppliedPath, { allowRoot: true });
+  const info = lstatSync(selected.absolutePath);
+  if (!info.isDirectory()) throw requestError(400, 'Select a directory to browse its contents.');
+  const entries = readdirSync(selected.absolutePath, { withFileTypes: true });
+  const directories = [];
+  const files = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith('.') && !['.github', '.vscode'].includes(entry.name)) continue;
+    if (WORKSPACE_IGNORED_DIRECTORIES.has(entry.name.toLowerCase()) || isSensitiveWorkspaceName(entry.name)) continue;
+    const relative = path.join(selected.relativePath, entry.name);
+    const absolute = path.join(selected.absolutePath, entry.name);
+    let details;
+    try { details = lstatSync(absolute); } catch { continue; }
+    if (details.isSymbolicLink()) continue;
+    if (details.isDirectory()) {
+      directories.push({ name: entry.name, path: relative.split(path.sep).join('/'), kind: 'directory' });
+    } else if (details.isFile()) {
+      files.push({
+        name: entry.name,
+        path: relative.split(path.sep).join('/'),
+        kind: 'file',
+        size: details.size,
+        extension: path.extname(entry.name).toLowerCase(),
+        modifiedAt: details.mtime.toISOString(),
+        editable: details.size <= WORKSPACE_MAX_FILE_BYTES,
+      });
+    }
+  }
+  const compare = (left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+  directories.sort(compare);
+  files.sort(compare);
+  const parentPath = selected.relativePath ? path.dirname(selected.relativePath) : null;
+  return {
+    path: selected.relativePath.split(path.sep).join('/'),
+    parent: parentPath === '.' ? '' : parentPath?.split(path.sep).join('/') ?? null,
+    directories: directories.slice(0, 150),
+    files: files.slice(0, 250),
+    truncated: directories.length > 150 || files.length > 250,
+  };
+}
+
+function readWorkspaceTextFile(projectRoot, suppliedPath) {
+  const selected = safeWorkspaceRelativePath(projectRoot, suppliedPath);
+  if (isSensitiveWorkspaceName(path.basename(selected.absolutePath))) {
+    throw requestError(403, 'This file is hidden by the local file safety policy.');
+  }
+  const descriptor = openSync(selected.absolutePath,
+    constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  try {
+    const info = fstatSync(descriptor);
+    if (!info.isFile()) throw requestError(400, 'Only regular text files can be opened.');
+    if (info.size > WORKSPACE_MAX_FILE_BYTES) {
+      throw requestError(413, 'File exceeds the 512 KiB preview/edit limit.');
+    }
+    const contentBuffer = readFileSync(descriptor);
+    if (contentBuffer.includes(0)) throw requestError(415, 'Binary files cannot be opened in the text editor.');
+    const content = contentBuffer.toString('utf8');
+    if (!Buffer.from(content, 'utf8').equals(contentBuffer)) {
+      throw requestError(415, 'File is not valid UTF-8 text.');
+    }
+    return {
+      path: selected.relativePath.split(path.sep).join('/'),
+      content,
+      size: info.size,
+      modifiedAt: info.mtime.toISOString(),
+      mode: info.mode & 0o777,
+      sha256: createHash('sha256').update(contentBuffer).digest('hex'),
+      extension: path.extname(selected.absolutePath).toLowerCase(),
+    };
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function createTextDiff(before, after, relativePath) {
+  const oldLines = before.split('\n');
+  const newLines = after.split('\n');
+  let prefix = 0;
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < oldLines.length - prefix && suffix < newLines.length - prefix
+    && oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]) suffix += 1;
+  const removed = oldLines.slice(prefix, oldLines.length - suffix);
+  const added = newLines.slice(prefix, newLines.length - suffix);
+  const contextBefore = oldLines.slice(Math.max(0, prefix - 3), prefix);
+  const contextAfter = suffix ? oldLines.slice(oldLines.length - suffix, oldLines.length - suffix + 3) : [];
+  const lines = [
+    '--- a/' + relativePath,
+    '+++ b/' + relativePath,
+    '@@ -' + Math.max(1, prefix + 1) + ',' + removed.length + ' +' + Math.max(1, prefix + 1) + ',' + added.length + ' @@',
+    ...contextBefore.map((line) => ' ' + line),
+    ...removed.map((line) => '-' + line),
+    ...added.map((line) => '+' + line),
+    ...contextAfter.map((line) => ' ' + line),
+  ];
+  return {
+    diff: lines.join('\n'),
+    changedLines: removed.length + added.length,
+    removedLines: removed.length,
+    addedLines: added.length,
+    unchanged: removed.length === 0 && added.length === 0,
+    oldLineCount: oldLines.length,
+    newLineCount: newLines.length,
+  };
+}
+
+function saveWorkspaceTextFile(projectRoot, suppliedPath, content, expectedSha256) {
+  if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
+    throw requestError(413, 'Edited text must not exceed 512 KiB.');
+  }
+  if (!/^[a-f0-9]{64}$/i.test(String(expectedSha256 || ''))) {
+    throw requestError(400, 'A valid SHA-256 version of the original file is required.');
+  }
+  const current = readWorkspaceTextFile(projectRoot, suppliedPath);
+  if (current.sha256 !== expectedSha256.toLowerCase()) {
+    throw requestError(409, 'This file changed after it was opened. Re-open it and review the latest version before saving.');
+  }
+  const selected = safeWorkspaceRelativePath(projectRoot, suppliedPath);
+  const target = selected.absolutePath;
+  const temporary = target + '.' + process.pid + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temporary, content, {
+      encoding: 'utf8',
+      mode: current.mode || 0o600,
+      flag: 'wx',
+    });
+    renameSync(temporary, target);
+  } catch (cause) {
+    try { unlinkSync(temporary); } catch { /* Preserve the original write error. */ }
+    throw cause;
+  }
+  return readWorkspaceTextFile(projectRoot, suppliedPath);
 }
 
 function writeLocalJson(projectRoot, relativePath, value) {
