@@ -3,8 +3,7 @@ import path from 'node:path';
 
 const root = process.cwd();
 const candidates = [
-  'README.md', 'ROADMAP.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md',
-  'ACCESSIBILITY.md', 'docs', '.github/ISSUE_TEMPLATE',
+  'README.md', 'docs', '.github/ISSUE_TEMPLATE',
 ];
 const markdown = [];
 function collect(relativeDirectory) {

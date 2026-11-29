@@ -19,7 +19,9 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge --help` | Show help |
 | `forge --version` | Show version |
 | `forge init [directory]` | Initialise local configuration and event history |
-| `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |\n| `forge backends [directory] [--profile quick|standard|release] [--json]` | Show detected project backends and the exact checks each profile will execute |
+| `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
+| `forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]` | Search and filter the canonical 1,000-feature roadmap |
+| `forge backends [directory] [--profile quick|standard|release] [--json]` | Show detected project backends and the exact checks each profile will execute |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
@@ -43,6 +45,19 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge trace prune [--keep N]` | Safely retain the newest N event records |
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
+
+## Product roadmap
+
+The roadmap command reads the canonical `docs/ROADMAP.md` and validates its 20 domains, 50 features per domain and sequential feature IDs before returning results. It is read-only and does not execute project commands.
+
+```bash
+forge roadmap
+forge roadmap --search F0136 --status complete
+forge roadmap --status planned --domain 3 --limit 25
+forge roadmap --search "Java Maven" --json
+```
+
+The output reports the total, implemented and planned counts, matching results and whether the requested result limit truncated the response. The authenticated Control Center and Python SDK use the same API and canonical source.
 
 ## Configuration
 
