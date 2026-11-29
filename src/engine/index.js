@@ -441,12 +441,16 @@ export function readExecutionTrace(projectRoot, traceId) {
     const completed = [...parsed].reverse().find((event) => event.type === 'engine.run.completed');
     return {
       traceId,
-      events: parsed.map((event) => (
-        ['engine.approval.granted', 'verification.approval.granted'].includes(event.type)
-          && event.data && typeof event.data === 'object' && !Array.isArray(event.data)
-          ? { ...event, ...event.data, data: event.data }
-          : event
-      )),
+      events: parsed.map((event) => {
+        if (!['engine.approval.granted', 'verification.approval.granted'].includes(event.type)
+          || !event.data || typeof event.data !== 'object' || Array.isArray(event.data)) return event;
+        const attribution = {};
+        for (const key of ['approved', 'actor', 'method', 'scope', 'approvedAt', 'note']) {
+          const value = event.data[key];
+          if (typeof value === 'string' || typeof value === 'boolean') attribution[key] = value;
+        }
+        return { ...event, ...attribution, data: event.data };
+      }),
       evaluation: evaluationEvent ? evaluationEvent.data : null,
       startedAt: started ? started.timestamp : null,
       completedAt: completed ? completed.timestamp : null,
