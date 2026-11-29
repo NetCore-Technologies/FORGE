@@ -873,3 +873,56 @@ test('container verify CLI returns failure and records a rejected signature', as
     assert.match(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8'), /"status":"failed"/);
   } finally { f.cleanup(); }
 });
+
+
+test('container manifest CLI validates required platforms and records success', async () => {
+  const f = fixture();
+  try {
+    const reference = 'ghcr.io/netcore-technologies/forge@sha256:' + 'a'.repeat(64);
+    const manifest = {
+      schemaVersion: 2,
+      mediaType: 'application/vnd.oci.image.index.v1+json',
+      manifests: [
+        { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: 'sha256:' + 'b'.repeat(64), platform: { os: 'linux', architecture: 'amd64' } },
+        { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: 'sha256:' + 'c'.repeat(64), platform: { os: 'linux', architecture: 'arm64' } },
+      ],
+    };
+    const runner = (command, args, options) => {
+      assert.equal(command, 'docker');
+      assert.deepEqual(args, ['buildx', 'imagetools', 'inspect', '--raw', reference]);
+      assert.equal(options.shell, false);
+      return { status: 0, stdout: JSON.stringify(manifest) };
+    };
+    const code = await main(['container', 'manifest', 'verify', reference, '--json'], {
+      cwd: f.cwd, ...f.io, containerManifestRunner: runner,
+    });
+    assert.equal(code, 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.ok, true);
+    assert.deepEqual(report.verifiedPlatforms, ['linux/amd64', 'linux/arm64']);
+    assert.match(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8'), /container-manifest-verification/);
+  } finally { f.cleanup(); }
+});
+
+test('container manifest CLI fails closed when a platform is missing', async () => {
+  const f = fixture();
+  try {
+    const reference = 'ghcr.io/netcore-technologies/forge@sha256:' + 'a'.repeat(64);
+    const manifest = {
+      schemaVersion: 2,
+      mediaType: 'application/vnd.oci.image.index.v1+json',
+      manifests: [
+        { mediaType: 'application/vnd.oci.image.manifest.v1+json', digest: 'sha256:' + 'b'.repeat(64), platform: { os: 'linux', architecture: 'amd64' } },
+      ],
+    };
+    const code = await main(['container', 'manifest', 'verify', reference, '--json'], {
+      cwd: f.cwd,
+      ...f.io,
+      containerManifestRunner: () => ({ status: 0, stdout: JSON.stringify(manifest) }),
+    });
+    assert.equal(code, 1);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.ok, false);
+    assert.match(report.error, /linux\/arm64/);
+  } finally { f.cleanup(); }
+});

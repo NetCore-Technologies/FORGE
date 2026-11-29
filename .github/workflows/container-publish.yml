@@ -93,6 +93,12 @@ jobs:
           provenance: mode=max
           sbom: true
 
+      - name: Verify multi-platform manifest
+        env:
+          FORGE_CONTAINER_IMAGE: ghcr.io/netcore-technologies/forge
+          FORGE_CONTAINER_DIGEST: \${{ steps.build.outputs.digest }}
+        run: node scripts/verify-container-manifest.js "$FORGE_CONTAINER_IMAGE@$FORGE_CONTAINER_DIGEST" --platforms linux/amd64,linux/arm64
+
       - name: Install Cosign
         uses: sigstore/cosign-installer@v4.1.0
       - name: Sign immutable OCI digest with GitHub Actions OIDC

@@ -134,6 +134,16 @@ forge container verify \
 
 The verifier requires the official FORGE GHCR image, a SHA-256 digest, the GitHub Actions OIDC issuer, and the exact container-publishing workflow identity. It fails closed on missing signatures, malformed Cosign output, or a payload for a different image or digest. Verification contacts the registry and Sigstore services and records the result in local evidence.
 
+Check the published multi-architecture index as well:
+
+~~~bash
+forge container manifest verify \
+  'ghcr.io/netcore-technologies/forge@sha256:<64-lowercase-hex-characters>' \
+  --platforms linux/amd64,linux/arm64
+~~~
+
+This confirms the registry index actually exposes both required architectures before signing.
+
 ## Control Center
 
 Start the local browser interface:

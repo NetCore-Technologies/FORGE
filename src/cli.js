@@ -23,6 +23,7 @@ import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
+import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -61,6 +62,7 @@ Security and integrations:
   guard deny NAME              Explicitly deny a tool (deny always wins)
   guard policy show            Display the active policy
   container verify IMAGE@DIGEST --identity URL
+  container manifest verify IMAGE@DIGEST [--platforms OS/ARCH,...]
                                Verify an immutable FORGE image with Sigstore/Cosign
   hooks verify FILE            Verify a webhook payload signature
     --signature VALUE          Signature header value (sha256=<hex> or hex)
@@ -95,6 +97,7 @@ Examples:
   forge guard allow filesystem.read
   forge trace list --limit 10
   forge container verify ghcr.io/netcore-technologies/forge@sha256:<digest> --identity <workflow-identity>
+  forge container manifest verify ghcr.io/netcore-technologies/forge@sha256:<digest> --platforms linux/amd64,linux/arm64
   FORGE_WEBHOOK_SECRET='...' forge hooks verify event.json --secret-env FORGE_WEBHOOK_SECRET --signature 'sha256=...'
 
 `;
@@ -1040,6 +1043,38 @@ function runInspect(projectRoot, flags, io) {
 }
 
 
+
+function runContainerManifest(positionals, flags, projectRoot, io, manifestRunner) {
+  if (positionals.shift() !== 'manifest' || positionals.shift() !== 'verify') {
+    throw new Error('usage: forge container manifest verify IMAGE@SHA256_DIGEST [--platforms OS/ARCH,...]');
+  }
+  const reference = positionals.shift();
+  if (typeof reference !== 'string' || positionals.length
+    || (Object.hasOwn(flags, 'platforms') && typeof flags.platforms !== 'string')) {
+    throw new Error('usage: forge container manifest verify IMAGE@SHA256_DIGEST [--platforms OS/ARCH,...] [--json]');
+  }
+  const requiredPlatforms = Object.hasOwn(flags, 'platforms')
+    ? flags.platforms.split(',')
+    : DEFAULT_REQUIRED_PLATFORMS;
+  const result = verifyContainerManifest({
+    reference,
+    requiredPlatforms,
+    ...(manifestRunner === undefined ? {} : { run: manifestRunner }),
+  });
+  recordEvent(projectRoot, {
+    type: 'container-manifest-verification',
+    status: result.ok ? 'verified' : 'failed',
+    reference,
+    requiredPlatforms,
+    verifiedPlatforms: result.verifiedPlatforms,
+  });
+  if (flags.json) writeJson(io, result);
+  else io.stdout.write(result.ok
+    ? 'VERIFIED ' + reference + ' (' + result.verifiedPlatforms.join(', ') + ')\n'
+    : 'INVALID ' + reference + ' (' + result.error + ')\n');
+  return result.ok ? 0 : 1;
+}
+
 function runContainer(positionals, flags, projectRoot, io, signatureRunner) {
   const action = positionals.shift();
   if (action !== 'verify') throw new Error('usage: forge container verify IMAGE@SHA256_DIGEST --identity GITHUB_WORKFLOW_IDENTITY');
@@ -1149,6 +1184,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       throw new Error('usage: forge trace <list|prune>');
     }
     if (command === 'guard') return runGuard(positionals, flags, projectRoot, io);
+    if (command === 'container' && positionals[0] === 'manifest') return runContainerManifest(positionals, flags, projectRoot, io, overrides.containerManifestRunner);
     if (command === 'container') return runContainer(positionals, flags, projectRoot, io, overrides.containerSignatureRunner);
     if (command === 'hooks') {
       if (positionals.shift() !== 'verify') throw new Error('usage: forge hooks verify FILE --secret-env ENV_NAME --signature sha256=<hex>');

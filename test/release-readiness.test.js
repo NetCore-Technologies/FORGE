@@ -166,6 +166,10 @@ test('OCI release publication builds once by digest and promotes verified aliase
   assert.ok(inspectContainerDigestPromotion({ workflow: wrongDigest, script })
     .some((message) => message.includes('exact digest')));
 
+  const missingManifestCheck = workflow.replace(/      - name: Verify multi-platform manifest[\\s\\S]*?\\n      - name: Install Cosign\\n/, '      - name: Install Cosign\\n');
+  assert.ok(inspectContainerDigestPromotion({ workflow: missingManifestCheck, script })
+    .some((message) => message.includes('linux/amd64 and linux/arm64')));
+
   const wrongChannel = workflow.replace('steps.verify-tag.outputs.container_tag', 'steps.other.outputs.container_tag');
   assert.ok(inspectContainerDigestPromotion({ workflow: wrongChannel, script })
     .some((message) => message.includes('signed-tag channel')));
