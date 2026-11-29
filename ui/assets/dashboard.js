@@ -1537,7 +1537,12 @@
     if (target) { target.hidden = false; target.textContent = 'Generating locally…'; }
     try {
       const result = await api('/api/ai/explain', { method: 'POST', body: { model, prompt } });
-      if (target) target.innerHTML = '<div class="eyebrow">LOCAL MODEL RESPONSE · ' + escapeHtml(result.model) + '</div><pre class="ai-output">' + escapeHtml(result.response) + '</pre><small>Generated locally · no hosted AI provider used</small>';
+      const metrics = result.metrics || {};
+      if (target) target.innerHTML = '<div class="eyebrow">LOCAL MODEL RESPONSE · ' + escapeHtml(result.model) + '</div><pre class="ai-output">' + escapeHtml(result.response) + '</pre><small>Generated locally · '
+        + (metrics.durationMs === undefined ? 'timing unavailable' : escapeHtml(metrics.durationMs + ' ms'))
+        + ' · ' + (metrics.generatedTokens === null || metrics.generatedTokens === undefined ? 'token count unavailable' : escapeHtml(metrics.generatedTokens + ' generated tokens'))
+        + ' · ' + (metrics.tokensPerSecond === null || metrics.tokensPerSecond === undefined ? 'throughput unavailable' : escapeHtml(metrics.tokensPerSecond + ' tokens/s'))
+        + ' · no hosted AI provider was contacted.</small>';
     } catch (error) {
       if (target) target.textContent = error.message;
       notify(error.message, 'error');
