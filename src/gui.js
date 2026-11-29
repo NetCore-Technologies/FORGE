@@ -13,6 +13,8 @@ import { createApprovalReceipt } from './approval.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 import { draftLocalExecutionPlan } from './ai.js';
+import { getLocalInferenceStatus, runLocalInference } from './inference.js';
+import { evaluateLocalModel } from './evaluation.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
@@ -661,31 +663,7 @@ function createCliOutputCapture(maximumBytes = 1024 * 1024) {
 }
 
 export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
-  if (typeof fetchImplementation !== 'function') throw new TypeError('A fetch implementation is required.');
-  const controller = new globalThis.AbortController();
-  const timeout = globalThis.setTimeout(() => controller.abort(), 1600);
-  try {
-    const result = await fetchImplementation('http://127.0.0.1:11434/api/tags', {
-      method: 'GET',
-      redirect: 'error',
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    if (!result.ok) throw new Error('Local Ollama returned HTTP ' + result.status);
-    const payload = await result.json();
-    const models = Array.isArray(payload.models) ? payload.models
-      .filter((item) => item && typeof item.name === 'string' && item.name.length <= 256)
-      .map((item) => ({ name: item.name, size: Number.isFinite(item.size) && item.size >= 0 ? item.size : null }))
-      .slice(0, 100) : [];
-    return {
-      provider: 'ollama',
-      endpoint: 'http://127.0.0.1:11434',
-      status: 'online',
-      models,
-    };
-  } finally {
-    globalThis.clearTimeout(timeout);
-  }
+  return getLocalInferenceStatus(fetchImplementation);
 }
 
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
@@ -1520,36 +1498,74 @@ export function createGuiServer(projectRoot, options = {}) {
         const model = typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)
           ? body.model : '';
         if (!model) throw requestError(400, 'Select a model reported by the local Ollama service.');
-        const controller = new globalThis.AbortController();
-        const timeout = globalThis.setTimeout(() => controller.abort(), 60_000);
-        try {
-          const result = await fetch('http://127.0.0.1:11434/api/generate', {
-            method: 'POST',
-            redirect: 'error',
-            signal: controller.signal,
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              model,
-              prompt: body.prompt,
-              stream: false,
-            }),
-          });
-          if (!result.ok) throw requestError(502, 'Local Ollama returned HTTP ' + result.status);
-          const payload = await result.json();
-          send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
-            response: typeof payload.response === 'string' ? payload.response : '',
-            model,
-            provider: 'ollama',
-            localOnly: true,
-          }));
-        } finally {
-          globalThis.clearTimeout(timeout);
-        }
+        const inference = await runLocalInference({
+          fetchImplementation,
+          model,
+          prompt: body.prompt,
+          timeoutMs: 60_000,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          response: inference.response,
+          model,
+          provider: 'ollama',
+          localOnly: true,
+          metrics: inference.metrics,
+        }));
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : 'Local AI request failed.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/ai/infer' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 48 * 1024);
+        const allowed = new Set(['model', 'prompt', 'system', 'temperature', 'topP', 'maxTokens', 'timeoutMs']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported inference option(s): ' + unexpected.join(', '));
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+          throw requestError(400, 'Select a valid local model name.');
+        }
+        const status = await getLocalAiStatus(fetchImplementation);
+        if (status.status !== 'online' || !status.models.some((item) => item.name === body.model)) {
+          throw requestError(409, 'The selected model is not currently available from local Ollama.');
+        }
+        const inference = await runLocalInference({ fetchImplementation, ...body });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ inference }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode
+          : cause instanceof TypeError || cause instanceof RangeError ? 400 : 502;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Local inference failed.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/ai/evaluate' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 64 * 1024);
+        const allowed = new Set(['model', 'cases', 'minimumScore', 'concurrency', 'timeoutMs']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported evaluation option(s): ' + unexpected.join(', '));
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+          throw requestError(400, 'Select a valid local model name.');
+        }
+        const status = await getLocalAiStatus(fetchImplementation);
+        if (status.status !== 'online' || !status.models.some((item) => item.name === body.model)) {
+          throw requestError(409, 'The selected model is not currently available from local Ollama.');
+        }
+        const evaluation = await evaluateLocalModel({ fetchImplementation, ...body });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(evaluation));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode
+          : cause instanceof TypeError || cause instanceof RangeError ? 400 : 502;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Local model evaluation failed.',
         }));
       }
       return;
