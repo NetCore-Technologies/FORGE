@@ -1396,7 +1396,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     if (command === 'profiles') {
       const action = positionals.shift();
       if (action === 'list') {
-        if (positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+        if (positionals.length > 1) {
           throw new Error('usage: forge profiles list [directory] [--json]');
         }
         const profiles = listExecutionProfiles(projectRoot);
@@ -1413,7 +1413,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       if (action === 'save') {
         const name = positionals.shift();
-        if (!name || positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+        if (!name || positionals.length > 1) {
           throw new Error('usage: forge profiles save NAME [directory] [--profile quick|standard|release] [--timeout SECONDS] [--retries N] [--only CHECK,...]');
         }
         const baseProfile = flags.profile || 'standard';
@@ -1442,7 +1442,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       if (action === 'delete') {
         const name = positionals.shift();
-        if (!name || positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+        if (!name || positionals.length > 1) {
           throw new Error('usage: forge profiles delete NAME [directory]');
         }
         const result = deleteExecutionProfile(projectRoot, name);
@@ -1452,7 +1452,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       if (action === 'run') {
         const name = positionals.shift();
-        if (!name || positionals.length > 1 || (positionals.length === 1 && positionals[0] !== requestedProject)) {
+        if (!name || positionals.length > 1) {
           throw new Error('usage: forge profiles run NAME [directory] [--json]');
         }
         const saved = getExecutionProfile(projectRoot, name);
