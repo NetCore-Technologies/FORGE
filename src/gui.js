@@ -1309,6 +1309,7 @@ export function createGuiServer(projectRoot, options = {}) {
           retries,
           kind: 'script',
           scriptName: body.name,
+          runHooks: false,
           source: 'gui-task',
         });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
@@ -1911,6 +1912,7 @@ export function createGuiServer(projectRoot, options = {}) {
           timeoutMs: configured.timeoutMs,
           retries: configured.retries,
           concurrency: configured.concurrency,
+          hooks: configured.hooks,
           source,
         });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
