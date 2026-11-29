@@ -28,6 +28,7 @@ test('forge profiles CLI saves lists runs and deletes reusable execution packs',
       'profiles', 'save', 'pre-merge',
       '--profile', 'quick',
       '--timeout', '30',
+      '--concurrency', '2',
       '--only', 'node:test',
       '--description', 'Fast project test',
       '--json',
@@ -37,9 +38,10 @@ test('forge profiles CLI saves lists runs and deletes reusable execution packs',
     assert.equal(saved.name, 'pre-merge');
     assert.deepEqual(saved.only, ['node:test']);
     assert.equal(saved.timeoutSeconds, 30);
+    assert.equal(saved.concurrency, 2);
 
     f.out.value = '';
-    code = await main(['profiles', 'list', '--json'], { cwd: f.cwd, ...f.io });
+    code = await main(['profiles', 'list', '.', '--json'], { cwd: f.cwd, ...f.io });
     assert.equal(code, 0);
     assert.equal(JSON.parse(f.out.value.trim()).profiles.length, 1);
 
@@ -51,6 +53,7 @@ test('forge profiles CLI saves lists runs and deletes reusable execution packs',
     assert.equal(run.execution.status, 'passed');
     assert.equal(run.execution.evaluation.qualityGate, true);
     assert.ok(run.execution.traceId);
+    assert.equal(run.execution.concurrency, 2);
 
     f.out.value = '';
     code = await main(['profiles', 'delete', 'pre-merge', '--json'], { cwd: f.cwd, ...f.io });
