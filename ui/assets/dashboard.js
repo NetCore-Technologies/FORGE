@@ -1,708 +1,868 @@
 (() => {
   'use strict';
 
-  const el = (id) => document.getElementById(id);
-  const toast = el('toast');
-  let activityEvents = [];
-  let languageInventory = [];
-  let latestPlan = [];
-  let refreshInFlight = false;
-  let refreshPending = false;
-  let activeRunId = null;
-  let runPollTimer = null;
-  let runPollInFlight = false;
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const authShell = $('#auth-shell');
+  const appShell = $('#app-shell');
+  const pageContent = $('#page-content');
+  const toast = $('#toast');
+  const state = {
+    user: null,
+    settings: null,
+    overview: null,
+    currentRun: null,
+    activeRunId: null,
+    runTimer: null,
+    traces: [],
+    ai: null,
+    themeTimer: null,
+    refreshInFlight: false,
+  };
 
-  function notify(message) {
+  const pageNames = {
+    overview: 'OVERVIEW',
+    readiness: 'READINESS',
+    planner: 'VERIFY PLANNER',
+    execution: 'EXECUTION ENGINE',
+    traces: 'TRACES & EVIDENCE',
+    deployments: 'DEPLOYMENTS',
+    guardrails: 'GUARDRAILS',
+    activity: 'ACTIVITY',
+    scripts: 'PROJECT SCRIPTS',
+    cli: 'CLI COMMANDS',
+    python: 'PYTHON SDK',
+    assistant: 'AI ASSISTANT',
+    installations: 'INSTALLATIONS',
+    settings: 'SETTINGS',
+  };
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+  }
+
+  function notify(message, kind = 'success') {
     toast.textContent = message;
+    toast.dataset.kind = kind;
     toast.classList.add('show');
-    window.clearTimeout(notify.timeout);
-    notify.timeout = window.setTimeout(() => toast.classList.remove('show'), 2200);
+    window.clearTimeout(notify.timer);
+    notify.timer = window.setTimeout(() => toast.classList.remove('show'), 3200);
   }
 
-  function node(tag, cls, text) {
-    const item = document.createElement(tag);
-    if (cls) item.className = cls;
-    if (text !== undefined) item.textContent = String(text);
-    return item;
+  async function api(route, options = {}) {
+    const headers = { Accept: 'application/json', ...(options.headers || {}) };
+    const init = {
+      method: options.method || 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers,
+    };
+    if (options.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(options.body);
+    }
+    const response = await fetch(route, init);
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 401 && !route.startsWith('/api/auth/')) {
+      showAuth(false, 'Your local session expired. Sign in again to continue.');
+    }
+    if (!response.ok) {
+      const error = new Error(payload.error || 'Request failed with HTTP ' + response.status);
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
   }
 
-  function formatTime(value) {
-    if (!value) return 'Time unavailable';
+  function formatDate(value) {
+    if (!value) return 'Not recorded';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
   }
 
-  async function copyText(value, successMessage) {
+  function bytes(value) {
+    if (!Number.isFinite(value) || value < 0) return '—';
+    if (value < 1024) return value + ' B';
+    if (value < 1024 * 1024) return (value / 1024).toFixed(1) + ' KB';
+    if (value < 1024 * 1024 * 1024) return (value / 1024 / 1024).toFixed(1) + ' MB';
+    return (value / 1024 / 1024 / 1024).toFixed(1) + ' GB';
+  }
+
+  function badge(status, label = status) {
+    const normalized = ['ready', 'passed', 'online', 'active'].includes(String(status).toLowerCase())
+      ? 'good' : ['pending', 'queued', 'running', 'cancelled'].includes(String(status).toLowerCase())
+        ? 'pending' : ['blocked', 'failed', 'error', 'offline', 'unreadable'].includes(String(status).toLowerCase())
+          ? 'bad' : 'neutral';
+    return '<span class="status-badge ' + normalized + '">' + escapeHtml(label || 'unknown') + '</span>';
+  }
+
+  function iconBox(icon, tone = 'teal') {
+    return '<span class="metric-icon ' + tone + '" aria-hidden="true">' + icon + '</span>';
+  }
+
+  function pageHeader(eyebrow, title, subtitle, action = '') {
+    return '<section class="page-heading"><div><div class="eyebrow">' + escapeHtml(eyebrow)
+      + '</div><h1>' + title + '</h1><p>' + escapeHtml(subtitle) + '</p></div>'
+      + (action ? '<div class="page-heading-action">' + action + '</div>' : '') + '</section>';
+  }
+
+  function panel(title, eyebrow, body, extra = '') {
+    return '<section class="panel"><header class="panel-heading"><div><div class="eyebrow">'
+      + escapeHtml(eyebrow) + '</div><h2>' + escapeHtml(title) + '</h2></div>'
+      + extra + '</header>' + body + '</section>';
+  }
+
+  function emptyState(title, detail, action = '') {
+    return '<div class="empty-state"><span class="empty-symbol">◇</span><strong>' + escapeHtml(title)
+      + '</strong><p>' + escapeHtml(detail) + '</p>' + action + '</div>';
+  }
+
+  function commandBox(command) {
+    const safe = escapeHtml(command);
+    return '<div class="command-box"><code>' + safe + '</code><button type="button" data-action="copy" data-copy="' + safe
+      + '" aria-label="Copy command">COPY</button></div>';
+  }
+
+  function applyTheme() {
+    if (!state.settings) return;
+    let selected = state.settings.theme;
+    if (selected === 'auto') {
+      const now = new Date();
+      const current = now.getHours() * 60 + now.getMinutes();
+      const [morningHour, morningMinute] = state.settings.morningStart.split(':').map(Number);
+      const [eveningHour, eveningMinute] = state.settings.eveningStart.split(':').map(Number);
+      const start = morningHour * 60 + morningMinute;
+      const end = eveningHour * 60 + eveningMinute;
+      const inDaylight = start <= end ? current >= start && current < end : current >= start || current < end;
+      selected = inDaylight ? 'morning' : 'evening';
+    }
+    document.documentElement.dataset.theme = selected;
+    const toggle = $('#theme-toggle');
+    if (toggle) {
+      toggle.textContent = selected === 'morning' ? '☼' : '☾';
+      toggle.title = 'Current appearance: ' + selected + '. Open settings to change automatic switching.';
+    }
+  }
+
+  function showAuth(setupRequired, message = '') {
+    window.clearTimeout(state.runTimer);
+    appShell.hidden = true;
+    authShell.hidden = false;
+    $('#setup-view').hidden = !setupRequired;
+    $('#login-view').hidden = setupRequired;
+    const messageBox = $('#auth-message');
+    messageBox.hidden = !message;
+    messageBox.textContent = message;
+    if (setupRequired) {
+      api('/api/auth/status').then((data) => {
+        const workspace = $('#setup-workspace');
+        if (workspace && !workspace.value) workspace.value = data.workspacePath || '';
+      }).catch(() => {});
+    }
+  }
+
+  function showApp(user, settings) {
+    state.user = user;
+    state.settings = settings;
+    authShell.hidden = true;
+    appShell.hidden = false;
+    $('#sidebar-user').textContent = (user.displayName || user.username).toUpperCase();
+    const expiry = user.sessionExpiresAt ? formatDate(user.sessionExpiresAt) : 'Local session active';
+    $('#sidebar-session').textContent = 'Idle timeout ' + settings.sessionTimeoutMinutes + ' min · expires ' + expiry;
+    applyTheme();
+    renderCurrentPage();
+    if (!state.themeTimer) {
+      state.themeTimer = window.setInterval(applyTheme, 60_000);
+    }
+  }
+
+  async function boot() {
     try {
-      await navigator.clipboard.writeText(value);
-      notify(successMessage || 'Copied to clipboard');
-      return true;
-    } catch {
-      notify('Clipboard unavailable; select and copy the displayed text');
-      return false;
-    }
-  }
-
-  function renderChecks(checks) {
-    const root = el('checks');
-    root.replaceChildren();
-    checks.forEach((check) => {
-      const row = node('div', 'check');
-      const passed = check.status === 'ready';
-      row.append(node('i', passed ? '' : 'warn', passed ? '✓' : '!'));
-      row.append(node('span', '', check.name));
-      const small = node('small', '', check.path || check.detail || '');
-      small.title = check.path || check.detail || '';
-      row.append(small);
-      root.append(row);
-    });
-  }
-
-  function languageCategory(name) {
-    if (/^(CSS|HTML|JavaScript|TypeScript)$/.test(name)) return 'web';
-    if (/^(SQL)$/.test(name)) return 'data';
-    if (name === 'Other') return 'other';
-    if (/^(Python|Shell|Ruby|PHP)$/.test(name)) return 'scripting';
-    return 'compiled';
-  }
-
-  function filterToolchains() {
-    const root = el('toolchains');
-    const query = el('language-search').value.trim().toLowerCase();
-    const group = el('language-group').value;
-    const filtered = languageInventory.filter((name) => {
-      const matchesQuery = !query || name.toLowerCase().includes(query);
-      const matchesGroup = group === 'all' || languageCategory(name) === group;
-      return matchesQuery && matchesGroup;
-    });
-    root.replaceChildren();
-    if (!filtered.length) {
-      root.append(node('p', 'empty-state', languageInventory.length
-        ? 'No languages match these filters. Reset the search to see the full inventory.'
-        : 'No supported project language or manifest detected.'));
-    } else {
-      filtered.forEach((language) => {
-        const row = node('div', 'check language-entry language-' + languageCategory(language));
-        row.append(node('i', '', '◆'), node('span', '', language), node('small', '', languageCategory(language).toUpperCase()));
-        root.append(row);
-      });
-    }
-    el('language-count').textContent = filtered.length + ' of ' + languageInventory.length + ' detected language(s) · ' + (group === 'all' ? 'all groups' : group);
-  }
-
-  function renderToolchains(toolchains) {
-    languageInventory = [...new Set(toolchains)].sort((left, right) => left.localeCompare(right));
-    filterToolchains();
-  }
-
-  function renderGit(data) {
-    el('git-branch').textContent = data.branch || 'Unknown';
-    const state = el('git-state');
-    state.textContent = !data.available ? 'GIT UNAVAILABLE' : data.dirty ? 'UNCOMMITTED CHANGES' : 'CLEAN WORKTREE';
-    state.classList.toggle('warning-state', Boolean(data.available && data.dirty));
-    state.classList.toggle('healthy-state', Boolean(data.available && !data.dirty));
-  }
-
-  function renderRules(targetId, rules, emptyMessage) {
-    const root = el(targetId);
-    root.replaceChildren();
-    if (!rules || !rules.length) {
-      root.append(node('small', 'empty-state', emptyMessage));
-      return;
-    }
-    rules.forEach((rule) => {
-      const row = node('div', 'rule-row');
-      row.append(node('code', '', rule));
-      const copy = node('button', '', 'COPY');
-      copy.type = 'button';
-      copy.setAttribute('aria-label', 'Copy policy rule ' + rule);
-      copy.addEventListener('click', () => copyText(rule, 'Policy rule copied'));
-      row.append(copy);
-      root.append(row);
-    });
-  }
-
-  function renderPolicy(policy, configuration) {
-    el('policy-default').textContent = policy.default;
-    el('policy-summary').textContent = policy.allowCount + ' explicit allow · ' + policy.denyCount + ' explicit deny';
-    el('policy-status').textContent = policy.status.toUpperCase();
-    el('policy-center').textContent = policy.default.toUpperCase();
-    el('allow-count').textContent = String(policy.allowCount);
-    el('deny-count').textContent = String(policy.denyCount);
-    el('allow-rules-count').textContent = String(policy.allowCount);
-    el('deny-rules-count').textContent = String(policy.denyCount);
-    renderRules('allow-rules', policy.allow, 'No explicit allow rules');
-    renderRules('deny-rules', policy.deny, 'No explicit deny rules');
-    el('configured-profile').textContent = (configuration.verificationProfile || 'standard').toUpperCase();
-    el('configured-retention').textContent = Number(configuration.maxEvents || 5000).toLocaleString();
-  }
-
-  async function evaluatePolicy() {
-    const input = el('policy-tool');
-    const button = el('policy-evaluate');
-    const root = el('policy-result');
-    const tool = input.value.trim();
-    if (!tool) {
-      root.className = 'policy-result is-error';
-      root.replaceChildren(node('span', '', 'ENTER A TOOL'), node('small', '', 'A tool identifier is required.'));
-      input.focus();
-      return;
-    }
-    button.disabled = true;
-    root.className = 'policy-result is-pending';
-    root.replaceChildren(node('span', '', 'EVALUATING'), node('small', '', 'Checking local workspace rules…'));
-    try {
-      const response = await fetch('/api/policy/evaluate?tool=' + encodeURIComponent(tool), {
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Policy evaluation failed');
-      const allowed = data.decision === 'allow';
-      root.className = 'policy-result ' + (allowed ? 'is-allow' : 'is-deny');
-      root.replaceChildren(
-        node('span', '', data.decision.toUpperCase()),
-        node('small', '', data.reason.replaceAll('-', ' ') + (data.matchedRule ? ' · ' + data.matchedRule : ' · no matching rule')),
-      );
+      const status = await api('/api/auth/status');
+      if (status.setupRequired) {
+        showAuth(true);
+        return;
+      }
+      if (!status.authenticated) {
+        showAuth(false);
+        return;
+      }
+      const profile = await api('/api/auth/me');
+      showApp(profile.user, profile.settings);
     } catch (error) {
-      root.className = 'policy-result is-error';
-      root.replaceChildren(node('span', '', 'UNAVAILABLE'), node('small', '', error instanceof Error ? error.message : 'Could not evaluate policy'));
+      showAuth(true, error.message || 'Unable to start FORGE.');
+    }
+  }
+
+  async function setupAccount(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const password = String(data.get('password') || '');
+    if (password !== String(data.get('confirmPassword') || '')) {
+      showAuth(true, 'Password confirmation does not match.');
+      return;
+    }
+    const button = $('button[type="submit"]', form);
+    button.disabled = true;
+    button.textContent = 'CREATING LOCAL ACCOUNT…';
+    try {
+      await api('/api/auth/setup', {
+        method: 'POST',
+        body: {
+          username: data.get('username'),
+          displayName: data.get('displayName'),
+          password,
+          confirmPassword: data.get('confirmPassword'),
+          settings: {
+            theme: data.get('theme'),
+            sessionTimeoutMinutes: Number(data.get('sessionTimeoutMinutes')),
+            workspacePath: data.get('workspacePath'),
+          },
+        },
+      });
+      const profile = await api('/api/auth/me');
+      notify('Local owner account created.');
+      showApp(profile.user, profile.settings);
+    } catch (error) {
+      showAuth(true, error.message);
     } finally {
       button.disabled = false;
+      button.innerHTML = 'CREATE LOCAL ACCOUNT <span>↗</span>';
     }
   }
 
-  function renderVerification(verification) {
-    const status = el('verification-status');
-    if (!verification) {
-      status.textContent = '—';
-      status.className = 'word';
-      el('verification-detail').textContent = 'No verification run recorded';
-      el('verification-profile').textContent = 'AWAITING FIRST RUN';
-      return;
-    }
-    const passed = verification.status === 'passed';
-    status.textContent = verification.status.toUpperCase();
-    status.className = 'word ' + (passed ? 'status-good' : 'status-bad');
-    el('verification-detail').textContent =
-      verification.passed + '/' + verification.total + ' checks passed · ' + formatTime(verification.timestamp);
-    el('verification-profile').textContent = (verification.profile || 'unknown').toUpperCase() + ' PROFILE';
-  }
-
-  function renderEvents(events) {
-    const root = el('activity-list');
-    root.replaceChildren();
-    const selectedType = el('activity-filter').value;
-    const query = el('activity-search').value.trim().toLowerCase();
-    const filtered = events.filter((event) => {
-      const searchable = [
-        event.type, event.status, event.detail, event.timestamp, event.correlationId,
-        event.profile, event.reason, ...(event.checks || []).map((check) => check.name + ' ' + check.status),
-      ].join(' ').toLowerCase();
-      return (selectedType === 'all' || event.type === selectedType) && (!query || searchable.includes(query));
-    });
-    el('activity-count').textContent = filtered.length + ' of ' + events.length + ' recent events';
-    if (!filtered.length) {
-      root.append(node('p', 'empty-state', events.length
-        ? 'Nothing matches these filters. Clear the search or select another event type.'
-        : 'No local activity yet. Run forge verify or a guard command to create the first event.'));
-      return;
-    }
-    filtered.forEach((event) => {
-      const row = node('article', 'event');
-      const icon = event.type === 'verification' ? '✓'
-        : event.type === 'webhook-signature' ? '⌁'
-          : event.type === 'guard-decision' ? '◇' : '↳';
-      row.append(node('i', 'event-icon', icon));
-      const details = node('div', 'event-details');
-      const heading = node('div', 'event-heading');
-      heading.append(node('b', '', event.type.replaceAll('-', ' ')));
-      heading.append(node('time', '', formatTime(event.timestamp)));
-      details.append(heading);
-      if (event.detail) details.append(node('small', 'event-detail', event.detail));
-      if (event.correlationId) {
-        details.append(node('small', 'event-correlation', 'RUN ' + event.correlationId.slice(0, 12)));
-      }
-      if (event.checks && event.checks.length) {
-        const disclosure = node('details', 'event-checks');
-        disclosure.append(node('summary', '', 'View ' + event.checks.length + ' verification checks'));
-        const list = node('div', 'event-check-list');
-        event.checks.forEach((check) => {
-          const item = node('div', 'event-check');
-          item.append(node('span', '', check.name));
-          item.append(node('em', check.status === 'passed' ? 'check-good' : 'check-bad', check.status));
-          list.append(item);
-        });
-        disclosure.append(list);
-        details.append(disclosure);
-      }
-      const bad = ['failed', 'invalid', 'deny', 'replay'].includes(event.status);
-      const state = node('em', 'event-state ' + (bad ? 'danger' : 'success'), event.status);
-      row.append(details, state);
-      root.append(row);
-    });
-  }
-
-  function renderPlan(data) {
-    const root = el('plan-steps');
-    root.replaceChildren();
-    latestPlan = data.checks || [];
-    const count = latestPlan.length;
-    el('plan-summary').textContent = count + ' planned check(s) · ' + data.profile + ' profile · no commands executed · '
-      + (data.timeoutSeconds || 120) + 's/step · ' + (data.retries || 0) + ' retries' + (data.selectedChecks ? ' · selected checks' : '');
-    el('plan-check-count').textContent = String(count).padStart(2, '0');
-    el('plan-execute-command').textContent = data.executeCommand || 'forge verify . --profile ' + data.profile;
-    el('copy-plan').disabled = count === 0;
-    if (!activeRunId) el('run-verification').disabled = count === 0;
-    if (!count) {
-      root.append(node('p', 'empty-state', 'No checks are declared for this project profile.'));
-      return;
-    }
-    latestPlan.forEach((step, index) => {
-      const row = node('div', 'plan-step');
-      const number = node('span', 'plan-index', String(index + 1).padStart(2, '0'));
-      const details = node('div', 'plan-step-details');
-      details.append(node('b', '', step.name));
-      details.append(node('code', '', [step.command, ...step.args].join(' ') + ' · ' + Math.ceil((step.timeoutMs || data.timeoutMs || 120000) / 1000) + 's timeout'));
-      const copy = node('button', 'plan-copy', 'COPY');
-      copy.type = 'button';
-      copy.setAttribute('aria-label', 'Copy command for ' + step.name);
-      copy.addEventListener('click', () => copyText([step.command, ...step.args].join(' '), 'Verification command copied'));
-      row.append(number, details, copy);
-      root.append(row);
-    });
-  }
-
-  const terminalRunStates = new Set(['passed', 'failed', 'cancelled', 'error']);
-
-  function renderVerificationRun(run) {
-    const status = el('run-status');
-    const detail = el('run-detail');
-    const count = el('run-count');
-    const fill = el('run-progress-fill');
-    const track = el('run-progress-track');
-    const root = el('run-checks');
-    root.replaceChildren();
-    if (!run) {
-      status.textContent = 'READY';
-      status.className = 'run-state';
-      detail.textContent = 'No verification has been run from this Control Center yet.';
-      count.textContent = '0/0';
-      fill.style.width = '0%';
-      track.setAttribute('aria-valuenow', '0');
-      root.append(node('p', 'empty-state', 'Preview the commands, then start a local run.'));
-      el('run-verification').disabled = latestPlan.length === 0;
-      el('cancel-verification').disabled = true;
-      return;
-    }
-    const active = !terminalRunStates.has(run.status);
-    const completed = Number(run.completed || 0);
-    const total = Number(run.total || 0);
-    const percent = total ? Math.round(completed / total * 100) : 0;
-    status.textContent = String(run.status || 'unknown').toUpperCase();
-    status.className = 'run-state run-state-' + run.status;
-    count.textContent = completed + '/' + total;
-    fill.style.width = percent + '%';
-    track.setAttribute('aria-valuenow', String(percent));
-    const started = run.startedAt ? formatTime(run.startedAt) : 'Queued';
-    detail.textContent = (run.profile || 'standard').toUpperCase() + ' PROFILE · '
-      + (run.activeCheck ? 'RUNNING ' + run.activeCheck : started)
-      + (run.evidenceSaved ? ' · EVIDENCE SAVED' : '');
-    (run.checks || []).forEach((check, index) => {
-      const row = node('div', 'run-step run-step-' + check.status);
-      const marker = node('span', 'run-step-marker',
-        check.status === 'passed' ? '✓'
-          : check.status === 'running' ? '↻'
-            : check.status === 'failed' || check.status === 'error' ? '!'
-              : check.status === 'cancelled' ? '×' : String(index + 1).padStart(2, '0'));
-      const description = node('div', 'run-step-description');
-      description.append(node('b', '', check.name));
-      const timing = [];
-      if (check.durationMs) timing.push((check.durationMs / 1000).toFixed(1) + 's');
-      if (check.attempts > 1) timing.push(check.attempts + ' attempts');
-      if (check.errorCode) timing.push(check.errorCode);
-      if (check.error) timing.push(check.error);
-      if (timing.length) description.append(node('small', '', timing.join(' · ')));
-      row.append(marker, description, node('em', '', String(check.status || 'queued').toUpperCase()));
-      root.append(row);
-    });
-    if (run.error) root.append(node('p', 'run-warning', run.error));
-    if (run.evidenceWarning) root.append(node('p', 'run-warning', 'Run finished, but evidence could not be saved: ' + run.evidenceWarning));
-    if (!run.checks || !run.checks.length) root.append(node('p', 'empty-state', 'No checks were included in this run.'));
-    el('run-verification').disabled = active || latestPlan.length === 0;
-    el('cancel-verification').disabled = !active;
-  }
-
-  function scheduleRunPoll(runId, milliseconds = 800) {
-    window.clearTimeout(runPollTimer);
-    runPollTimer = window.setTimeout(() => { void pollVerificationRun(runId); }, milliseconds);
-  }
-
-  async function pollVerificationRun(runId) {
-    if (runPollInFlight || !runId) return;
-    runPollInFlight = true;
+  async function signIn(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const button = $('button[type="submit"]', form);
+    button.disabled = true;
+    button.textContent = 'SIGNING IN…';
     try {
-      const response = await fetch('/api/verification-runs/' + encodeURIComponent(runId), {
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
+      await api('/api/auth/login', {
+        method: 'POST',
+        body: { username: data.get('username'), password: data.get('password') },
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Verification status request failed');
-      const run = data.run;
-      renderVerificationRun(run);
-      if (!terminalRunStates.has(run.status)) {
-        activeRunId = runId;
-        scheduleRunPoll(runId, document.hidden ? 1800 : 700);
-      } else {
-        activeRunId = null;
-        window.clearTimeout(runPollTimer);
-        await refresh();
+      const profile = await api('/api/auth/me');
+      form.reset();
+      showApp(profile.user, profile.settings);
+      notify('Signed in to your local workspace.');
+    } catch (error) {
+      const message = $('#auth-message');
+      message.hidden = false;
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.innerHTML = 'SIGN IN TO FORGE <span>↗</span>';
+    }
+  }
+
+  async function signOut() {
+    try { await api('/api/auth/logout', { method: 'POST', body: {} }); } catch { /* Session may already have expired. */ }
+    state.user = null;
+    state.settings = null;
+    showAuth(false, 'You have signed out of the local Control Center.');
+  }
+
+  function routeName() {
+    const segment = window.location.pathname.replace(/^\/+|\/+$/g, '');
+    return pageNames[segment] ? segment : 'overview';
+  }
+
+  function navigate(route) {
+    const target = pageNames[route] ? '/' + route : '/overview';
+    if (window.location.pathname !== target) history.pushState({}, '', target);
+    renderCurrentPage();
+  }
+
+  async function renderCurrentPage() {
+    if (!state.user || appShell.hidden) return;
+    const route = routeName();
+    pageContent.innerHTML = '<div class="page-loading"><span class="spinner"></span> Loading ' + escapeHtml(pageNames[route]) + '…</div>';
+    $$('.sidebar nav a').forEach((link) => {
+      const active = link.dataset.route === '/' + route;
+      link.classList.toggle('active', active);
+      if (active) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+    $('#page-breadcrumb').textContent = pageNames[route];
+    $('#last-refresh').textContent = 'LOCAL CONNECTION · READY';
+    try {
+      // A real authenticated request refreshes the server-side idle timer.
+      await api('/api/auth/me');
+      switch (route) {
+        case 'overview': await renderOverview(); break;
+        case 'readiness': await renderReadiness(); break;
+        case 'planner': await renderPlanner(); break;
+        case 'execution': await renderExecution(); break;
+        case 'traces': await renderTraces(); break;
+        case 'deployments': await renderDeployments(); break;
+        case 'guardrails': await renderGuardrails(); break;
+        case 'activity': await renderActivity(); break;
+        case 'scripts': await renderScripts(); break;
+        case 'cli': renderCli(); break;
+        case 'python': renderPython(); break;
+        case 'assistant': await renderAssistant(); break;
+        case 'installations': await renderInstallations(); break;
+        case 'settings': await renderSettings(); break;
+        default: await renderOverview();
       }
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not retrieve verification progress');
-      if (activeRunId === runId) scheduleRunPoll(runId, 1800);
-    } finally {
-      runPollInFlight = false;
+      if (error.status !== 401) notify(error.message, 'error');
+      pageContent.innerHTML = pageHeader('WORKSPACE / ERROR', 'This page could not load.', error.message)
+        + emptyState('Local request failed', 'Check the Control Center server and try again.');
     }
   }
 
-  async function loadLatestRun() {
-    try {
-      const response = await fetch('/api/verification-runs', {
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) throw new Error('Verification history request failed');
-      const data = await response.json();
-      const latest = (data.runs || [])[0] || null;
-      renderVerificationRun(latest);
-      if (latest && !terminalRunStates.has(latest.status)) {
-        activeRunId = latest.id;
-        scheduleRunPoll(latest.id, 250);
-      }
-    } catch {
-      renderVerificationRun(null);
-    }
+  async function renderOverview() {
+    const [overview, runs, traces, deployment, tasks] = await Promise.all([
+      api('/api/overview'),
+      api('/api/verification-runs'),
+      api('/api/traces?limit=4'),
+      api('/api/deployment/plan'),
+      api('/api/tasks'),
+    ]);
+    state.overview = overview;
+    const latest = (runs.runs || [])[0];
+    state.currentRun = latest || null;
+    const total = overview.readiness.total || 0;
+    const readiness = Math.round((overview.readiness.pass / Math.max(1, total)) * 100);
+    const latestTrace = (traces.traces || [])[0];
+    const failed = latest?.failed || latest?.errors || 0;
+    pageContent.innerHTML = pageHeader('DEVELOPER WORKBENCH / LOCAL MODE',
+      'Good work starts<br><span>with a clear view.</span>',
+      'One workspace to inspect, execute, evaluate and deploy your project. Your code and execution data stay on this machine.',
+      '<a class="button button-primary" href="/planner" data-route="/planner">PREVIEW VERIFICATION ↗</a> <a class="button button-quiet" href="/readiness" data-route="/readiness">INSPECT WORKSPACE</a>')
+      + '<section class="project-strip"><div class="project-info">' + iconBox('F', 'ember')
+      + '<div><small>ACTIVE PROJECT</small><strong>' + escapeHtml(overview.project.name) + '</strong><span>' + escapeHtml(overview.project.root) + '</span></div></div>'
+      + '<div class="project-meta"><div><small>VERSION</small><strong>' + escapeHtml(overview.project.version) + '</strong></div><div><small>RUNTIME</small><strong>Node ' + escapeHtml(overview.runtime.node) + '</strong></div><div><small>PLATFORM</small><strong>' + escapeHtml(overview.runtime.platform + ' / ' + overview.runtime.architecture) + '</strong></div></div></section>'
+      + '<section class="metric-grid">'
+      + '<article class="metric-card">' + iconBox('◈') + '<div><small>REPOSITORY READINESS</small><strong>' + overview.readiness.pass + '/' + total + '</strong><p>' + readiness + '% of local checks ready</p><div class="meter"><i style="width:' + readiness + '%"></i></div></div></article>'
+      + '<article class="metric-card">' + iconBox('⌘', 'amber') + '<div><small>PROJECT SCRIPTS</small><strong>' + tasks.scripts.length + '</strong><p>' + escapeHtml(tasks.packageManager) + ' scripts available for execution</p></div></article>'
+      + '<article class="metric-card">' + iconBox('✓', 'green') + '<div><small>LATEST EXECUTION</small><strong>' + (latest ? escapeHtml(latest.status.toUpperCase()) : '—') + '</strong><p>' + (latest ? escapeHtml(latest.completed + '/' + latest.total + ' checks completed') : 'No execution recorded yet') + '</p></div></article>'
+      + '<article class="metric-card">' + iconBox('✳', 'amber') + '<div><small>QUALITY SCORE</small><strong>' + (latest?.evaluation?.score ?? '—') + (latest?.evaluation ? '/100' : '') + '</strong><p>' + (latest?.evaluation ? escapeHtml(latest.evaluation.verdict) : 'Run the engine to calculate a score') + '</p></div></article>'
+      + '</section>'
+      + '<section class="dashboard-grid"><div class="stack">'
+      + panel('Execution pipeline', 'LIVE / ENGINE', '<div class="pipeline-mini">' + stageItems(latest) + '</div><div class="inline-actions"><a class="text-link" href="/execution" data-route="/execution">OPEN EXECUTION ENGINE ↗</a><a class="text-link" href="/traces" data-route="/traces">TRACE HISTORY ↗</a></div>')
+      + panel('Repository readiness', 'PROJECT HEALTH', '<div class="row-list">' + overview.readiness.checks.slice(0, 7).map((item) => '<div class="data-row"><span>' + escapeHtml(item.name) + '</span>' + badge(item.status, item.status) + '</div>').join('') + '</div><a class="text-link" href="/readiness" data-route="/readiness">VIEW ALL CHECKS ↗</a>')
+      + '</div><div class="stack">'
+      + panel('Recent traces', 'OBSERVABILITY', traces.traces.length ? '<div class="row-list">' + traces.traces.map((trace) => traceRow(trace)).join('') + '</div><a class="text-link" href="/traces" data-route="/traces">OPEN TRACE EXPLORER ↗</a>' : emptyState('No traces yet', 'Start an execution to generate your first trace.'))
+      + panel('Deployment gate', 'RELEASE SAFETY', '<div class="deploy-summary">' + badge(deployment.ready ? 'ready' : 'blocked', deployment.ready ? 'READY FOR REVIEW' : 'BLOCKED') + '<strong>' + deployment.checks.filter((check) => check.status === 'ready').length + '/' + deployment.checks.length + ' gates ready</strong><p>' + escapeHtml(deployment.nextAction) + '</p></div><a class="text-link" href="/deployments" data-route="/deployments">REVIEW DEPLOYMENT GATES ↗</a>')
+      + panel('Local execution', 'PROJECT ACTIONS', '<p class="panel-copy">Run only scripts declared by this project. FORGE shows the exact command and asks for confirmation before execution.</p><a class="button button-secondary button-small" href="/scripts" data-route="/scripts">OPEN SCRIPT RUNNER ↗</a>')
+      + '</div></section>';
+  }
+
+  function stageItems(run) {
+    const stages = [
+      ['discover', 'Discover', '◉'], ['infer', 'Infer', '✳'], ['execute', 'Execute', '▶'],
+      ['evaluate', 'Evaluate', '✓'], ['trace', 'Trace', '▤'], ['deploy', 'Deploy', '↗'],
+    ];
+    const hasRun = Boolean(run);
+    return stages.map(([id, name, icon], index) => {
+      let status = !hasRun ? 'waiting' : index < 5 && run.status === 'passed' ? 'complete'
+        : id === 'discover' || id === 'infer' ? 'complete'
+          : id === 'execute' ? (['queued', 'running', 'cancelling'].includes(run.status) ? 'running' : 'complete')
+            : id === 'evaluate' || id === 'trace' ? (['queued', 'running', 'cancelling'].includes(run.status) ? 'pending' : 'complete')
+              : 'pending';
+      if (run && ['failed', 'error'].includes(run.status) && id === 'execute') status = 'failed';
+      return '<div class="pipeline-stage ' + status + '"><span>' + icon + '</span><b>' + name + '</b><small>' + (status === 'complete' ? 'COMPLETE' : status === 'running' ? 'RUNNING' : status === 'failed' ? 'FAILED' : 'QUEUED') + '</small></div>';
+    }).join('');
+  }
+
+  function traceRow(trace) {
+    return '<button type="button" class="trace-row" data-action="open-trace" data-id="' + escapeHtml(trace.traceId) + '"><span><strong>' + escapeHtml(trace.traceId.slice(0, 18)) + '…</strong><small>' + escapeHtml(formatDate(trace.startedAt || trace.modifiedAt)) + ' · ' + escapeHtml(trace.status) + '</small></span><b>' + (trace.score === null ? '—' : escapeHtml(trace.score + '/100')) + '</b></button>';
+  }
+
+  async function renderReadiness() {
+    const overview = await api('/api/overview');
+    state.overview = overview;
+    const checks = overview.readiness.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : 'warning') + '">' + (item.status === 'ready' ? '✓' : '!') + '</span><div><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.path) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('');
+    const languages = overview.toolchains.map((name) => '<span class="chip">' + escapeHtml(name) + '</span>').join('');
+    pageContent.innerHTML = pageHeader('01 / PROJECT HEALTH', 'Readiness overview', 'Inspect required project files, toolchains and source-control state. This scan does not execute project scripts.')
+      + '<section class="metric-grid compact"><article class="metric-card">' + iconBox('✓', 'green') + '<div><small>READY CHECKS</small><strong>' + overview.readiness.pass + '/' + overview.readiness.total + '</strong></div></article><article class="metric-card">' + iconBox('!', 'amber') + '<div><small>ITEMS TO REVIEW</small><strong>' + overview.readiness.warn + '</strong></div></article><article class="metric-card"><div><small>GIT BRANCH</small><strong class="metric-text">' + escapeHtml(overview.git.branch) + '</strong><p>' + (overview.git.dirty ? 'Uncommitted changes' : overview.git.available ? 'Working tree clean' : 'Git unavailable') + '</p></div></article></section>'
+      + '<section class="content-grid"><div class="stack">' + panel('Repository checks', 'LOCAL FILE SYSTEM', '<div class="readiness-list">' + checks + '</div><div class="panel-actions"><button class="button button-secondary" data-action="refresh-page">REFRESH CHECKS ↻</button></div>')
+      + panel('Detected toolchains', 'MANIFESTS & SOURCE FILES', '<div class="chip-list">' + (languages || '<span class="muted">No supported toolchains detected.</span>') + '</div>')
+      + '</div><div class="stack">' + panel('Source control', 'GIT WORKSPACE', '<div class="info-table"><div><small>BRANCH</small><strong>' + escapeHtml(overview.git.branch) + '</strong></div><div><small>WORKTREE</small>' + badge(overview.git.available ? overview.git.dirty ? 'pending' : 'ready' : 'offline', overview.git.dirty ? 'CHANGES PRESENT' : overview.git.available ? 'CLEAN' : 'NOT AVAILABLE') + '</div></div>')
+      + panel('Next step', 'VERIFY', '<p class="panel-copy">Readiness checks confirm that expected files and metadata exist. Run a project-native verification plan separately to execute tests, lint and build commands.</p><a href="/planner" data-route="/planner" class="button button-primary button-small">BUILD VERIFICATION PLAN ↗</a>') + '</div></section>';
+  }
+
+  async function loadPlan(profile = 'standard', timeout = 120, retries = 0) {
+    const query = new URLSearchParams({ profile, timeout: String(timeout), retries: String(retries) });
+    return api('/api/engine/plan?' + query);
+  }
+
+  async function renderPlanner() {
+    const params = state.planner || { profile: 'standard', timeout: 120, retries: 0 };
+    const plan = await loadPlan(params.profile, params.timeout, params.retries);
+    state.plan = plan;
+    pageContent.innerHTML = pageHeader('02 / VERIFICATION', 'Plan before you run.', 'FORGE infers checks from project manifests and local toolchains. Review the commands, select the checks and then start a real local execution.')
+      + '<section class="content-grid"><div class="stack">'
+      + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button></div></form></section>'
+      + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" checked><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
+      + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
+      + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
   }
 
   async function startVerification() {
-    const button = el('run-verification');
-    if (button.disabled) return;
-    button.disabled = true;
-    el('cancel-verification').disabled = true;
-    el('run-status').textContent = 'STARTING';
-    el('run-detail').textContent = 'Submitting the selected verification profile…';
-    try {
-      const only = el('plan-only').value.trim();
-      const payload = {
-        profile: el('plan-profile').value,
-        timeoutSeconds: Number(el('plan-timeout').value),
-        retries: Number(el('plan-retries').value),
-        only: only || null,
-      };
-      const response = await fetch('/api/verification-runs', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not start verification');
-      activeRunId = data.run.id;
-      renderVerificationRun(data.run);
-      scheduleRunPoll(activeRunId, 250);
-      notify('Local verification started');
-    } catch (error) {
-      el('run-status').textContent = 'NOT STARTED';
-      el('run-detail').textContent = error instanceof Error ? error.message : 'Verification could not start';
-      button.disabled = latestPlan.length === 0;
-      notify(error instanceof Error ? error.message : 'Could not start verification');
-    }
-  }
-
-  async function cancelVerification() {
-    if (!activeRunId) return;
-    const button = el('cancel-verification');
-    button.disabled = true;
-    try {
-      const response = await fetch('/api/verification-runs/' + encodeURIComponent(activeRunId) + '/cancel', {
-        method: 'POST',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not cancel verification');
-      renderVerificationRun(data.run);
-      scheduleRunPoll(activeRunId, 250);
-      notify('Cancellation requested');
-    } catch (error) {
-      button.disabled = false;
-      notify(error instanceof Error ? error.message : 'Could not cancel verification');
-    }
-  }
-
-  async function previewPlan() {
-    const button = el('preview-plan');
-    button.disabled = true;
-    el('plan-summary').textContent = 'Building a read-only verification plan…';
-    try {
-      const profile = el('plan-profile').value;
-      const timeout = el('plan-timeout').value;
-      const retries = el('plan-retries').value;
-      const only = el('plan-only').value.trim();
-      const query = new window.URLSearchParams({ profile, timeout, retries });
-      if (only) query.set('only', only);
-      const response = await fetch('/api/plan?' + query.toString(), {
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Verification plan request returned HTTP ' + response.status);
-      renderPlan(data);
-    } catch (error) {
-      el('plan-summary').textContent = 'Plan preview unavailable';
-      notify(error instanceof Error ? error.message : 'Could not preview verification plan');
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  async function refreshEngine() {
-    const summary = el('engine-summary');
-    try {
-      const [planResponse, tracesResponse, deployResponse] = await Promise.all([
-        fetch('/api/engine/plan?profile=standard', { cache: 'no-store', headers: { Accept: 'application/json' } }),
-        fetch('/api/traces?limit=6', { cache: 'no-store', headers: { Accept: 'application/json' } }),
-        fetch('/api/deployment/plan', { cache: 'no-store', headers: { Accept: 'application/json' } }),
-      ]);
-      const [plan, traceData, deployment] = await Promise.all([
-        planResponse.json(), tracesResponse.json(), deployResponse.json(),
-      ]);
-      if (!planResponse.ok) throw new Error(plan.error || 'Engine plan unavailable');
-      if (!tracesResponse.ok) throw new Error(traceData.error || 'Trace index unavailable');
-      if (!deployResponse.ok) throw new Error(deployment.error || 'Deployment preflight unavailable');
-
-      summary.textContent = plan.total + ' checks inferred · ' + plan.stages.length + ' stages';
-      el('engine-check-count').textContent = String(plan.total).padStart(2, '0');
-      const stages = el('engine-stages');
-      stages.replaceChildren();
-      (plan.stages || []).forEach((stage) => {
-        const item = node('div', 'engine-stage');
-        item.append(node('span', '', stage.id));
-        item.append(node('strong', '', stage.label));
-        stages.append(item);
-      });
-      const checks = el('engine-checks');
-      checks.replaceChildren();
-      (plan.checks || []).forEach((check) => {
-        const row = node('div', 'check');
-        row.append(node('i', '', '◇'));
-        row.append(node('span', '', check.name));
-        const command = node('small', '', [check.command, ...(check.args || [])].join(' '));
-        command.title = command.textContent;
-        row.append(command);
-        checks.append(row);
-      });
-      if (!plan.checks?.length) checks.append(node('p', 'empty-state', 'No project checks were inferred for this profile.'));
-
-      const traces = el('engine-traces');
-      traces.replaceChildren();
-      const items = traceData.traces || [];
-      if (!items.length) traces.append(node('p', 'empty-state', 'No execution traces yet. Run the engine to create the first trace.'));
-      items.forEach((trace) => {
-        const entry = node('div', 'trace-entry');
-        const open = node('button', '', trace.traceId + ' · ' + String(trace.status || 'unknown').toUpperCase());
-        open.type = 'button';
-        open.addEventListener('click', () => { void openTrace(trace.traceId); });
-        entry.append(open, node('small', '', trace.score === null ? '—' : trace.score + '/100'));
-        traces.append(entry);
-      });
-
-      const ready = (deployment.checks || []).filter((check) => check.status === 'ready').length;
-      const status = deployment.ready ? 'READY FOR HUMAN APPROVAL' : 'BLOCKED · ' + ready + '/' + (deployment.checks || []).length + ' GATES READY';
-      el('deploy-status').textContent = status;
-      el('deploy-detail').textContent = deployment.nextAction || 'Review the deployment gate results.';
-    } catch (error) {
-      summary.textContent = 'Engine data unavailable';
-      notify(error instanceof Error ? error.message : 'Could not load engine status');
-    }
-  }
-
-  async function openTrace(traceId) {
-    const detail = el('engine-trace-detail');
-    detail.hidden = false;
-    detail.textContent = 'Loading trace ' + traceId + '…';
-    try {
-      const response = await fetch('/api/traces/' + encodeURIComponent(traceId), {
-        cache: 'no-store', headers: { Accept: 'application/json' },
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || 'Trace could not be read');
-      const trace = payload.trace;
-      const lines = [
-        'TRACE ' + trace.traceId,
-        'STATUS ' + trace.status,
-        'EVENTS ' + trace.events.length,
-        'EVALUATION ' + (trace.evaluation?.verdict || 'not available')
-          + ' · ' + (trace.evaluation?.score ?? '—') + '/100',
-        '',
-        ...(trace.events || []).map((event) => event.timestamp + '  ' + event.type
-          + (event.data?.name ? '  ' + event.data.name : '')
-          + (event.data?.status ? '  ' + event.data.status : '')),
-      ];
-      detail.textContent = lines.join('\n');
-    } catch (error) {
-      detail.textContent = error instanceof Error ? error.message : 'Trace could not be loaded';
-    }
-  }
-
-  async function refreshDeploymentPlan() {
-    const button = el('engine-deploy-plan');
-    button.disabled = true;
-    try {
-      const response = await fetch('/api/deployment/plan', {
-        cache: 'no-store', headers: { Accept: 'application/json' },
-      });
-      const plan = await response.json();
-      if (!response.ok) throw new Error(plan.error || 'Deployment preflight failed');
-      const ready = plan.checks.filter((check) => check.status === 'ready').length;
-      el('deploy-status').textContent = plan.ready ? 'READY FOR HUMAN APPROVAL' : 'BLOCKED · ' + ready + '/' + plan.checks.length + ' GATES READY';
-      el('deploy-detail').textContent = plan.checks.map((check) => check.status.toUpperCase() + ' · ' + check.label + ' — ' + check.detail).join(' | ');
-      notify(plan.ready ? 'Preflight ready; protected approval is still required' : 'Deployment preflight is blocked');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not run deployment preflight');
-    } finally {
-      button.disabled = false;
-    }
-  }
-
-  function activateNavigation() {
-    const links = [...document.querySelectorAll('[data-nav]')];
-    const sections = links.map((link) => el(link.dataset.nav)).filter(Boolean);
-    if (typeof window.IntersectionObserver !== 'function') return;
-    const observer = new window.IntersectionObserver((entries) => {
-      const visible = entries.filter((entry) => entry.isIntersecting)
-        .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
-      if (!visible) return;
-      const id = visible.target.id;
-      links.forEach((link) => {
-        const active = link.dataset.nav === id;
-        link.classList.toggle('active', active);
-        if (active) link.setAttribute('aria-current', 'location');
-        else link.removeAttribute('aria-current');
-      });
-      el('breadcrumb-current').textContent = id.replaceAll('-', ' ').toUpperCase();
-    }, { rootMargin: '-18% 0px -68% 0px', threshold: [0, 0.15, 0.4] });
-    sections.forEach((section) => observer.observe(section));
-  }
-
-  async function refresh() {
-    if (refreshInFlight) {
-      refreshPending = true;
+    const form = $('#planner-form');
+    const profile = form ? form.elements.profile.value : 'standard';
+    const timeoutSeconds = form ? Number(form.elements.timeout.value) : 120;
+    const retries = form ? Number(form.elements.retries.value) : 0;
+    const selected = $$('input[name="selected-check"]:checked').map((input) => input.value);
+    if (!selected.length) {
+      notify('Select at least one check before executing.', 'error');
       return;
     }
-    refreshInFlight = true;
-    const button = el('refresh');
-    button.disabled = true;
-    document.body.classList.add('is-refreshing');
+    const button = $('[data-action="run-plan"]');
+    if (button) { button.disabled = true; button.textContent = 'QUEUING EXECUTION…'; }
     try {
-      const response = await fetch('/api/overview', {
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
+      const result = await api('/api/verification-runs', {
+        method: 'POST',
+        body: { profile, timeoutSeconds, retries, only: selected.join(',') },
       });
-      if (!response.ok) throw new Error('Dashboard request returned HTTP ' + response.status);
-      const data = await response.json();
-      el('project-name').textContent = data.project.name;
-      el('project-path').textContent = data.project.root;
-      el('project-version').textContent = data.project.version;
-      el('runtime-version').textContent = 'Node ' + data.runtime.node;
-      el('runtime-platform').textContent = data.runtime.platform + ' / ' + data.runtime.architecture;
-      el('ready-count').textContent = data.readiness.pass + '/' + data.readiness.total;
-      el('ready-label').textContent = 'Repository checks ready';
-      el('warn-count').textContent = String(data.readiness.warn);
-      el('ready-meter').style.width = (data.readiness.pass / Math.max(1, data.readiness.total) * 100) + '%';
-      el('warn-meter').style.width = (data.readiness.warn / Math.max(1, data.readiness.total) * 100) + '%';
-      el('script-count').textContent = String(data.capabilities.scriptCount);
-      el('dependency-count').textContent = data.capabilities.runtimeDependencies + ' runtime dependencies';
-      el('checked-at').textContent = 'Updated ' + new Date(data.generatedAt).toLocaleTimeString();
-      el('last-refresh').textContent = 'SYNCED ' + new Date(data.generatedAt).toLocaleTimeString();
-      renderPolicy(data.policy, data.configuration || {});
-      renderVerification(data.verification);
-      await evaluatePolicy();
-      renderChecks(data.readiness.checks);
-      renderToolchains(data.toolchains || []);
-      renderGit(data.git || { available: false, branch: 'Unknown', dirty: false });
-      activityEvents = data.activity || [];
-      renderEvents(activityEvents);
-      await refreshEngine();
+      state.currentRun = result.run;
+      state.activeRunId = result.run.id;
+      state.planner = { profile, timeout: timeoutSeconds, retries };
+      navigate('execution');
+      pollRun(result.run.id);
+      notify('Execution queued on this machine.');
     } catch (error) {
-      el('last-refresh').textContent = 'SYNC FAILED';
-      notify(error instanceof Error ? error.message : 'Could not refresh the dashboard');
+      notify(error.message, 'error');
     } finally {
-      button.disabled = false;
-      document.body.classList.remove('is-refreshing');
-      refreshInFlight = false;
-      if (refreshPending) {
-        refreshPending = false;
-        window.setTimeout(() => { void refresh(); }, 0);
-      }
+      if (button) { button.disabled = false; button.textContent = 'RUN SELECTED CHECKS ↗'; }
     }
   }
 
-  el('engine-plan').addEventListener('click', refreshEngine);
-  el('engine-run').addEventListener('click', () => {
-    document.getElementById('planner').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (!el('run-verification').disabled) startVerification();
-    else previewPlan().then(() => {
-      if (!el('run-verification').disabled) startVerification();
-    });
-  });
-  el('engine-deploy-plan').addEventListener('click', refreshDeploymentPlan);
-  el('refresh').addEventListener('click', refresh);
-  el('refresh-checks').addEventListener('click', refresh);
-  el('activity-filter').addEventListener('change', () => renderEvents(activityEvents));
-  el('language-search').addEventListener('input', filterToolchains);
-  el('language-group').addEventListener('change', filterToolchains);
-  el('language-reset').addEventListener('click', () => {
-    el('language-search').value = '';
-    el('language-group').value = 'all';
-    filterToolchains();
-  });
-  el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
-  el('preview-plan').addEventListener('click', previewPlan);
-  el('run-verification').addEventListener('click', startVerification);
-  el('cancel-verification').addEventListener('click', cancelVerification);
-  el('plan-profile').addEventListener('change', previewPlan);
-  el('plan-timeout').addEventListener('change', previewPlan);
-  el('plan-retries').addEventListener('change', previewPlan);
-  el('plan-only').addEventListener('change', previewPlan);
-  el('plan-only').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') previewPlan();
-  });
-  el('policy-evaluate').addEventListener('click', evaluatePolicy);
-  el('policy-tool').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') evaluatePolicy();
-  });
-  el('copy-plan').addEventListener('click', () => {
-    const text = latestPlan.map((step) => [step.command, ...step.args].join(' ')).join('\n');
-    copyText(text, 'Verification plan copied');
-  });
-  document.querySelectorAll('[data-copy]').forEach((button) => {
-    button.addEventListener('click', () => copyText(button.dataset.copy, 'Command copied'));
-  });
+  async function renderExecution() {
+    const runs = await api('/api/verification-runs');
+    const current = state.activeRunId
+      ? (runs.runs || []).find((run) => run.id === state.activeRunId)
+      : (runs.runs || [])[0];
+    state.currentRun = current || null;
+    if (current && ['queued', 'running', 'cancelling'].includes(current.status)) {
+      state.activeRunId = current.id;
+      schedulePoll(current.id);
+    }
+    const run = current;
+    const counts = run ? [
+      ['CHECKS', run.total, 'teal'],
+      ['PASSED', run.passed, 'green'],
+      ['FAILED', run.failed + run.errors, 'red'],
+      ['QUALITY SCORE', run.evaluation?.score === undefined ? '—' : run.evaluation.score + '/100', 'amber'],
+    ] : [['CHECKS', '—', 'teal'], ['PASSED', '—', 'green'], ['FAILED', '—', 'red'], ['QUALITY SCORE', '—', 'amber']];
+    pageContent.innerHTML = pageHeader('03 / ENGINE', 'Execution engine', 'Discover → infer → execute → evaluate → trace. Deployment is a separate protected release operation.', '<a href="/planner" class="button button-secondary" data-route="/planner">NEW EXECUTION ↗</a>')
+      + '<div class="pipeline-strip">' + stageItems(run) + '</div>'
+      + '<section class="metric-grid compact">' + counts.map(([label, value, tone]) => '<article class="metric-card">' + iconBox('◈', tone) + '<div><small>' + label + '</small><strong>' + escapeHtml(value) + '</strong></div></article>').join('') + '</section>'
+      + '<section class="content-grid"><div class="stack">' + panel('Execution run', run ? run.id : 'No execution selected', run ? '<div class="run-overview"><div>' + badge(run.status, run.status.toUpperCase()) + ' <span class="muted">' + escapeHtml(run.kind === 'script' ? 'Project script: ' + run.scriptName : run.profile) + '</span></div><div class="run-progress"><i style="width:' + Math.round((run.completed / Math.max(1, run.total)) * 100) + '%"></i></div><div class="run-stats"><span>' + run.completed + '/' + run.total + ' complete</span><span>' + escapeHtml(run.startedAt ? formatDate(run.startedAt) : 'Queued') + '</span></div></div><div class="row-list">' + run.checks.map((check) => '<div class="run-check"><span class="check-state ' + escapeHtml(check.status) + '">' + (check.status === 'passed' ? '✓' : check.status === 'failed' || check.status === 'error' ? '×' : check.status === 'running' ? '◌' : '·') + '</span><div><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml(check.error || check.errorCode || (check.durationMs ? (check.durationMs / 1000).toFixed(2) + 's' : check.status)) + '</small></div>' + badge(check.status) + '</div>').join('') + '</div><div class="form-actions">' + (['queued', 'running', 'cancelling'].includes(run.status) ? '<button class="button button-danger" data-action="cancel-run" data-id="' + escapeHtml(run.id) + '">CANCEL RUN</button>' : '') + (run.traceId ? '<button class="button button-secondary" data-action="open-trace" data-id="' + escapeHtml(run.traceId) + '">INSPECT TRACE ↗</button>' : '') + '</div>' : emptyState('No execution history', 'Build a plan and start your first verification run.', '<a class="button button-primary button-small" href="/planner" data-route="/planner">OPEN VERIFY PLANNER</a>'))
+      + panel('Run evaluation', 'QUALITY GATE', run?.evaluation ? '<div class="score-view"><strong>' + run.evaluation.score + '<small>/100</small></strong><div>' + badge(run.evaluation.verdict, run.evaluation.verdict.toUpperCase()) + '<p>' + escapeHtml(run.evaluation.counts.passed + ' passed · ' + run.evaluation.counts.failed + ' failed · ' + run.evaluation.counts.errors + ' errors · ' + run.evaluation.counts.skipped + ' skipped') + '</p><small>' + escapeHtml(run.evaluation.qualityGate ? 'Every selected check passed.' : 'The quality gate is not satisfied.') + '</small></div></div>' : '<p class="panel-copy">Evaluation appears as the engine completes its checks.</p>') + '</div><div class="stack">'
+      + panel('Recent executions', 'LOCAL RUN HISTORY', (runs.runs || []).length ? '<div class="row-list">' + runs.runs.map((item) => '<button class="trace-row" type="button" data-action="select-run" data-id="' + escapeHtml(item.id) + '"><span><strong>' + escapeHtml(item.kind === 'script' ? item.scriptName : item.profile) + '</strong><small>' + escapeHtml(item.id) + '</small></span>' + badge(item.status) + '</button>').join('') + '</div>' : emptyState('Nothing has run yet', 'Completed executions and scripts will appear here.'))
+      + panel('What happens next?', 'LIFECYCLE', '<p class="panel-copy">The engine records every check result, evaluates a quality gate and writes a correlated trace under <code>.forge/traces/</code>. This screen never deploys a release automatically.</p><a href="/deployments" data-route="/deployments" class="text-link">DEPLOYMENT READINESS ↗</a>') + '</div></section>';
+  }
 
-  activateNavigation();
-  refresh();
-  previewPlan();
-  renderVerificationRun(null);
-  loadLatestRun();
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      refresh();
-      if (activeRunId) scheduleRunPoll(activeRunId, 100);
+  function schedulePoll(id) {
+    window.clearTimeout(state.runTimer);
+    state.runTimer = window.setTimeout(() => pollRun(id), 900);
+  }
+
+  async function pollRun(id) {
+    try {
+      const result = await api('/api/verification-runs/' + encodeURIComponent(id));
+      state.currentRun = result.run;
+      if (routeName() === 'execution') await renderExecution();
+      if (['queued', 'running', 'cancelling'].includes(result.run.status)) schedulePoll(id);
+      else {
+        state.activeRunId = null;
+        notify('Execution finished: ' + result.run.status.toUpperCase(),
+          result.run.status === 'passed' ? 'success' : 'error');
+      }
+    } catch (error) {
+      if (error.status !== 401) notify(error.message, 'error');
+    }
+  }
+
+  async function renderTraces() {
+    const payload = await api('/api/traces?limit=100');
+    state.traces = payload.traces || [];
+    pageContent.innerHTML = pageHeader('04 / OBSERVABILITY', 'Trace explorer', 'Inspect correlated events, execution timing and quality-gate evaluations. Traces are stored locally under the selected workspace.')
+      + '<section class="content-grid"><div class="stack">' + panel('Execution traces', 'LOCAL JSONL HISTORY', '<div class="toolbar"><input id="trace-filter" type="search" placeholder="Filter by trace ID or status…" aria-label="Filter traces"><button class="button button-secondary button-small" data-action="refresh-page">REFRESH ↻</button></div><div id="trace-list" class="row-list">' + (state.traces.length ? state.traces.map((trace) => traceRow(trace)).join('') : '') + '</div>' + (state.traces.length ? '' : emptyState('No traces yet', 'Run the engine to write the first trace.')))
+      + '</div><div class="stack">' + panel('Trace detail', 'EVENT INSPECTOR', '<div id="trace-detail">' + emptyState('Choose a trace', 'Select a trace from the list to inspect its ordered events and evaluation.') + '</div>')
+      + panel('Storage location', 'PROJECT EVIDENCE', '<code class="path-code">' + escapeHtml(state.settings.workspacePath) + '/.forge/traces/</code><p class="panel-copy">Trace files are append-only JSONL records, size-limited and correlated by a unique run ID.</p>') + '</div></section>';
+  }
+
+  async function openTrace(id) {
+    try {
+      const result = await api('/api/traces/' + encodeURIComponent(id));
+      if (routeName() !== 'traces') navigate('traces');
+      const trace = result.trace;
+      const detail = $('#trace-detail');
+      if (!detail) return;
+      detail.innerHTML = '<div class="trace-meta">' + badge(trace.status, trace.status.toUpperCase())
+        + '<strong>' + escapeHtml(trace.traceId) + '</strong><small>Started ' + escapeHtml(formatDate(trace.startedAt)) + '</small></div>'
+        + (trace.evaluation ? '<div class="score-inline"><strong>' + trace.evaluation.score + '/100</strong><span>' + escapeHtml(trace.evaluation.verdict) + '</span></div>' : '')
+        + '<div class="event-stream">' + trace.events.map((event) => '<div class="event-row"><time>' + escapeHtml(new Date(event.timestamp).toLocaleTimeString()) + '</time><div><strong>' + escapeHtml(event.type) + '</strong><small>' + escapeHtml(JSON.stringify(event.data || {})) + '</small></div></div>').join('') + '</div>';
+      detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (error) { notify(error.message, 'error'); }
+  }
+
+  async function renderDeployments() {
+    const plan = await api('/api/deployment/plan');
+    const readyCount = plan.checks.filter((item) => item.status === 'ready').length;
+    pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Deployment readiness', 'Inspect release, artifact, repository and approval gates. The local engine never publishes or changes package sources.')
+      + '<section class="panel deployment-hero"><div><div class="eyebrow">PREFLIGHT / NO PUBLISH</div><h2>' + (plan.ready ? 'Ready for human review.' : 'Promotion is currently blocked.') + '</h2><p>' + escapeHtml(plan.nextAction) + '</p></div><div class="preflight-score"><strong>' + readyCount + '/' + plan.checks.length + '</strong><small>GATES READY</small><span>' + badge(plan.ready ? 'ready' : 'blocked', plan.ready ? 'READY' : 'BLOCKED') + '</span></div></section>'
+      + '<section class="content-grid"><div class="stack">' + panel('Release gates', 'CHECKLIST', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
+      + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive stays disabled until an active metadata document publishes the exact key fingerprint and SHA-256 pin, and a signed Pages deployment completes.</p></div></div><p class="panel-copy">The website and installer will both switch to the active state only after the protected workflow has deployed a verified repository.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>') + '</div><div class="stack">'
+      + panel('Package promotion', 'HUMAN APPROVAL', '<p class="panel-copy">The pipeline verifies release tags, manifests, checksums, signing fingerprints, package identity, SBOMs and artifact provenance. Protected GitHub environments control final promotion.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>')
+      + panel('Rollback', 'RELEASE SAFETY', '<p class="panel-copy">Rollback records must identify an earlier immutable release and preserve signatures and checksums. This page reports readiness; it does not silently switch installed software.</p><a class="text-link" href="/cli" data-route="/cli">REVIEW RELEASE CLI COMMANDS ↗</a>') + '</div></section>';
+  }
+
+  async function renderGuardrails() {
+    const overview = await api('/api/overview');
+    const policy = overview.policy;
+    pageContent.innerHTML = pageHeader('06 / AUTOMATION SECURITY', 'Guardrails', 'Manage tool allow/deny patterns for FORGE policy evaluation. Explicit deny rules take precedence over allow rules.')
+      + '<section class="content-grid"><div class="stack">' + panel('Policy configuration', 'DEFAULT ' + policy.default.toUpperCase(), '<div class="policy-columns"><div><h3>ALLOW RULES <span>' + policy.allowCount + '</span></h3><div class="rule-list">' + (policy.allow.length ? policy.allow.map((rule) => ruleLine('allow', rule)).join('') : '<p class="muted">No explicit allow rules.</p>') + '</div></div><div><h3>DENY RULES <span>' + policy.denyCount + '</span></h3><div class="rule-list">' + (policy.deny.length ? policy.deny.map((rule) => ruleLine('deny', rule)).join('') : '<p class="muted">No explicit deny rules.</p>') + '</div></div></div>')
+      + '<form id="policy-rule-form" class="panel form-panel"><div class="eyebrow">RULE MANAGEMENT</div><h2>Add a rule</h2><div class="form-grid"><label>EFFECT<select name="effect"><option value="deny">Deny</option><option value="allow">Allow</option></select></label><label>TOOL PATTERN<input name="pattern" maxlength="128" pattern="[a-z0-9][a-z0-9._:*?-]{0,127}" placeholder="filesystem.read" required></label></div><button class="button button-primary" type="submit">ADD POLICY RULE ↗</button></form>'
+      + '</div><div class="stack">' + panel('Policy playground', 'EVALUATE A TOOL', '<form id="policy-evaluate-form" class="settings-form"><label>TOOL IDENTIFIER<input name="tool" maxlength="128" value="filesystem.read" required></label><button class="button button-secondary" type="submit">EVALUATE POLICY</button></form><div id="policy-result" class="evaluation-result">' + emptyState('Ready to evaluate', 'Enter a tool identifier to see the effective rule and decision.') + '</div>')
+      + panel('Policy scope', 'IMPORTANT', '<p class="panel-copy">This policy is an evaluation and guardrail configuration surface. It does not intercept arbitrary third-party processes or create an operating-system sandbox. Use it alongside least-privilege accounts and operating-system isolation.</p>') + '</div></section>';
+  }
+
+  function ruleLine(effect, rule) {
+    return '<div class="rule-line"><code>' + escapeHtml(rule) + '</code><button type="button" data-action="remove-policy" data-effect="' + effect + '" data-pattern="' + escapeHtml(rule) + '">REMOVE</button></div>';
+  }
+
+  async function evaluatePolicy(tool) {
+    const name = tool || ($('#policy-evaluate-form [name="tool"]')?.value || 'filesystem.read');
+    const result = await api('/api/policy/evaluate?tool=' + encodeURIComponent(name));
+    const target = $('#policy-result');
+    if (!target) return;
+    target.innerHTML = '<div class="decision ' + escapeHtml(result.decision) + '"><small>POLICY DECISION</small><strong>' + escapeHtml(result.decision.toUpperCase()) + '</strong><span>' + escapeHtml(result.reason) + '</span></div><p class="panel-copy">Matched rule: <code>' + escapeHtml(result.matchedRule || 'No explicit rule') + '</code></p>';
+  }
+
+  async function savePolicyRule(effect, operation, pattern) {
+    const result = await api('/api/policy/rules', {
+      method: 'POST',
+      body: { effect, operation, pattern },
+    });
+    notify(operation === 'add' ? 'Policy rule added.' : 'Policy rule removed.');
+    await renderGuardrails();
+  }
+
+  async function renderActivity() {
+    const overview = await api('/api/overview');
+    const events = overview.activity || [];
+    pageContent.innerHTML = pageHeader('07 / OBSERVABILITY', 'Activity', 'A local timeline of verification, guardrail and automation events recorded in your workspace.')
+      + panel('Recent events', 'PROJECT EVIDENCE', events.length ? '<div class="event-timeline">' + events.map((event) => '<div class="event-row"><time>' + escapeHtml(formatDate(event.timestamp)) + '</time><div><strong>' + escapeHtml(event.type) + ' · ' + escapeHtml(event.status) + '</strong><small>' + escapeHtml(event.detail || event.reason || event.correlationId || 'Local event') + '</small></div>' + badge(event.status) + '</div>').join('') + '</div>' : emptyState('No activity recorded', 'Run a check, evaluate a policy or execute a project script to begin the timeline.'));
+  }
+
+  async function renderScripts() {
+    const tasks = await api('/api/tasks');
+    const runs = await api('/api/verification-runs');
+    pageContent.innerHTML = pageHeader('08 / OPERATIONS', 'Project scripts', 'Run scripts defined in your package manifest. FORGE displays the underlying command and requires a separate confirmation before starting a child process.')
+      + '<section class="panel"><div class="script-toolbar"><div><div class="eyebrow">' + escapeHtml(tasks.packageManager.toUpperCase()) + ' / PACKAGE SCRIPTS</div><h2>' + tasks.scripts.length + ' runnable script(s)</h2><p>Workspace: <code>' + escapeHtml(tasks.project) + '</code></p></div>' + badge('ready', 'LOCAL EXECUTION') + '</div>'
+      + (tasks.scripts.length ? '<div class="script-grid">' + tasks.scripts.map((script) => '<article class="script-card"><div><small>DECLARED SCRIPT</small><h3>' + escapeHtml(script.name) + '</h3><p>' + escapeHtml(script.command) + '</p></div><div class="script-card-footer">' + commandBox(tasks.packageManager + ' run ' + script.name) + '<button type="button" class="button button-secondary button-small" data-action="run-script" data-name="' + escapeHtml(script.name) + '" data-command="' + escapeHtml(tasks.packageManager + ' run ' + script.name) + '">RUN SCRIPT ↗</button></div></article>').join('') + '</div>' : emptyState('No package scripts found', 'The selected workspace has no runnable package.json scripts. Use the verification planner for native language checks.'))
+      + '</section><section class="panel"><header class="panel-heading"><div><div class="eyebrow">EXECUTION HISTORY</div><h2>Recent script runs</h2></div></header><div class="row-list">' + (runs.runs || []).filter((run) => run.kind === 'script').map((run) => '<div class="data-row"><span><strong>' + escapeHtml(run.scriptName) + '</strong><small>' + escapeHtml(run.id) + '</small></span>' + badge(run.status) + '</div>').join('') + '</div></section>';
+  }
+
+  async function runProjectScript(name, command) {
+    const accepted = window.confirm(
+      'Run this project script now?\n\n' + command
+      + '\n\nThis runs the command declared in package.json with the selected workspace as its working directory. It may modify files or use the network.'
+    );
+    if (!accepted) return;
+    try {
+      const result = await api('/api/tasks/run', {
+        method: 'POST',
+        body: { name, confirmed: true, timeoutSeconds: 600, retries: 0 },
+      });
+      state.activeRunId = result.run.id;
+      state.currentRun = result.run;
+      navigate('execution');
+      pollRun(result.run.id);
+      notify('Project script queued: ' + name);
+    } catch (error) {
+      notify(error.message, 'error');
+    }
+  }
+
+  function renderCli() {
+    const commands = [
+      ['Start Control Center', 'forge gui'],
+      ['Inspect environment', 'forge doctor --json'],
+      ['Inspect workspace', 'forge inspect . --deep'],
+      ['Infer the engine plan', 'forge engine plan . --profile standard'],
+      ['Run the engine', 'forge engine run . --profile standard'],
+      ['Read a trace', 'forge engine trace TRACE_ID'],
+      ['Evaluate a trace', 'forge engine evaluate TRACE_ID'],
+      ['Review deployment gates', 'forge engine deploy . --dry-run'],
+      ['List execution evidence', 'forge trace list --format table'],
+      ['Inspect verification adapters', 'forge backends . --profile standard'],
+      ['Evaluate a guardrail', 'forge guard check --tool filesystem.read'],
+      ['Link the local command', 'npm run link:cli'],
+    ];
+    pageContent.innerHTML = pageHeader('09 / TERMINAL', 'CLI commands', 'The GUI and CLI use the same project engine, policy layer and local evidence store.')
+      + '<section class="panel"><div class="eyebrow">FORGE COMMAND REFERENCE</div><h2>Run from your project root</h2><div class="cli-list">' + commands.map(([label, command]) => '<div class="cli-row"><div><strong>' + escapeHtml(label) + '</strong>' + commandBox(command) + '</div></div>').join('') + '</div></section>'
+      + panel('Interactive command', 'YOUR TERMINAL', '<p class="panel-copy">Use the terminal for advanced flags, shell composition and commands that are not exposed in the GUI yet. The GUI never evaluates arbitrary shell text submitted through a browser input.</p><code class="path-code">cd ' + escapeHtml(state.settings.workspacePath) + '</code>');
+  }
+
+  function renderPython() {
+    pageContent.innerHTML = pageHeader('10 / DEVELOPER SDK', 'Python SDK', 'Use the local Control Center and execution engine from Python applications with the standard-library client.')
+      + '<section class="content-grid"><div class="stack">'
+      + panel('Install from this checkout', 'PYTHON PACKAGE', commandBox('python -m pip install -e ./python') + '<p class="panel-copy">No requests dependency is required. The SDK uses Python standard-library HTTP and cookie handling.</p>')
+      + panel('Connect and run', 'PYTHON EXAMPLE', '<pre class="code-sample">from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login("forge-owner", "your-password")\n\nplan = client.plan(profile="standard")\nprint(plan["checks"])\n\nrun = client.run_verification(profile="standard")\nprint(run["traceId"])\n\ntrace = client.trace(run["traceId"])\nprint(trace["evaluation"])\nclient.logout()</pre><button class="button button-secondary button-small" data-action="copy" data-copy="from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login(&quot;forge-owner&quot;, &quot;your-password&quot;)\nplan = client.plan(profile=&quot;standard&quot;)\nrun = client.run_verification(profile=&quot;standard&quot;)\nprint(client.trace(run[&quot;traceId&quot;]))">COPY EXAMPLE</button>')
+      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Trace listing and event inspection','Deployment preflight and settings','Local Ollama assistant endpoint'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
+      + panel('Security model', 'PYTHON CLIENT', '<p class="panel-copy">The SDK accepts a loopback Control Center URL only. Do not put passwords into source files. Read credentials from a prompt or a secure secret manager, and call <code>logout()</code> when finished.</p>') + '</div></section>';
+  }
+
+  async function renderAssistant() {
+    const result = await api('/api/ai/status');
+    state.ai = result;
+    const modelOptions = result.models.map((model) => '<option value="' + escapeHtml(model.name) + '">' + escapeHtml(model.name) + '</option>').join('');
+    pageContent.innerHTML = pageHeader('11 / LOCAL AI', 'AI assistant', 'Optional local assistance powered by Ollama on this machine. Prompts are sent only to 127.0.0.1:11434; FORGE does not call a hosted model.')
+      + '<section class="content-grid"><div class="stack">' + panel('Local model provider', 'OLLAMA / LOOPBACK', '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama</strong><small>http://127.0.0.1:11434</small></div>' + badge(result.status, result.status.toUpperCase()) + '</div><p class="panel-copy">' + escapeHtml(result.status === 'online' ? result.models.length + ' local model(s) discovered.' : 'Ollama is not running or did not respond. Start Ollama locally and pull a model to enable this assistant.') + '</p>' + (result.status === 'online' ? '<form id="ai-form" class="settings-form"><label>LOCAL MODEL<select name="model">' + modelOptions + '</select></label><label>WHAT WOULD YOU LIKE HELP WITH?<textarea name="prompt" rows="6" maxlength="8000" placeholder="Explain the latest failure, suggest a test strategy, or review a verification plan…" required></textarea></label><button type="submit" class="button button-primary">ASK LOCAL MODEL ↗</button></form>' : commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b')) )
+      + '<div id="ai-response" class="ai-response" hidden></div></div><div class="stack">'
+      + panel('Suggested requests', 'ASSISTANT PROMPTS', '<div class="suggestion-list">' + ['Explain why the latest verification failed.','Suggest focused tests for the current project.','Review the release readiness gates.','Explain this execution trace and its quality score.'].map((suggestion) => '<button type="button" class="suggestion-button" data-action="use-prompt" data-prompt="' + escapeHtml(suggestion) + '">' + escapeHtml(suggestion) + ' ↗</button>').join('') + '</div>')
+      + panel('Human approval always required', 'NO SILENT EXECUTION', '<p class="panel-copy">AI responses are advisory. FORGE will not apply patches, execute shell commands, publish a release or change credentials just because a model suggested it. Review changes and explicitly approve actions in their dedicated pages.</p>') + '</div></section>';
+  }
+
+  async function askLocalAi(model, prompt) {
+    const button = $('#ai-form button[type="submit"]');
+    if (button) { button.disabled = true; button.textContent = 'ASKING LOCAL MODEL…'; }
+    const target = $('#ai-response');
+    if (target) { target.hidden = false; target.textContent = 'Generating locally…'; }
+    try {
+      const result = await api('/api/ai/explain', { method: 'POST', body: { model, prompt } });
+      if (target) target.innerHTML = '<div class="eyebrow">LOCAL MODEL RESPONSE · ' + escapeHtml(result.model) + '</div><pre class="ai-output">' + escapeHtml(result.response) + '</pre><small>Generated locally · no hosted AI provider used</small>';
+    } catch (error) {
+      if (target) target.textContent = error.message;
+      notify(error.message, 'error');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'ASK LOCAL MODEL ↗'; }
+    }
+  }
+
+  async function useSuggestedPrompt(prompt) {
+    let fullPrompt = prompt;
+    try {
+      if (/latest failure|trace/i.test(prompt)) {
+        const runs = await api('/api/verification-runs');
+        const latest = (runs.runs || [])[0];
+        if (latest) {
+          fullPrompt += '\n\nLatest FORGE execution summary (metadata only; no source files or environment variables):\n'
+            + JSON.stringify({
+              status: latest.status,
+              profile: latest.profile,
+              checks: latest.checks.map(({ name, status, error, errorCode, exitCode }) => ({
+                name, status, error, errorCode, exitCode,
+              })),
+              evaluation: latest.evaluation,
+            }, null, 2);
+        }
+      }
+    } catch { /* Keep the user's selected question if no recent run can be read. */ }
+    const form = $('#ai-form');
+    if (form) {
+      form.elements.prompt.value = fullPrompt;
+      form.elements.prompt.focus();
+    } else {
+      notify('Start Ollama locally to use the assistant.', 'error');
+    }
+  }
+
+  async function renderInstallations() {
+    const plan = await api('/api/deployment/plan');
+    const apt = plan.checks.find((check) => check.id === 'apt-key');
+    pageContent.innerHTML = pageHeader('12 / DISTRIBUTION', 'Installations', 'Install FORGE locally, use a pinned development checkout or deploy the signed APT archive when its protected release gates are active.')
+      + '<section class="panel installation-status-panel"><div class="installation-status-icon">↓</div><div><div class="eyebrow">SIGNED APT REPOSITORY</div><h2>' + (apt?.status === 'ready' ? 'Archive key pins published' : 'Repository not yet active') + '</h2><p>' + escapeHtml(apt?.detail || 'APT publication is pending.') + '</p></div>' + badge(apt?.status || 'pending', String(apt?.status || 'pending').toUpperCase()) + '</section>'
+      + '<section class="install-grid">' + installCard('LINUX / macOS', 'Interactive shell installer', 'Choose stable, beta, nightly, development or an exact ref. Inspect the downloaded script first.', 'curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.sh -o forge-install.sh && less forge-install.sh && bash forge-install.sh')
+      + installCard('WINDOWS / POWERSHELL', 'Interactive PowerShell installer', 'Choose your channel and install under your user profile. No administrator access is needed for the user-scoped install.', 'Invoke-WebRequest -Uri \'https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.ps1\' -OutFile .\\forge-install.ps1')
+      + installCard('DEBIAN / UBUNTU', 'Signed APT package', 'The bootstrapper refuses inactive metadata and verifies both the archive key fingerprint and SHA-256 before configuring APT.', 'curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/apt.sh -o forge-apt.sh && less forge-apt.sh && bash forge-apt.sh')
+      + installCard('FROM SOURCE', 'Start the local Control Center', 'Run the multi-page application from the FORGE checkout. The dev server uses the local Node API and engine.', 'npm install && npm run dev')
+      + '</section><section class="panel apt-details"><div class="eyebrow">APT ACTIVATION GATE</div><h2>The repository must be genuinely signed.</h2><p class="panel-copy">Public APT activation requires the protected FORGE_APT_SIGNING_PRIVATE_KEY and FORGE_APT_SIGNING_PASSPHRASE secrets, the matching key ID and fingerprint variables, an approved release and a successful GitHub Pages deployment. The installer stays fail-closed until <code>key-info.json</code> is published as active.</p><div class="apt-command">' + commandBox('sudo apt update && sudo apt install forge') + '</div><p class="muted">The command above becomes usable after the signed archive is deployed. It is not an active installation route yet.</p></section>';
+  }
+
+  function installCard(group, title, description, command) {
+    return '<article class="install-card"><div class="eyebrow">' + escapeHtml(group) + '</div><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(description) + '</p>' + commandBox(command) + '</article>';
+  }
+
+  async function renderSettings() {
+    const [profile, settings] = await Promise.all([api('/api/auth/me'), api('/api/settings')]);
+    state.settings = settings.settings;
+    applyTheme();
+    const item = settings.settings;
+    pageContent.innerHTML = pageHeader('13 / PREFERENCES', 'Settings & account', 'Manage your local owner profile, workspace folder, appearance and session security.')
+      + '<section class="content-grid"><div class="stack">'
+      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<input name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately for this Control Center process. If you restart FORGE, start it with the same project folder to return to that workspace.</p></form>'
+      + '</div><div class="stack">'
+      + panel('Local owner account', 'SIGNED-IN PROFILE', '<div class="account-card"><span class="account-avatar">' + escapeHtml((profile.user.displayName || 'F').slice(0, 1).toUpperCase()) + '</span><div><strong>' + escapeHtml(profile.user.displayName) + '</strong><small>@' + escapeHtml(profile.user.username) + ' · OWNER</small></div></div><div class="info-table"><div><small>ACCOUNT CREATED</small><strong>' + escapeHtml(formatDate(profile.user.createdAt)) + '</strong></div><div><small>SESSION STARTED</small><strong>' + escapeHtml(formatDate(profile.user.sessionStartedAt)) + '</strong></div></div>')
+      + '<form id="password-form" class="panel settings-form"><div class="eyebrow">ACCOUNT SECURITY</div><h2>Change password</h2><label>CURRENT PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>NEW PASSWORD<input name="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><button class="button button-secondary" type="submit">UPDATE PASSWORD</button><small class="muted">Changing the password revokes all current local sessions. Sign in again with the new password.</small></form>'
+      + panel('Session controls', 'LOCAL AUTHENTICATION', '<p class="panel-copy">The browser session uses an HttpOnly, SameSite cookie. Sessions expire after the configured idle interval and are invalidated when the server restarts.</p><button class="button button-danger button-small" data-action="logout">SIGN OUT OF FORGE</button>') + '</div></section>';
+  }
+
+  async function saveSettings(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const button = $('button[type="submit"]', event.currentTarget);
+    button.disabled = true;
+    try {
+      const result = await api('/api/settings', {
+        method: 'PUT',
+        body: {
+          workspacePath: data.get('workspacePath'),
+          theme: data.get('theme'),
+          sessionTimeoutMinutes: Number(data.get('sessionTimeoutMinutes')),
+          morningStart: data.get('morningStart'),
+          eveningStart: data.get('eveningStart'),
+        },
+      });
+      state.settings = result.settings;
+      applyTheme();
+      notify('Workspace settings saved.');
+      await renderSettings();
+    } catch (error) { notify(error.message, 'error'); }
+    finally { button.disabled = false; }
+  }
+
+  async function updatePassword(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    if (data.get('newPassword') !== data.get('confirmPassword')) {
+      notify('New password confirmation does not match.', 'error');
+      return;
+    }
+    try {
+      await api('/api/auth/password', { method: 'POST', body: Object.fromEntries(data.entries()) });
+      showAuth(false, 'Password updated. Sign in again with your new password.');
+    } catch (error) { notify(error.message, 'error'); }
+  }
+
+  function renderRunLinks(run) {
+    if (!run) return emptyState('No run selected', 'Start a verification or a project script.');
+    return '<div class="run-mini">' + badge(run.status) + '<strong>' + escapeHtml(run.profile) + '</strong><small>' + escapeHtml(run.id) + '</small></div>';
+  }
+
+  function renderSettingsQuick() {
+    const settings = state.settings || {};
+    return '<div class="settings-pill">' + escapeHtml(settings.theme || 'auto') + ' theme · ' + escapeHtml(settings.sessionTimeoutMinutes || 60) + ' min idle</div>';
+  }
+
+  async function refreshPage() {
+    await renderCurrentPage();
+  }
+
+  pageContent.addEventListener('click', async (event) => {
+    const route = event.target.closest('[data-route]');
+    if (route) {
+      event.preventDefault();
+      navigate(route.dataset.route.replace(/^\//, ''));
+      return;
+    }
+    const actionElement = event.target.closest('[data-action]');
+    if (!actionElement) return;
+    const action = actionElement.dataset.action;
+    try {
+      if (action === 'copy') {
+        await navigator.clipboard.writeText(actionElement.dataset.copy || '');
+        notify('Copied.');
+      } else if (action === 'refresh-page') {
+        await refreshPage();
+      } else if (action === 'run-plan') {
+        await startVerification();
+      } else if (action === 'cancel-run') {
+        await api('/api/verification-runs/' + encodeURIComponent(actionElement.dataset.id) + '/cancel', { method: 'POST', body: {} });
+        notify('Cancellation requested.');
+        await renderExecution();
+      } else if (action === 'open-trace') {
+        await openTrace(actionElement.dataset.id);
+      } else if (action === 'select-run') {
+        state.activeRunId = actionElement.dataset.id;
+        await renderExecution();
+      } else if (action === 'run-script') {
+        await runProjectScript(actionElement.dataset.name, actionElement.dataset.command);
+      } else if (action === 'remove-policy') {
+        await savePolicyRule(actionElement.dataset.effect, 'remove', actionElement.dataset.pattern);
+      } else if (action === 'use-prompt') {
+        await useSuggestedPrompt(actionElement.dataset.prompt);
+      } else if (action === 'logout') {
+        await signOut();
+      }
+    } catch (error) {
+      notify(error.message, 'error');
     }
   });
-  window.setInterval(() => {
-    if (!document.hidden) refresh();
-  }, 30000);
+
+  pageContent.addEventListener('input', (event) => {
+    if (event.target.id === 'trace-filter') {
+      const term = event.target.value.toLowerCase();
+      const list = $('#trace-list');
+      if (list) list.querySelectorAll('.trace-row').forEach((row) => {
+        row.hidden = !row.textContent.toLowerCase().includes(term);
+      });
+    }
+  });
+
+  pageContent.addEventListener('submit', async (event) => {
+    const form = event.target;
+    try {
+      if (form.id === 'planner-form') {
+        event.preventDefault();
+        const data = new FormData(form);
+        state.planner = {
+          profile: data.get('profile'),
+          timeout: Math.min(1800, Math.max(1, Number(data.get('timeout')) || 120)),
+          retries: Math.min(3, Math.max(0, Number(data.get('retries')) || 0)),
+        };
+        await renderPlanner();
+      } else if (form.id === 'policy-rule-form') {
+        event.preventDefault();
+        const data = new FormData(form);
+        await savePolicyRule(data.get('effect'), 'add', String(data.get('pattern')).toLowerCase());
+      } else if (form.id === 'policy-evaluate-form') {
+        event.preventDefault();
+        const data = new FormData(form);
+        await evaluatePolicy(data.get('tool'));
+      } else if (form.id === 'ai-form') {
+        event.preventDefault();
+        const data = new FormData(form);
+        await askLocalAi(data.get('model'), data.get('prompt'));
+      } else if (form.id === 'settings-form') {
+        await saveSettings(event);
+      } else if (form.id === 'password-form') {
+        await updatePassword(event);
+      }
+    } catch (error) {
+      event.preventDefault();
+      notify(error.message, 'error');
+    }
+  });
+
+  document.addEventListener('click', (event) => {
+    const route = event.target.closest('[data-route]');
+    if (route && !pageContent.contains(route)) {
+      event.preventDefault();
+      navigate(route.dataset.route.replace(/^\//, ''));
+    }
+  });
+
+  window.addEventListener('popstate', () => { void renderCurrentPage(); });
+  $('#setup-form').addEventListener('submit', setupAccount);
+  $('#login-form').addEventListener('submit', signIn);
+  $('#logout').addEventListener('click', signOut);
+  $('#refresh-page').addEventListener('click', refreshPage);
+  $('#theme-toggle').addEventListener('click', async () => {
+    if (!state.settings) return;
+    state.settings.theme = document.documentElement.dataset.theme === 'morning' ? 'evening' : 'morning';
+    try {
+      const result = await api('/api/settings', {
+        method: 'PUT',
+        body: { theme: state.settings.theme },
+      });
+      state.settings = result.settings;
+      applyTheme();
+      notify('Appearance changed.');
+    } catch (error) { notify(error.message, 'error'); }
+  });
+
+  boot();
 })();
