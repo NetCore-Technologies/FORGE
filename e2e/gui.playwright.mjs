@@ -188,6 +188,8 @@ try {
   }
 
   // The local roadmap page shares the canonical 1,000-feature API and filters.
+  await page.locator('a[data-route="/roadmap"]').first().click();
+  await page.waitForURL('**/roadmap');
   await page.locator('#roadmap-total').waitFor();
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
   assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 62);
