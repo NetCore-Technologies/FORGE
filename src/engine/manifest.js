@@ -162,7 +162,7 @@ export function applyVerificationManifest(projectRoot, detectedSteps) {
     return {
       ...discovered,
       ...(entry.dependsOn.length ? { dependsOn: [...entry.dependsOn] } : {}),
-      ...(entry.runWhen ? { condition: entry.runWhen } : {}),
+      ...(entry.runWhen ? { runWhen: entry.runWhen } : {}),
     };
   });
   return { applied: true, path: MANIFEST_PATH, steps };
