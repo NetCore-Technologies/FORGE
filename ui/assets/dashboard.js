@@ -1065,13 +1065,38 @@
     const readyCount = plan.checks.filter((item) => item.status === 'ready' || item.status === 'configured').length;
     const candidateReady = candidatePlan.ready;
     const candidates = history.candidates || [];
-    const candidateHistory = candidates.length ? '<div class="candidate-history">' + candidates.map((candidate) =>
-      '<article class="candidate-history-row"><div><strong>FORGE ' + escapeHtml(candidate.package.version)
-      + '</strong><small>' + escapeHtml(candidate.generatedAt) + ' · ' + escapeHtml(candidate.source.commit.slice(0, 8))
-      + ' · ' + candidate.artifacts.length + ' artifact(s)</small><span>' + candidate.artifacts.map((artifact) =>
-        escapeHtml(artifact.name) + ' · SHA-256 ' + escapeHtml(artifact.sha256.slice(0, 16)) + '…').join('<br>')
-      + '</span></div><div>' + badge('pending', candidate.signed ? 'SIGNED' : 'UNSIGNED')
-      + '<small>Not published</small><button type="button" class="button button-secondary button-small" data-action="verify-candidate" data-id="' + escapeHtml(candidate.candidateId) + '">' + (state.candidateVerifications[candidate.candidateId]?.checking ? 'VERIFYING…' : 'VERIFY ARTIFACTS') + '</button><small>' + escapeHtml(state.candidateVerifications[candidate.candidateId]?.valid === true ? 'INTEGRITY VERIFIED' : state.candidateVerifications[candidate.candidateId]?.valid === false ? 'VERIFICATION FAILED' : 'NOT VERIFIED') + '</small></div></article>').join('') + '</div>'
+    const candidateHistory = candidates.length ? '<div class="candidate-history">' + candidates.map((candidate) => {
+      const live = state.candidateVerifications[candidate.candidateId];
+      const verification = live?.verification || candidate.lastVerification || null;
+      const verifiedLabel = live?.checking ? 'VERIFYING…'
+        : verification?.valid === true ? 'INTEGRITY VERIFIED'
+          : verification?.valid === false ? 'VERIFICATION FAILED' : 'NOT VERIFIED';
+      const verificationStatus = live?.checking ? 'pending'
+        : verification?.valid === true ? 'ready'
+          : verification?.valid === false ? 'blocked' : 'pending';
+      const checksSummary = verification
+        ? verification.checks.filter((check) => check.status === 'passed').length + '/'
+          + verification.checks.length + ' checks passed · ' + formatDate(verification.checkedAt)
+        : 'No verification record yet';
+      const verificationDetails = verification?.checks?.length
+        ? '<details class="candidate-verification-details"><summary>VIEW ' + verification.checks.length + ' INTEGRITY CHECKS</summary>'
+          + '<div class="readiness-list">' + verification.checks.map((check) =>
+            '<div class="readiness-row"><span class="readiness-mark ' + (check.status === 'passed' ? 'ok' : 'bad') + '">'
+            + (check.status === 'passed' ? '✓' : '×') + '</span><div><strong>' + escapeHtml(check.id) + '</strong><small>'
+            + escapeHtml(check.detail) + '</small></div>' + badge(check.status, check.status.toUpperCase()) + '</div>').join('')
+          + '</div></details>'
+        : '';
+      return '<article class="candidate-history-row"><div><strong>FORGE ' + escapeHtml(candidate.package?.version || 'Unknown version')
+        + '</strong><small>' + escapeHtml(candidate.generatedAt || 'Timestamp unavailable') + ' · '
+        + escapeHtml(typeof candidate.source?.commit === 'string' ? candidate.source.commit.slice(0, 8) : 'commit unavailable')
+        + ' · ' + candidate.artifacts.length + ' artifact(s)</small><span>' + candidate.artifacts.map((artifact) =>
+          escapeHtml(artifact.name) + ' · SHA-256 ' + escapeHtml(artifact.sha256.slice(0, 16)) + '…').join('<br>')
+        + '</span><small>' + escapeHtml(checksSummary) + '</small>' + verificationDetails
+        + '</div><div>' + badge('pending', candidate.signed ? 'SIGNED' : 'UNSIGNED')
+        + '<small>Not published</small><button type="button" class="button button-secondary button-small" data-action="verify-candidate" data-id="'
+        + escapeHtml(candidate.candidateId) + '">' + (live?.checking ? 'VERIFYING…' : 'VERIFY ARTIFACTS') + '</button>'
+        + badge(verificationStatus, verifiedLabel) + '</div></article>';
+    }).join('') + '</div>'
       : emptyState('No local candidates yet', 'A candidate will appear here after the local quality gate passes and you approve a build.');
     pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Deployment readiness', 'Build reproducible local release candidates, inspect checksums and preserve the signed publication path behind protected approval.')
       + '<section class="panel deployment-hero"><div><div class="eyebrow">PUBLICATION PREFLIGHT / NO PUBLISH</div><h2>' + (plan.ready ? 'Ready for human review.' : 'Public promotion is currently blocked.') + '</h2><p>' + escapeHtml(plan.nextAction) + '</p></div><div class="preflight-score"><strong>' + readyCount + '/' + plan.checks.length + '</strong><small>READY / CONFIGURED GATES</small><span>' + badge(plan.ready ? 'ready' : 'blocked', plan.ready ? 'READY' : 'BLOCKED') + '</span></div></section>'
