@@ -776,10 +776,12 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     status: cancelled ? 'cancelled' : passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     selectedChecks: selectedNames,
     selectionMode,
+    ...(approval ? { approval } : {}),
     checks: checks.map(({ output, ...check }) => check),
   };
   recordEvent(projectRoot, {
     type: 'verification', status: result.status, profile: plan.profile, correlationId, selectionMode,
+    ...(approval ? { approval } : {}),
     checks: checks.map(({ name, status, exitCode, attempts, retryCount }) => ({ name, status, exitCode, attempts, retryCount })),
   });
   if (flags.junit) {
@@ -792,6 +794,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
       type: 'verification.completed', correlationId, status: result.status,
       durationMs: result.durationMs, profile: result.profile, checks: result.checks,
       junitReport: result.junitReport || null,
+      ...(approval ? { approval } : {}),
     }) + String.fromCharCode(10));
   } else if (flags.json) writeJson(io, result);
   else {
