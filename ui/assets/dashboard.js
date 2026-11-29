@@ -17,6 +17,7 @@
     traces: [],
     ai: null,
     themeTimer: null,
+    workspaceBrowseTarget: null,
     refreshInFlight: false,
   };
 
@@ -686,6 +687,49 @@
     return '<article class="install-card"><div class="eyebrow">' + escapeHtml(group) + '</div><h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(description) + '</p>' + commandBox(command) + '</article>';
   }
 
+  async function openWorkspaceBrowser(targetId) {
+    const input = document.getElementById(targetId);
+    if (!input) {
+      notify('Workspace path field is no longer available.', 'error');
+      return;
+    }
+    state.workspaceBrowseTarget = targetId;
+    const selected = input.value.trim() || state.settings?.workspacePath || '';
+    await browseWorkspaceDirectory(selected);
+  }
+
+  async function browseWorkspaceDirectory(selectedPath) {
+    const query = selectedPath ? '?path=' + encodeURIComponent(selectedPath) : '';
+    try {
+      const result = await api('/api/workspace/browse' + query);
+      const dialog = $('#dialog-root');
+      const folders = result.directories || [];
+      dialog.innerHTML = '<div class="modal-backdrop" data-action="browse-backdrop">'
+        + '<section class="folder-modal" role="dialog" aria-modal="true" aria-labelledby="folder-title">'
+        + '<header><div><div class="eyebrow">LOCAL FILE SYSTEM</div><h2 id="folder-title">Choose a workspace folder</h2></div>'
+        + '<button type="button" class="icon-button" data-action="browse-cancel" aria-label="Close folder picker">×</button></header>'
+        + '<div class="folder-current"><span>SELECTED DIRECTORY</span><code>' + escapeHtml(result.path) + '</code></div>'
+        + '<div class="folder-toolbar">' + (result.parent
+          ? '<button type="button" class="button button-secondary button-small" data-action="browse-up" data-path="' + escapeHtml(result.parent) + '">↑ UP ONE LEVEL</button>'
+          : '<span class="muted">TOP LEVEL</span>') + '<span class="muted">' + folders.length + ' folder(s)</span></div>'
+        + '<div class="folder-list">' + (folders.length
+          ? folders.map((folder) => '<button type="button" class="folder-row" data-action="browse-folder" data-path="' + escapeHtml(folder.path) + '"><span class="folder-icon">▰</span><strong>' + escapeHtml(folder.name) + '</strong><span>OPEN ↗</span></button>').join('')
+          : '<div class="empty-state"><span class="empty-symbol">◇</span><strong>No child folders</strong><p>This directory can still be selected as your workspace.</p></div>')
+        + '</div><footer><button type="button" class="button button-quiet" data-action="browse-cancel">CANCEL</button>'
+        + '<button type="button" class="button button-primary" data-action="browse-select" data-path="' + escapeHtml(result.path) + '">USE THIS FOLDER ↗</button></footer>'
+        + '</section></div>';
+      const close = $('[data-action="browse-cancel"]', dialog);
+      close?.focus();
+    } catch (error) {
+      notify(error.message || 'Could not browse this directory.', 'error');
+    }
+  }
+
+  function closeWorkspaceBrowser() {
+    $('#dialog-root').replaceChildren();
+    state.workspaceBrowseTarget = null;
+  }
+
   async function renderSettings() {
     const [profile, settings] = await Promise.all([api('/api/auth/me'), api('/api/settings')]);
     state.settings = settings.settings;
@@ -693,7 +737,7 @@
     const item = settings.settings;
     pageContent.innerHTML = pageHeader('13 / PREFERENCES', 'Settings & account', 'Manage your local owner profile, workspace folder, appearance and session security.')
       + '<section class="content-grid"><div class="stack">'
-      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<input name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately for this Control Center process. If you restart FORGE, start it with the same project folder to return to that workspace.</p></form>'
+      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately for this Control Center process. If you restart FORGE, start it with the same project folder to return to that workspace.</p></form>'
       + '</div><div class="stack">'
       + panel('Local owner account', 'SIGNED-IN PROFILE', '<div class="account-card"><span class="account-avatar">' + escapeHtml((profile.user.displayName || 'F').slice(0, 1).toUpperCase()) + '</span><div><strong>' + escapeHtml(profile.user.displayName) + '</strong><small>@' + escapeHtml(profile.user.username) + ' · OWNER</small></div></div><div class="info-table"><div><small>ACCOUNT CREATED</small><strong>' + escapeHtml(formatDate(profile.user.createdAt)) + '</strong></div><div><small>SESSION STARTED</small><strong>' + escapeHtml(formatDate(profile.user.sessionStartedAt)) + '</strong></div></div>')
       + '<form id="password-form" class="panel settings-form"><div class="eyebrow">ACCOUNT SECURITY</div><h2>Change password</h2><label>CURRENT PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>NEW PASSWORD<input name="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><button class="button button-secondary" type="submit">UPDATE PASSWORD</button><small class="muted">Changing the password revokes all current local sessions. Sign in again with the new password.</small></form>'
@@ -784,6 +828,8 @@
         await savePolicyRule(actionElement.dataset.effect, 'remove', actionElement.dataset.pattern);
       } else if (action === 'use-prompt') {
         await useSuggestedPrompt(actionElement.dataset.prompt);
+      } else if (action === 'browse-workspace') {
+        await openWorkspaceBrowser('settings-workspace');
       } else if (action === 'logout') {
         await signOut();
       }
@@ -835,6 +881,38 @@
       event.preventDefault();
       notify(error.message, 'error');
     }
+  });
+
+  $('#setup-workspace-browse').addEventListener('click', () => {
+    void openWorkspaceBrowser('setup-workspace');
+  });
+
+  $('#dialog-root').addEventListener('click', async (event) => {
+    const actionElement = event.target.closest('[data-action]');
+    if (!actionElement) {
+      if (event.target.classList.contains('modal-backdrop')) closeWorkspaceBrowser();
+      return;
+    }
+    const action = actionElement.dataset.action;
+    try {
+      if (action === 'browse-cancel' || action === 'browse-backdrop') {
+        closeWorkspaceBrowser();
+      } else if (action === 'browse-up' || action === 'browse-folder') {
+        await browseWorkspaceDirectory(actionElement.dataset.path);
+      } else if (action === 'browse-select') {
+        const input = document.getElementById(state.workspaceBrowseTarget);
+        if (!input) throw new Error('The workspace field is no longer available.');
+        input.value = actionElement.dataset.path;
+        closeWorkspaceBrowser();
+        notify('Workspace folder selected.');
+      }
+    } catch (error) {
+      notify(error.message, 'error');
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && $('#dialog-root').firstChild) closeWorkspaceBrowser();
   });
 
   document.addEventListener('click', (event) => {
