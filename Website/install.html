@@ -44,7 +44,7 @@
 <div class="command-list">
 <article><code>APT / RECOMMENDED</code><div><h3>Install from the signed repository</h3><p>The installer validates the archive key against both a SHA-256 pin and the full OpenPGP fingerprint before adding a source with signed-by.</p><div class="terminal-window"><pre># Download and inspect the APT bootstrapper
 curl --fail --location --proto '=https' --tlsv1.2 \
-  https://github.com/NetCore-Technologies/FORGE/releases/download/v0.0.1/forge-install-apt.sh \
+  https://github.com/NetCore-Technologies/FORGE/releases/download/@@FORGE_RELEASE_TAG@@/forge-install-apt.sh \
   --output forge-install-apt.sh
 less forge-install-apt.sh
 
@@ -52,24 +52,24 @@ less forge-install-apt.sh
 sudo env FORGE_APT_KEY_SHA256='@@FORGE_APT_KEY_SHA256@@' \
   FORGE_APT_KEY_FINGERPRINT='@@FORGE_APT_KEY_FINGERPRINT@@' \
   bash forge-install-apt.sh</pre></div></div></article>
-<article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download <a href="https://github.com/NetCore-Technologies/FORGE/releases/download/v0.0.1/forge_0.0.1_all.deb">forge_0.0.1_all.deb</a> from the release. Verify the extra-asset manifest and the detached .asc signature before installation.</p><div class="terminal-window"><pre>gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
+<article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download <a href="https://github.com/NetCore-Technologies/FORGE/releases/download/@@FORGE_RELEASE_TAG@@/forge_@@FORGE_RELEASE_VERSION@@_all.deb">forge_@@FORGE_RELEASE_VERSION@@_all.deb</a> from the release. Verify the extra-asset manifest and the detached .asc signature before installation.</p><div class="terminal-window"><pre>gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
 sha256sum --check SHA256SUMS-extra
-gpg --verify forge_0.0.1_all.deb.asc forge_0.0.1_all.deb
-sudo apt install ./forge_0.0.1_all.deb</pre></div></div></article>
+gpg --verify forge_@@FORGE_RELEASE_VERSION@@_all.deb.asc forge_@@FORGE_RELEASE_VERSION@@_all.deb
+sudo apt install ./forge_@@FORGE_RELEASE_VERSION@@_all.deb</pre></div></div></article>
 </div>
 <p class="fine-print">The public APT endpoint becomes installable only after the signed archive key, key fingerprint, key checksum and InRelease metadata are published. Never replace these pins with unverified values or use apt-key.</p>
 </section>
 <section class="band compact" id="macos"><div><div class="eyebrow">03 / macOS · APPLE SILICON + INTEL</div><h2>One installer.<br><span class="gradient-text">Both architectures.</span></h2><p>FORGE is architecture-independent JavaScript. The POSIX installer supports Apple Silicon and Intel macOS with Git, npm and Node.js 22.14 or later.</p><p class="fine-print">No DMG is produced: FORGE is a terminal CLI and does not bundle a macOS application or Node runtime.</p></div><div class="terminal-window"><pre>curl --fail --location --proto '=https' --tlsv1.2 \
-  https://github.com/NetCore-Technologies/FORGE/releases/download/v0.0.1/forge-install.sh \
+  https://github.com/NetCore-Technologies/FORGE/releases/download/@@FORGE_RELEASE_TAG@@/forge-install.sh \
   --output forge-install.sh
 less forge-install.sh
-FORGE_INSTALL_REF=v0.0.1 bash forge-install.sh
+FORGE_INSTALL_REF=@@FORGE_RELEASE_TAG@@ bash forge-install.sh
 forge --help</pre></div></section>
 <section class="section" id="windows">
 <div class="section-head"><div class="eyebrow">04 / WINDOWS</div><h2>PowerShell install.<br><span class="gradient-text">User-level by default.</span></h2><p>The signed release includes a PowerShell bootstrapper for Windows x64. It installs to your LocalAppData Programs directory and adds that directory to your user PATH.</p></div>
-<div class="terminal-window wide"><pre>Invoke-WebRequest -Uri 'https://github.com/NetCore-Technologies/FORGE/releases/download/v0.0.1/forge-install.ps1' -OutFile .\forge-install.ps1
+<div class="terminal-window wide"><pre>Invoke-WebRequest -Uri 'https://github.com/NetCore-Technologies/FORGE/releases/download/@@FORGE_RELEASE_TAG@@/forge-install.ps1' -OutFile .\forge-install.ps1
 Get-Content .\forge-install.ps1
-$env:FORGE_INSTALL_REF = 'v0.0.1'
+$env:FORGE_INSTALL_REF = '@@FORGE_RELEASE_TAG@@'
 .\forge-install.ps1
 
 # Open a new terminal after install
@@ -78,7 +78,7 @@ forge --version</pre></div>
 </section>
 <section class="section" id="npm">
 <div class="section-head"><div class="eyebrow">05 / NPM</div><h2>Install globally.<br><span class="gradient-text">Keep it versioned.</span></h2><p>After the first npm publication is approved, install the exact package version using the npm registry. This route uses the Node.js engine requirement declared in the package manifest.</p></div>
-<div class="terminal-window wide"><pre>npm install --global @netcore-technologies/forge@0.0.1
+<div class="terminal-window wide"><pre>npm install --global @netcore-technologies/forge@@@FORGE_RELEASE_VERSION@@
 forge --version
 forge --help</pre></div>
 <p class="fine-print">The package is staged for human approval; this command becomes available only after the public npm version has been approved and published. The npm pipeline does not self-approve its staged release.</p>
