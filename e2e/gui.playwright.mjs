@@ -167,6 +167,7 @@ try {
     ['/readiness', 'Readiness overview'],
     ['/roadmap', 'The FORGE roadmap'],
     ['/planner', 'Plan before you run.'],
+    ['/profiles', 'Save the way your team verifies.'],
     ['/execution', 'Execution engine'],
     ['/traces', 'Trace explorer'],
     ['/deployments', 'Deployment readiness'],
@@ -186,6 +187,44 @@ try {
     await page.waitForURL('**' + route);
     await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
+
+
+  // A saved profile can be created, edited, executed with its worker limit,
+  // and deleted through the real authenticated multi-page Control Center.
+  await page.locator('a[data-route="/profiles"]').first().click();
+  await page.waitForURL('**/profiles');
+  await page.locator('#execution-profile-form').waitFor();
+  await page.locator('#execution-profile-form [name="name"]').fill('pre-merge');
+  await page.locator('#execution-profile-form [name="description"]').fill('Browser-tested reusable checks');
+  await page.locator('#execution-profile-form [name="profile"]').selectOption('quick');
+  await page.locator('#execution-profile-form [name="timeoutSeconds"]').fill('30');
+  await page.locator('#execution-profile-form [name="retries"]').fill('1');
+  await page.locator('#execution-profile-form [name="concurrency"]').fill('2');
+  await page.locator('#execution-profile-form button[type="submit"]').click();
+  const savedProfile = page.locator('.profile-row').filter({ hasText: 'pre-merge' });
+  await savedProfile.waitFor();
+  assert.match(await savedProfile.innerText(), /2 worker\(s\)/);
+  await savedProfile.locator('[data-action="edit-profile"]').click();
+  assert.equal(await page.locator('#execution-profile-form [name="name"]').inputValue(), 'pre-merge');
+  assert.equal(await page.locator('#execution-profile-form [name="concurrency"]').inputValue(), '2');
+  await page.locator('#execution-profile-form [name="concurrency"]').fill('3');
+  await page.locator('#execution-profile-form [name="description"]').fill('Updated browser-tested checks');
+  await page.locator('#execution-profile-form button[type="submit"]').click();
+  await page.waitForFunction(() => {
+    const row = [...document.querySelectorAll('.profile-row')].find((item) => item.textContent.includes('pre-merge'));
+    return Boolean(row && row.textContent.includes('3 worker(s)'));
+  });
+  const runsBeforeSavedProfile = await existingRunIds(page);
+  await page.locator('.profile-row').filter({ hasText: 'pre-merge' }).locator('[data-action="run-profile"]').click();
+  await page.waitForURL('**/execution');
+  const savedProfileRun = await waitForAdditionalTerminalRun(page, runsBeforeSavedProfile);
+  assert.equal(savedProfileRun.status, 'passed', JSON.stringify(savedProfileRun));
+  assert.equal(savedProfileRun.profile, 'saved:pre-merge');
+  assert.equal(savedProfileRun.concurrency, 3);
+  await page.locator('a[data-route="/profiles"]').first().click();
+  await page.waitForURL('**/profiles');
+  await page.locator('.profile-row').filter({ hasText: 'pre-merge' }).locator('[data-action="delete-profile"]').click();
+  await page.getByText('No saved profiles yet', { exact: false }).waitFor();
 
   // The local roadmap page shares the canonical 1,000-feature API and filters.
   await page.locator('a[data-route="/roadmap"]').first().click();
