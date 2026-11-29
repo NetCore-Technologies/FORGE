@@ -482,6 +482,7 @@
         default: await renderOverview();
       }
     } catch (error) {
+      console.error('[FORGE GUI] Page render failed:', error);
       if (error.status !== 401) notify(error.message, 'error');
       pageContent.innerHTML = pageHeader('WORKSPACE / ERROR', 'This page could not load.', error.message)
         + emptyState('Local request failed', 'Check the Control Center server and try again.');

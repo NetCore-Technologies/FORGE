@@ -94,7 +94,7 @@ test('environment policy refuses symlinked .forge directories and writes to lega
 
 test('diagnostic redaction also handles common bearer, token and key-value patterns', () => {
   const output = redactExecutionSecrets(
-    'Authorization: Bearer abc.def.ghi\\npassword=visible-password token: "visible-token"',
+    'Authorization: Bearer abc.def.ghi\npassword=visible-password token: "visible-token"',
     {},
   );
   assert.equal(output.includes('abc.def.ghi'), false);
