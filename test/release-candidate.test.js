@@ -144,3 +144,34 @@ test('candidate build rejects a dirty source tree and does not leave a partial c
     f.cleanup();
   }
 });
+
+test('CLI exposes candidate history and refuses a build without the explicit confirmation flag', async () => {
+  const f = fixture();
+  try {
+    const { main } = await import('../src/cli.js');
+    let stdout = '';
+    let stderr = '';
+    const output = {
+      stdout: { write: (value) => { stdout += value; } },
+      stderr: { write: (value) => { stderr += value; } },
+    };
+    assert.equal(await main(['engine', 'candidates', '--json'], { cwd: f.root, ...output }), 0);
+    assert.deepEqual(JSON.parse(stdout), { candidates: [] });
+
+    stdout = '';
+    stderr = '';
+    const previewCode = await main(['engine', 'package', '--json'], { cwd: f.root, ...output });
+    assert.equal(previewCode, 1);
+    assert.equal(JSON.parse(stdout).mode, 'local-candidate');
+
+    stdout = '';
+    stderr = '';
+    const buildCode = await main(['engine', 'package', '--confirm', '--no-deb'], {
+      cwd: f.root, ...output,
+    });
+    assert.equal(buildCode, 2);
+    assert.match(stderr, /release candidate build is blocked/i);
+  } finally {
+    f.cleanup();
+  }
+});
