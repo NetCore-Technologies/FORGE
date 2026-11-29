@@ -149,6 +149,8 @@ export function runVerificationPlan(steps, projectRoot, {
       attempts: completed.attempts,
       retryCount: completed.retryCount,
       exitCode: completed.exitCode,
+      errorCode: result.error && typeof result.error.code === 'string' ? result.error.code : null,
+      ...(capture && completed.output ? { output: completed.output } : {}),
     });
     return completed;
   });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createVerificationPlan, runVerificationPlanAsync } from '../verify.js';
+import { sanitizeDiagnosticText } from '../trace-analysis.js';
 import { appendEvidence } from '../evidence.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -69,7 +70,7 @@ function appendTraceEvent(projectRoot, traceId, sequence, type, data = {}) {
   }
 }
 
-function safeEventData(event) {
+function safeEventData(event, captureOutput = false) {
   const data = {};
   for (const key of ['name', 'status', 'reason', 'durationMs', 'attempt', 'attempts',
     'retryCount', 'exitCode', 'errorCode', 'signal']) {
@@ -77,6 +78,10 @@ function safeEventData(event) {
       || typeof event[key] === 'number' || typeof event[key] === 'boolean' || event[key] === null)) {
       data[key] = event[key];
     }
+  }
+  if (captureOutput && typeof event.output === 'string') {
+    const diagnostic = sanitizeDiagnosticText(event.output);
+    if (diagnostic) data.diagnostic = diagnostic;
   }
   return data;
 }
@@ -181,9 +186,11 @@ export async function runExecutionEngine({
   onEvent,
   traceId = randomUUID(),
   source = 'cli',
+  captureOutput = false,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   if (!TRACE_ID.test(traceId)) throw new TypeError('traceId must be a UUID');
+  if (typeof captureOutput !== 'boolean') throw new TypeError('captureOutput must be a boolean');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
   if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean'
     || typeof signal.addEventListener !== 'function')) {
@@ -225,13 +232,13 @@ export async function runExecutionEngine({
   emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length });
   try {
     results = await runVerificationPlanAsync(steps, root, {
-      capture: false,
+      capture: captureOutput,
       timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
       retries,
       signal,
       correlationId: traceId,
       onEvent: (event) => {
-        emit(event.type, safeEventData(event));
+        emit(event.type, safeEventData(event, captureOutput));
         if (onEvent) onEvent(event);
       },
     });
@@ -240,7 +247,7 @@ export async function runExecutionEngine({
   } catch (cause) {
     error = cause instanceof Error ? cause.message : String(cause);
     status = signal?.aborted ? 'cancelled' : 'error';
-    emit('engine.execution.error', { message: error });
+    emit('engine.execution.error', { errorCode: cause && typeof cause.code === 'string' ? cause.code : 'ENGINE_ERROR' });
   }
   const completedAt = new Date().toISOString();
   evaluation = evaluateExecution(results);
@@ -297,6 +304,7 @@ export async function runExecutionEngine({
       exitCode: item.exitCode ?? null,
       errorCode: item.errorCode || null,
       ...(item.error ? { error: item.error } : {}),
+      ...(captureOutput && item.output ? { diagnostic: sanitizeDiagnosticText(item.output) } : {}),
     })),
     evaluation,
     evidenceSaved: !evidenceWarning,
