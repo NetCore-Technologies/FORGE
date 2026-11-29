@@ -249,11 +249,12 @@ class ForgeClient:
         """Compare two traces with explicit per-check, score and runtime budgets."""
         if not baseline_trace_id or not candidate_trace_id:
             raise ValueError("Both baseline and candidate trace IDs are required.")
-        if isinstance(max_regressions, bool) or not 0 <= max_regressions <= 1000:
+        if isinstance(max_regressions, bool) or not isinstance(max_regressions, int) or not 0 <= max_regressions <= 1000:
             raise ValueError("max_regressions must be between 0 and 1000.")
-        if isinstance(max_score_drop, bool) or not 0 <= max_score_drop <= 100:
+        if isinstance(max_score_drop, bool) or not isinstance(max_score_drop, int) or not 0 <= max_score_drop <= 100:
             raise ValueError("max_score_drop must be between 0 and 100.")
         if (isinstance(max_runtime_increase_percent, bool)
+                or not isinstance(max_runtime_increase_percent, int)
                 or not 0 <= max_runtime_increase_percent <= 10000):
             raise ValueError("max_runtime_increase_percent must be between 0 and 10000.")
         query = urllib.parse.urlencode({
