@@ -280,6 +280,8 @@
 
   function navigate(route) {
     const target = pageNames[route] ? '/' + route : '/overview';
+    if (routeName() === 'files' && target !== '/files' && state.fileExplorer?.dirty
+      && !window.confirm('Leave the file editor and discard your unsaved draft?')) return;
     if (window.location.pathname !== target) history.pushState({}, '', target);
     renderCurrentPage();
   }
@@ -635,7 +637,8 @@
         + (explorer.dirty ? '' : 'disabled') + '>DISCARD</button> '
         + '<button type="button" id="preview-file" class="button button-secondary button-small" data-action="preview-file" '
         + (explorer.dirty ? '' : 'disabled') + '>PREVIEW DIFF</button> '
-        + '<button type="button" id="save-file" class="button button-primary button-small" data-action="save-file" disabled>SAVE CHANGES ↗</button></div></div>'
+        + '<button type="button" id="save-file" class="button button-primary button-small" data-action="save-file" '
+        + (explorer.preview && explorer.dirty ? '' : 'disabled') + '>SAVE CHANGES ↗</button></div></div>'
         + (explorer.preview ? '<section class="file-diff"><header><div><div class="eyebrow">CHANGE REVIEW</div><strong>'
           + explorer.preview.changedLines + ' changed line(s)</strong><small>+' + explorer.preview.addedLines
           + ' / −' + explorer.preview.removedLines + '</small></div>' + badge('pending', 'PREVIEW ONLY') + '</header>'
@@ -1033,11 +1036,6 @@
     }
   });
 
-  pageContent.addEventListener('click', (event) => {
-    const savePreview = event.target.closest('[data-action="preview-file"]');
-    if (savePreview) void previewFileEdit().catch((error) => notify(error.message, 'error'));
-  });
-
   pageContent.addEventListener('submit', async (event) => {
     const form = event.target;
     try {
@@ -1113,7 +1111,14 @@
     }
   });
 
-  window.addEventListener('popstate', () => { void renderCurrentPage(); });
+  window.addEventListener('popstate', () => {
+    if (routeName() !== 'files' && state.fileExplorer?.dirty
+      && !window.confirm('Leave the file editor and discard your unsaved draft?')) {
+      history.pushState({}, '', '/files');
+      return;
+    }
+    void renderCurrentPage();
+  });
   $('#setup-form').addEventListener('submit', setupAccount);
   $('#login-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', signOut);
