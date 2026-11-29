@@ -23,7 +23,11 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
-| `forge gui [directory] [--port N]` | Start the local read-only Control Center |
+| `forge files list [directory]` | Browse permitted project folders and file metadata |
+| `forge files read PATH` | Read a bounded UTF-8 project text file |
+| `forge files preview PATH --content-file FILE` | Preview a proposed file edit without changing the project |
+| `forge files write PATH --content-file FILE --expected-sha HASH --apply` | Save a reviewed edit after a content hash check and explicit approval |
+| `forge gui [directory] [--port N]` | Start the authenticated local multi-page Control Center |
 | `forge verify [directory] [--profile quick|standard|release] [--junit FILE] [--json]` | Run language-aware project checks that exist |
 | `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
 | `forge guard explain --tool NAME` | Explain the matching rule that determined the decision |
@@ -49,9 +53,40 @@ forge doctor
 
 ## Local Control Center
 
-Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository checks, package/runtime metadata, local policy counts and recent event records. It serves only fixed GET/HEAD routes and does not execute scripts, mutate files or expose a remote control plane. Press Ctrl+C to stop it. See [GUI documentation](GUI.md).
+Run `forge gui` to start the local multi-page Control Center on `127.0.0.1`. The first boot creates a local owner account and selects a workspace, appearance and idle-session timeout. After sign-in, the GUI can plan and run checks, execute package scripts declared by the project after confirmation, edit local policy, browse and review project text-file edits, inspect traces and deployment gates, and optionally request advice from a local Ollama model. It does not expose a remote control plane or publish releases. Press Ctrl+C to stop it. See [GUI documentation](GUI.md) and [Control Center details](CONTROL_CENTER.md).
 
 `forge doctor` probes optional Python, Go, Rust, Java JDK, TypeScript, Ruby, PHP, C/C++, Swift, Kotlin and Docker toolchains. It recognises Maven, Gradle, TypeScript, Composer, Swift Package Manager, CMake, Make and Zig project manifests. Missing optional toolchains are reported as `missing` but do not make a valid Node.js installation fail; use the JSON result to decide which adapters are available on the current machine.
+
+## Workspace file operations
+
+The file explorer and the CLI use the same bounded local file services. The explorer hides environment files, token/credential/key names, Git metadata, dependency/build folders and symlinks. Only regular UTF-8 text files up to 512 KiB can be read or edited. Saving uses an atomic replacement and verifies that the original file still matches the supplied SHA-256.
+
+Use the project root (or `--project DIR`) to select the workspace:
+
+~~~bash
+forge files list
+forge files list src --json
+forge files read README.md
+forge files read package.json --json
+~~~
+
+To prepare an edit, write the proposed text to a separate file and ask FORGE for a diff:
+
+~~~bash
+forge files read README.md --json
+forge files preview README.md --content-file ./proposed-README.md --json
+~~~
+
+Use the `originalSha256` value from the read/preview response. The write operation refuses to run without `--apply` and the original file hash:
+
+~~~bash
+forge files write README.md \
+  --content-file ./proposed-README.md \
+  --expected-sha '<original-sha256>' \
+  --apply
+~~~
+
+The CLI does not accept arbitrary editor paths or silently overwrite a changed file. A stale hash is rejected; re-open the file and review a fresh diff before saving.
 
 ## Repository inspection
 
