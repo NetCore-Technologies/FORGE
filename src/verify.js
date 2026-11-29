@@ -355,7 +355,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     throw new TypeError('steps must be an array containing no more than 500 checks');
   }
   const hasDependencies = steps.some((step) => (
-    (Array.isArray(step?.dependsOn) && step.dependsOn.length > 0) || step?.condition !== undefined
+    step?.dependsOn !== undefined || step?.condition !== undefined
   ));
   const nameToIndex = new Map();
   if (hasDependencies) {
