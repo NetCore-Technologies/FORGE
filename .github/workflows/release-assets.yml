@@ -143,6 +143,17 @@ jobs:
           install -m 0755 scripts/install-apt.sh release-assets/forge-install-apt.sh
           install -m 0644 docs/INSTALLATION.md release-assets/INSTALLATION.md
           install -m 0644 support/keys/forge-release-signing-public-key.asc release-assets/forge-release-signing-public-key.asc
+      - name: Install and refresh ClamAV malware signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clamav clamav-freshclam
+          sudo systemctl stop clamav-freshclam.service || true
+          sudo freshclam --stdout
+          clamscan --version
+      - name: Scan release archives and installers for malware
+        run: node scripts/scan-release-artifacts.js --directory dist --directory release-assets --timeout-seconds 600 --report "$RUNNER_TEMP/forge-artifact-malware.json"
           node scripts/pin-release-installers.js release-assets "$FORGE_RELEASE_TAG"
           actual_fingerprint="$(gpg --batch --show-keys --with-colons release-assets/forge-release-signing-public-key.asc | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
           expected_fingerprint="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
