@@ -274,8 +274,9 @@ try {
   await page.locator('#login-form [name="password"]').fill('browser-test-password-strong');
   await page.locator('#login-form button[type="submit"]').click();
   await page.locator('#app-shell').waitFor({ state: 'visible' });
-  await page.locator('.project-strip').waitFor();
+  await page.locator('.page-heading h1').waitFor();
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER MAINTAINER');
+  await page.waitForURL('**/assistant');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('a[data-route="/activity"]').first().click();
