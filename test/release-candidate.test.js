@@ -156,7 +156,13 @@ test('candidate build requires explicit confirmation and produces a hashed npm a
     assert.equal(provenance.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit, result.source.commit);
     const verified = await verifyReleaseCandidate(f.root, result.candidateId);
     assert.equal(verified.valid, true);
+    assert.equal(verified.verificationRecord.saved, true);
+    assert.match(verified.verificationRecord.filename, /^verification-[0-9]{13}-[0-9a-f-]{36}\.json$/);
     assert.ok(verified.checks.every((check) => check.status === 'passed'));
+    const recordedHistory = listReleaseCandidates(f.root);
+    assert.equal(recordedHistory[0].lastVerification.valid, true);
+    assert.equal(recordedHistory[0].verificationHistory.length, 1);
+    assert.equal(recordedHistory[0].lastVerification.checks.length, verified.checks.length);
     let cliStdout = '';
     let cliStderr = '';
     const cliCode = await forgeMain(['engine', 'verify-candidate', result.candidateId, '--json'], {
@@ -186,6 +192,10 @@ test('candidate verification detects a changed artifact even when the manifest r
     assert.equal(verification.valid, false);
     assert.ok(verification.checks.some((check) =>
       check.id === 'artifact:' + result.artifacts[0].name && check.status === 'failed'));
+    const history = listReleaseCandidates(f.root)[0].verificationHistory;
+    assert.equal(history.length, 1);
+    assert.equal(history[0].valid, false);
+    assert.ok(history[0].checks.some((check) => check.id === 'artifact:' + result.artifacts[0].name));
   } finally {
     f.cleanup();
   }
@@ -235,6 +245,28 @@ test('CLI exposes candidate history and refuses a build without the explicit con
     });
     assert.equal(buildCode, 2);
     assert.match(stderr, /release candidate build is blocked/i);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('candidate verification records remain separate from immutable artifact hashes', async () => {
+  const f = fixture();
+  try {
+    await passQualityGate(f.root);
+    const result = await buildReleaseCandidate(f.root, { confirmed: true, includeDebian: false });
+    const verification = await verifyReleaseCandidate(f.root, result.candidateId);
+    assert.equal(verification.valid, true);
+    const directory = path.join(f.root, result.outputDirectory);
+    const manifestBefore = readFileSync(path.join(directory, 'candidate.json'), 'utf8');
+    const artifactBefore = result.artifacts.map((artifact) => artifact.sha256);
+    const history = listReleaseCandidates(f.root)[0];
+    assert.equal(history.lastVerification.valid, true);
+    assert.equal(history.signed, false);
+    assert.equal(history.publishPerformed, false);
+    assert.equal(readFileSync(path.join(directory, verification.verificationRecord.filename), 'utf8').includes('"valid": true'), true);
+    assert.equal(readFileSync(path.join(directory, 'candidate.json'), 'utf8'), manifestBefore);
+    assert.deepEqual(history.artifacts.map((artifact) => artifact.sha256), artifactBefore);
   } finally {
     f.cleanup();
   }
