@@ -822,3 +822,54 @@ test('webhook verifier rejects symbolic links when O_NOFOLLOW is supported', asy
     assert.match(f.err.value, /symbolic link/);
   } finally { f.cleanup(); }
 });
+
+
+test('container verify CLI checks the immutable digest and records a successful result', async () => {
+  const f = fixture();
+  try {
+    const image = 'ghcr.io/netcore-technologies/forge';
+    const digest = 'sha256:' + 'a'.repeat(64);
+    const reference = image + '@' + digest;
+    const identity = 'https://github.com/NetCore-Technologies/FORGE/.github/workflows/container-publish.yml@refs/heads/latest/development';
+    const payload = [{
+      critical: {
+        identity: { 'docker-reference': image },
+        image: { 'docker-manifest-digest': digest },
+        type: 'cosign container image signature',
+      },
+      optional: {},
+    }];
+    const runner = (command, args, options) => {
+      assert.equal(command, 'cosign');
+      assert.equal(args.at(-1), reference);
+      assert.equal(options.shell, false);
+      return { status: 0, stdout: JSON.stringify(payload), stderr: '' };
+    };
+    const code = await main(['container', 'verify', reference, '--identity', identity, '--json'], {
+      cwd: f.cwd, ...f.io, containerSignatureRunner: runner,
+    });
+    assert.equal(code, 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.ok, true);
+    assert.equal(report.digest, digest);
+    assert.match(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8'), /container-signature-verification/);
+  } finally { f.cleanup(); }
+});
+
+test('container verify CLI returns failure and records a rejected signature', async () => {
+  const f = fixture();
+  try {
+    const reference = 'ghcr.io/netcore-technologies/forge@sha256:' + 'b'.repeat(64);
+    const identity = 'https://github.com/NetCore-Technologies/FORGE/.github/workflows/container-publish.yml@refs/heads/latest/development';
+    const code = await main(['container', 'verify', reference, '--identity', identity, '--json'], {
+      cwd: f.cwd,
+      ...f.io,
+      containerSignatureRunner: () => ({ status: 1, stderr: 'no signatures found' }),
+    });
+    assert.equal(code, 1);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.ok, false);
+    assert.match(report.error, /no signatures found/);
+    assert.match(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8'), /"status":"failed"/);
+  } finally { f.cleanup(); }
+});

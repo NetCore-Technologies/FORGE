@@ -22,6 +22,7 @@ import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, nor
 import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
+import { verifyContainerSignature } from './container-signature.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -59,6 +60,8 @@ Security and integrations:
   guard allow NAME             Explicitly allow a tool
   guard deny NAME              Explicitly deny a tool (deny always wins)
   guard policy show            Display the active policy
+  container verify IMAGE@DIGEST --identity URL
+                               Verify an immutable FORGE image with Sigstore/Cosign
   hooks verify FILE            Verify a webhook payload signature
     --signature VALUE          Signature header value (sha256=<hex> or hex)
     --secret-env NAME          Environment variable containing the HMAC secret
@@ -91,6 +94,7 @@ Examples:
   forge guard check --tool filesystem.read
   forge guard allow filesystem.read
   forge trace list --limit 10
+  forge container verify ghcr.io/netcore-technologies/forge@sha256:<digest> --identity <workflow-identity>
   FORGE_WEBHOOK_SECRET='...' forge hooks verify event.json --secret-env FORGE_WEBHOOK_SECRET --signature 'sha256=...'
 
 `;
@@ -1035,6 +1039,34 @@ function runInspect(projectRoot, flags, io) {
   return summary.fail ? 1 : 0;
 }
 
+
+function runContainer(positionals, flags, projectRoot, io, signatureRunner) {
+  const action = positionals.shift();
+  if (action !== 'verify') throw new Error('usage: forge container verify IMAGE@SHA256_DIGEST --identity GITHUB_WORKFLOW_IDENTITY');
+  const reference = positionals.shift();
+  if (typeof reference !== 'string' || positionals.length
+    || typeof flags.identity !== 'string' || !flags.identity.trim()) {
+    throw new Error('usage: forge container verify IMAGE@SHA256_DIGEST --identity GITHUB_WORKFLOW_IDENTITY [--json]');
+  }
+  const result = verifyContainerSignature({
+    reference,
+    identity: flags.identity,
+    ...(signatureRunner === undefined ? {} : { run: signatureRunner }),
+  });
+  recordEvent(projectRoot, {
+    type: 'container-signature-verification',
+    status: result.ok ? 'verified' : 'failed',
+    reference,
+    signerIdentity: flags.identity,
+    verification: 'sigstore-keyless-cosign',
+  });
+  if (flags.json) writeJson(io, result);
+  else io.stdout.write(result.ok
+    ? 'VERIFIED ' + reference + ' (' + result.signatureCount + ' Sigstore signature(s); trusted FORGE workflow identity)\n'
+    : 'INVALID ' + reference + ' (' + result.error + ')\n');
+  return result.ok ? 0 : 1;
+}
+
 export async function main(argv = process.argv.slice(2), overrides = {}) {
   const io = {
     stdout: overrides.stdout || process.stdout,
@@ -1117,6 +1149,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       throw new Error('usage: forge trace <list|prune>');
     }
     if (command === 'guard') return runGuard(positionals, flags, projectRoot, io);
+    if (command === 'container') return runContainer(positionals, flags, projectRoot, io, overrides.containerSignatureRunner);
     if (command === 'hooks') {
       if (positionals.shift() !== 'verify') throw new Error('usage: forge hooks verify FILE --secret-env ENV_NAME --signature sha256=<hex>');
       return verifyHook(positionals, flags, projectRoot, io, overrides.env || process.env);

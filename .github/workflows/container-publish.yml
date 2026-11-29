@@ -10,6 +10,7 @@ permissions:
   contents: read
   packages: write
   attestations: write
+  id-token: write
 
 concurrency:
   group: forge-image-${{ github.ref }}
@@ -91,6 +92,20 @@ jobs:
           cache-to: type=gha,mode=max
           provenance: mode=max
           sbom: true
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v4.1.0
+      - name: Sign immutable OCI digest with GitHub Actions OIDC
+        env:
+          FORGE_CONTAINER_IMAGE: ghcr.io/netcore-technologies/forge
+          FORGE_CONTAINER_DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$FORGE_CONTAINER_IMAGE@$FORGE_CONTAINER_DIGEST"
+      - name: Verify signature against the exact workflow identity
+        env:
+          FORGE_CONTAINER_IMAGE: ghcr.io/netcore-technologies/forge
+          FORGE_CONTAINER_DIGEST: ${{ steps.build.outputs.digest }}
+          FORGE_CONTAINER_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/container-publish.yml@${{ github.ref }}
+        run: node scripts/verify-container-signature.js "$FORGE_CONTAINER_IMAGE@$FORGE_CONTAINER_DIGEST" "$FORGE_CONTAINER_IDENTITY"
 
       - name: Promote immutable build digest to verified release tags
         if: github.ref_type == 'tag'
