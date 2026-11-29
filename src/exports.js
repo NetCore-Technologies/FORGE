@@ -1,4 +1,4 @@
-import { summarizeExecutionTrace } from './trace-analysis.js';
+import { sanitizeDiagnosticText, summarizeExecutionTrace } from './trace-analysis.js';
 
 const FORMATS = new Set(['json', 'csv', 'junit']);
 
@@ -46,8 +46,8 @@ export function serializeExecutionPlan(plan) {
     checks: plan.checks.map((check) => ({
       name: safeText(check?.name, 128),
       adapter: safeText(check?.adapter, 64),
-      command: safeText(check?.command, 2048),
-      args: Array.isArray(check?.args) ? check.args.slice(0, 100).map((arg) => safeText(String(arg), 2048)) : [],
+      command: sanitizeDiagnosticText(safeText(check?.command, 2048), 2048),
+      args: Array.isArray(check?.args) ? check.args.slice(0, 100).map((arg) => sanitizeDiagnosticText(safeText(String(arg), 2048), 2048)) : [],
       timeoutMs: Number.isSafeInteger(check?.timeoutMs) ? check.timeoutMs : null,
       retryBudget: Number.isSafeInteger(check?.retryBudget) ? check.retryBudget : null,
     })),
