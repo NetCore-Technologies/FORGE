@@ -83,6 +83,21 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. The staged
 7. Confirm each publishing job verifies GitHub SLSA provenance for every archive, SBOM, checksum and detached signature, with the signer workflow and source tag pinned. Check the GitHub Release assets and verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
+## Verify a downloaded release attestation bundle
+
+After downloading the npm archive, SPDX SBOM, checksum manifest and their three detached signatures from a GitHub Release, verify the bundle against GitHub's SLSA provenance before installing it. Use a source checkout of the exact release tag and authenticate the GitHub CLI first:
+
+~~~bash
+gh auth login
+git checkout v1.2.3
+GITHUB_REPOSITORY=NetCore-Technologies/FORGE \
+GITHUB_REF=refs/tags/v1.2.3 \
+FORGE_PROVENANCE_SIGNER_WORKFLOW=.github/workflows/release-assets.yml \
+  node scripts/verify-build-provenance.js ./downloaded-release/dist
+~~~
+
+The verifier requires exactly one `.tgz` archive, one SPDX SBOM, `SHA256SUMS` and all three detached signatures. It asks `gh attestation verify` to verify every subject against the exact repository, signed version tag, release workflow, SLSA v1 predicate and GitHub Actions OIDC issuer. It independently hashes the downloaded bytes and requires each verified attestation subject to bind the exact filename and SHA-256 digest. Missing attestations, malformed output, an unexpected bundle entry or a digest mismatch fails verification. Keep `GH_TOKEN` available to the GitHub CLI when private repository access or API rate limits require authentication.
+
 ## Detached artifact signatures (.asc)
 
 Every formal npm and GitHub Release job signs the exact package archive, SPDX SBOM and `SHA256SUMS` file with GPG detached, ASCII-armored signatures:
