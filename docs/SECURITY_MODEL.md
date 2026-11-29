@@ -27,6 +27,10 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 
 The protected release workflow checks the generated SPDX SBOM against the dependency audit report, enforces a reviewed SPDX licence allowlist/denylist and scans package archives, Debian assets and installers with ClamAV before signing. Missing or malformed audit evidence, undeclared or unapproved licences, malware findings, scanner failures and timeouts block the release. The vulnerability and licence gates validate package metadata and declared policy; they do not establish that every dependency is safe. The malware scan is an additional signal, not a substitute for dependency review, code scanning, signatures or provenance verification.
 
+## Post-release health monitoring
+
+Release smoke plans are generated as non-executing command lists. The health observer accepts only HTTPS checks for the approved public GitHub, npm, GHCR and FORGE website hosts, rejects redirects, bounds the polling window/sample count/request timeouts and reports failures without executing remediation. Health observations are advisory evidence; they do not modify packages, change release settings or perform automatic rollback.
+
 ## Code scanning configuration
 
 This repository uses GitHub CodeQL **default setup**. Do not run a separate advanced CodeQL init/analyze workflow alongside it: GitHub rejects SARIF analyses from advanced configurations while default setup is enabled. Keep the built-in setup active and use its security overview for results.
