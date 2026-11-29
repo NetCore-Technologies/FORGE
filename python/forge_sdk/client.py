@@ -343,7 +343,10 @@ class ForgeClient:
         retries: int = 0,
         concurrency: int = 1,
         only: list[str] | None = None,
+        approved: bool = False,
     ) -> dict[str, Any]:
+        if not isinstance(approved, bool):
+            raise ValueError("approved must be a boolean; set it to True only after reviewing the inferred plan.")
         selected = _validate_execution_options(profile, timeout_seconds, retries, only)
         _validate_concurrency(concurrency)
         return self._request(
@@ -355,6 +358,7 @@ class ForgeClient:
                 "retries": retries,
                 "concurrency": concurrency,
                 **({"only": ",".join(selected)} if selected else {}),
+                **({"approvalGranted": True, "approvalMethod": "python-sdk"} if approved else {}),
             },
         )["run"]
 
@@ -479,14 +483,19 @@ class ForgeClient:
             method="DELETE",
         )
 
-    def run_execution_profile(self, name: str) -> dict[str, Any]:
-        """Queue a saved profile; the server revalidates every check against current discovery."""
+    def run_execution_profile(self, name: str, *, approved: bool = False) -> dict[str, Any]:
+        """Queue a saved profile; pass approved=True only after reviewing its current plan."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,47}", name):
             raise ValueError("name must be a valid saved execution profile identifier.")
+        if not isinstance(approved, bool):
+            raise ValueError("approved must be a boolean.")
+        payload = {"profileName": name}
+        if approved:
+            payload.update({"approvalGranted": True, "approvalMethod": "python-sdk"})
         return self._request(
             "/api/verification-runs",
             method="POST",
-            payload={"profileName": name},
+            payload=payload,
         )["run"]
 
     def export_plan(
