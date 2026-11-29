@@ -663,7 +663,7 @@
     ) + '<section class="content-grid"><div class="stack">'
       + '<section class="panel"><div class="eyebrow">PROFILE BUILDER · ' + plan.total + ' AVAILABLE CHECKS</div><h2>' + (state.profileEditName ? 'Edit a reusable profile' : 'Create a reusable profile') + '</h2>'
       + '<form id="execution-profile-form" class="settings-form"><div class="form-grid">'
-      + '<label>PROFILE NAME<input name="name" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,47}" placeholder="pre-merge" ' + (state.profileEditName ? 'readonly' : '') + '></label>'
+      + '<label>PROFILE NAME<input name="name" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9._\\x2d]{0,47}" placeholder="pre-merge" ' + (state.profileEditName ? 'readonly' : '') + '></label>'
       + '<label>BASE CHECK PACK<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label>'
       + '<label>TIMEOUT (SECONDS)<input name="timeoutSeconds" type="number" min="1" max="1800" value="120" required></label>'
       + '<label>RETRIES<input name="retries" type="number" min="0" max="3" value="0" required></label>'
