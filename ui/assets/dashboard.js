@@ -213,7 +213,8 @@
 
   async function setupAccount(event) {
     event.preventDefault();
-    const form = event.currentTarget;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Credential form is unavailable.');
     const data = new FormData(form);
     const password = String(data.get('password') || '');
     if (password !== String(data.get('confirmPassword') || '')) {
@@ -1063,9 +1064,11 @@
 
   async function unlockCredentialVault(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Credential unlock form is unavailable.');
+    const data = new FormData(form);
     const password = String(data.get('currentPassword') || '');
-    const button = $('button[type="submit"]', event.currentTarget);
+    const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
       const result = await api('/api/credentials/list', {
@@ -1169,8 +1172,10 @@
 
   async function saveSettings(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const button = $('button[type="submit"]', event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Settings form is unavailable.');
+    const data = new FormData(form);
+    const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
       const result = await api('/api/settings', {
@@ -1193,8 +1198,10 @@
 
   async function saveProfile(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const button = $('button[type="submit"]', event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Profile form is unavailable.');
+    const data = new FormData(form);
+    const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
       const result = await api('/api/auth/profile', {
@@ -1214,7 +1221,9 @@
 
   async function updatePassword(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Password form is unavailable.');
+    const data = new FormData(form);
     if (data.get('newPassword') !== data.get('confirmPassword')) {
       notify('New password confirmation does not match.', 'error');
       return;
