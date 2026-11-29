@@ -187,13 +187,22 @@ class ForgeClientTests(unittest.TestCase):
                 "summary": {"regressions": 1, "improvements": 0},
             }
         })
-        result = client.compare_traces("baseline-id", "candidate-id")
+        result = client.compare_traces(
+            "baseline-id",
+            "candidate-id",
+            max_regressions=1,
+            max_score_drop=40,
+            max_runtime_increase_percent=250,
+        )
         self.assertTrue(result["qualityGateRegressed"])
         self.assertEqual(result["scoreDelta"], -25)
         endpoint = client._request.call_args.args[0]
         self.assertTrue(endpoint.startswith("/api/traces/compare?"))
         self.assertIn("baseline=baseline-id", endpoint)
         self.assertIn("candidate=candidate-id", endpoint)
+        self.assertIn("maxRegressions=1", endpoint)
+        self.assertIn("maxScoreDrop=40", endpoint)
+        self.assertIn("maxRuntimeIncreasePercent=250", endpoint)
 
     def test_compare_traces_requires_both_distinct_trace_ids(self):
         client = ForgeClient()
@@ -202,6 +211,22 @@ class ForgeClientTests(unittest.TestCase):
             with self.subTest(baseline=baseline, candidate=candidate):
                 with self.assertRaisesRegex(ValueError, "Both baseline and candidate"):
                     client.compare_traces(baseline, candidate)
+        client._request.assert_not_called()
+
+    def test_compare_traces_validates_thresholds_before_network_calls(self):
+        client = ForgeClient()
+        client._request = Mock()
+        invalid = (
+            {"max_regressions": -1},
+            {"max_regressions": 1001},
+            {"max_score_drop": 101},
+            {"max_runtime_increase_percent": 10001},
+            {"max_score_drop": True},
+        )
+        for options in invalid:
+            with self.subTest(options=options):
+                with self.assertRaises(ValueError):
+                    client.compare_traces("baseline-id", "candidate-id", **options)
         client._request.assert_not_called()
 
     def test_invalid_timeout_is_rejected(self):
