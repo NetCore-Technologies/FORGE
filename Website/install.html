@@ -52,7 +52,7 @@ less forge-install-apt.sh
 sudo env FORGE_APT_KEY_SHA256='@@FORGE_APT_KEY_SHA256@@' \
   FORGE_APT_KEY_FINGERPRINT='@@FORGE_APT_KEY_FINGERPRINT@@' \
   bash forge-install-apt.sh</pre></div></div></article>
-<article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download forge_0.0.1_all.deb from the release. Verify the extra-asset manifest and the detached .asc signature before installation.</p><div class="terminal-window"><pre>gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
+<article><code>DIRECT PACKAGE</code><div><h3>Install the .deb manually</h3><p>Download <a href="https://github.com/NetCore-Technologies/FORGE/releases/download/v0.0.1/forge_0.0.1_all.deb">forge_0.0.1_all.deb</a> from the release. Verify the extra-asset manifest and the detached .asc signature before installation.</p><div class="terminal-window"><pre>gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
 sha256sum --check SHA256SUMS-extra
 gpg --verify forge_0.0.1_all.deb.asc forge_0.0.1_all.deb
 sudo apt install ./forge_0.0.1_all.deb</pre></div></div></article>
@@ -76,8 +76,15 @@ $env:FORGE_INSTALL_REF = 'v0.0.1'
 forge --version</pre></div>
 <p class="fine-print">The installer requires Git, Node.js 22.14.0 or later, and npm. A standalone EXE/MSI installer is not claimed by this release pipeline.</p>
 </section>
+<section class="section" id="npm">
+<div class="section-head"><div class="eyebrow">05 / NPM</div><h2>Install globally.<br><span class="gradient-text">Keep it versioned.</span></h2><p>After the first npm publication is approved, install the exact package version using the npm registry. This route uses the Node.js engine requirement declared in the package manifest.</p></div>
+<div class="terminal-window wide"><pre>npm install --global @netcore-technologies/forge@0.0.1
+forge --version
+forge --help</pre></div>
+<p class="fine-print">The package is staged for human approval; this command becomes available only after the public npm version has been approved and published. The npm pipeline does not self-approve its staged release.</p>
+</section>
 <section class="section" id="verify">
-<div class="section-head"><div class="eyebrow">05 / VERIFY BEFORE INSTALL</div><h2>Trust the bytes.<br><span class="gradient-text">Not just the download.</span></h2><p>Release downloads include a SHA-256 manifest, detached OpenPGP signatures, the public signing key, and an SPDX software bill of materials.</p></div>
+<div class="section-head"><div class="eyebrow">06 / VERIFY BEFORE INSTALL</div><h2>Trust the bytes.<br><span class="gradient-text">Not just the download.</span></h2><p>Release downloads include a SHA-256 manifest, detached OpenPGP signatures, the public signing key, and an SPDX software bill of materials.</p></div>
 <div class="principle-grid">
 <article class="feature-card"><span class="feature-index">01 / IDENTITY</span><h3>Check the fingerprint</h3><p>Compare the full signing-key fingerprint with the fingerprint published by FORGE through a separate trusted channel.</p></article>
 <article class="feature-card"><span class="feature-index">02 / SIGNATURE</span><h3>Verify the manifest</h3><p>Verify SHA256SUMS.asc and SHA256SUMS-extra.asc separately; each signed manifest covers its own set of release files.</p></article>
@@ -92,7 +99,7 @@ sha256sum --check SHA256SUMS-extra</pre></div>
 <p class="fine-print">A mathematically valid signature is trusted only when its signing fingerprint matches the independently pinned FORGE release key.</p>
 </section>
 <section class="section">
-<div class="section-head"><div class="eyebrow">06 / PACKAGE CHANNELS</div><h2>Release assets.<br><span class="gradient-text">Clearly accounted for.</span></h2><p>FORGE publishes packages that match its runtime and platform model. It does not advertise unbuilt binaries or desktop formats for a command-line program.</p></div>
+<div class="section-head"><div class="eyebrow">07 / PACKAGE CHANNELS</div><h2>Release assets.<br><span class="gradient-text">Clearly accounted for.</span></h2><p>FORGE publishes packages that match its runtime and platform model. It does not advertise unbuilt binaries or desktop formats for a command-line program.</p></div>
 <div class="command-list">
 <article><code>SUPPORTED PACKAGE</code><div><h3>npm archive · Debian .deb · signed APT</h3><p>One Node.js package, a system package for Debian/Ubuntu, and a signed repository with pinned archive-key trust.</p></div></article>
 <article><code>SUPPORTED INSTALLER</code><div><h3>POSIX shell · Windows PowerShell</h3><p>Source installers pin to a release tag so users can reproduce the exact version. Development installs remain separately available from latest/development.</p></div></article>
