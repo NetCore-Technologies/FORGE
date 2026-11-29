@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
@@ -159,9 +160,14 @@ export function createReleaseCandidatePlan(projectRoot) {
   };
 }
 
-export async function buildReleaseCandidate(projectRoot, { confirmed = false } = {}) {
+export async function buildReleaseCandidate(projectRoot, { confirmed = false, includeDebian = process.platform === 'linux' } = {}) {
   if (confirmed !== true) throw new Error('Explicit candidate build confirmation is required.');
-  const root = path.resolve(projectRoot || '');
+  const suppliedRoot = path.resolve(projectRoot || '');
+  const rootInfo = lstatSync(suppliedRoot);
+  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+    throw new Error('Release candidate workspace must be a real directory, not a symlink.');
+  }
+  const root = realpathSync(suppliedRoot);
   const plan = createReleaseCandidatePlan(root);
   if (!plan.ready) {
     const blocked = plan.checks.filter((check) => check.status !== 'ready')
@@ -171,7 +177,12 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
 
   const commit = await requireGit(root, ['rev-parse', '--verify', 'HEAD']);
   const branch = await requireGit(root, ['branch', '--show-current']);
-  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const packageFile = path.join(root, 'package.json');
+  const packageInfo = lstatSync(packageFile);
+  if (packageInfo.isSymbolicLink() || !packageInfo.isFile() || packageInfo.size > 256 * 1024) {
+    throw new Error('Release package manifest must be a bounded regular file.');
+  }
+  const manifest = JSON.parse(readFileSync(packageFile, 'utf8'));
   const generatedAt = new Date().toISOString();
   const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z');
   const candidateId = randomUUID();
@@ -181,6 +192,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
   const outputDirectory = path.join(candidatesDirectory, candidateName);
   mkdirSync(outputDirectory, { mode: 0o700 });
   const temporary = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
+  let complete = false;
 
   try {
     const pack = npmInvocation(
@@ -216,7 +228,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
     });
 
     let debianStatus = 'not-available-on-this-platform';
-    if (process.platform === 'linux' && manifest.version) {
+    if (includeDebian && process.platform === 'linux' && manifest.version) {
       const builder = path.join(root, 'scripts', 'build-deb.sh');
       const builderInfo = lstatSync(builder);
       if (builderInfo.isFile() && !builderInfo.isSymbolicLink()) {
@@ -276,8 +288,10 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false } =
       publishPerformed: false,
       signed: false,
     });
+    complete = true;
     return result;
   } finally {
     rmSync(temporary, { recursive: true, force: true });
+    if (!complete) rmSync(outputDirectory, { recursive: true, force: true });
   }
 }
