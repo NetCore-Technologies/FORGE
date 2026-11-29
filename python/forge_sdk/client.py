@@ -497,6 +497,10 @@ class ForgeClient:
             payload={"currentPassword": current_password, "id": credential_id},
         )
 
+    def recommendations(self) -> list[dict[str, Any]]:
+        """Return deterministic next-step recommendations from the local workspace."""
+        return self._request("/api/assistant/recommendations")["recommendations"]
+
     def ai_plan_draft(self, model: str, goal: str, *, profile: str = "standard") -> dict[str, Any]:
         """Draft a human-reviewed verification selection using local Ollama only."""
         if not isinstance(model, str) or not model.strip() or len(model) > 101:

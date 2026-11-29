@@ -357,6 +357,19 @@ class ForgeClientTests(unittest.TestCase):
             client.update_profile("")
         client._request.assert_not_called()
 
+    def test_recommendations_reads_deterministic_local_assistant_endpoint(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={"recommendations": [
+            {"id": "first-verification", "priority": "high", "route": "/planner"},
+        ]})
+        items = client.recommendations()
+        self.assertEqual(items[0]["id"], "first-verification")
+        self.assertEqual(client._request.call_args.args[0], "/api/assistant/recommendations")
+
+    def test_python_cli_exposes_recommendations_command(self):
+        parsed = build_parser().parse_args(["recommendations"])
+        self.assertEqual(parsed.command, "recommendations")
+
     def test_ai_plan_draft_uses_local_review_route_and_validates_inputs(self):
         client = ForgeClient()
         client._request = Mock(return_value={"draft": {

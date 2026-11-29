@@ -21,6 +21,23 @@ function fixture() {
   return { cwd, out, err, io, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
 
+test('recommend command suggests local next steps without starting a workflow', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'recommend-cli-fixture',
+      version: '1.0.0',
+      scripts: { test: 'node --test' },
+    }));
+    const code = await main(['recommend', '--json'], { cwd: f.cwd, ...f.io });
+    assert.equal(code, 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.source, 'deterministic-local-signals');
+    assert.ok(result.recommendations.some((item) => item.id === 'first-verification'));
+    assert.ok(result.recommendations.every((item) => item.automaticAction === false));
+  } finally { f.cleanup(); }
+});
+
 test('AI plan CLI drafts only from discovered checks and never executes model output', async () => {
   const f = fixture();
   try {

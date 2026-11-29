@@ -44,6 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     traces.add_argument("--limit", type=int, default=20)
     trace = commands.add_parser("trace", help="Inspect one execution trace")
     trace.add_argument("trace_id")
+    commands.add_parser("recommendations", help="Suggest next steps from local project, trace and deployment state")
     commands.add_parser("deploy", help="Inspect deployment readiness without publishing")
     commands.add_parser("scripts", help="List the package scripts available in the workspace")
     script = commands.add_parser("run-script", help="Run a declared project script after explicit confirmation")
@@ -164,6 +165,8 @@ def main(argv: list[str] | None = None) -> int:
                 }.items() if value is not None
             }
             output(client.update_settings(**changes) if changes else client.settings())
+        elif args.command == "recommendations":
+            output(client.recommendations())
         elif args.command == "ai-plan":
             goal = args.goal if args.goal is not None else sys.stdin.read()
             if not goal.strip():
