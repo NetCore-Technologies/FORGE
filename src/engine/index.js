@@ -441,7 +441,12 @@ export function readExecutionTrace(projectRoot, traceId) {
     const completed = [...parsed].reverse().find((event) => event.type === 'engine.run.completed');
     return {
       traceId,
-      events: parsed,
+      events: parsed.map((event) => (
+        ['engine.approval.granted', 'verification.approval.granted'].includes(event.type)
+          && event.data && typeof event.data === 'object' && !Array.isArray(event.data)
+          ? { ...event, ...event.data, data: event.data }
+          : event
+      )),
       evaluation: evaluationEvent ? evaluationEvent.data : null,
       startedAt: started ? started.timestamp : null,
       completedAt: completed ? completed.timestamp : null,
