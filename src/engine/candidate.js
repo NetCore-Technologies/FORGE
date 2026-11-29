@@ -160,6 +160,48 @@ export function createReleaseCandidatePlan(projectRoot) {
   };
 }
 
+export function listReleaseCandidates(projectRoot, limit = 10) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
+    throw new RangeError('release candidate limit must be between 1 and 50');
+  }
+  const root = path.resolve(projectRoot || '');
+  const candidates = path.join(root, 'dist', 'candidates');
+  let directoryInfo;
+  try { directoryInfo = lstatSync(candidates); } catch (cause) {
+    if (cause?.code === 'ENOENT') return [];
+    throw cause;
+  }
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new Error('Release candidate storage must be a real directory, not a symlink.');
+  }
+  const entries = readdirSync(candidates, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.isSymbolicLink())
+    .slice(0, 200);
+  const results = [];
+  for (const entry of entries) {
+    const directory = path.join(candidates, entry.name);
+    const manifestPath = path.join(directory, 'candidate.json');
+    try {
+      const info = lstatSync(manifestPath);
+      if (info.isSymbolicLink() || !info.isFile() || info.size > 256 * 1024) continue;
+      const candidate = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      if (candidate.schemaVersion !== 1 || candidate.mode !== 'local-candidate'
+        || candidate.publishPerformed !== false || candidate.signed !== false
+        || typeof candidate.candidateId !== 'string' || !Array.isArray(candidate.artifacts)
+        || !candidate.artifacts.every((artifact) => (
+          typeof artifact.name === 'string' && path.basename(artifact.name) === artifact.name
+          && /^[a-f0-9]{64}$/i.test(artifact.sha256 || '')
+          && Number.isSafeInteger(artifact.sizeBytes) && artifact.sizeBytes > 0
+        ))) continue;
+      results.push(candidate);
+    } catch {
+      // Partial or manually edited manifests are not treated as trusted candidates.
+    }
+  }
+  return results.sort((left, right) => String(right.generatedAt).localeCompare(String(left.generatedAt)))
+    .slice(0, limit);
+}
+
 export async function buildReleaseCandidate(projectRoot, { confirmed = false, includeDebian = process.platform === 'linux' } = {}) {
   if (confirmed !== true) throw new Error('Explicit candidate build confirmation is required.');
   const suppliedRoot = path.resolve(projectRoot || '');
