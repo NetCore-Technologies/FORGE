@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createGuiServer } from '../src/gui.js';
@@ -97,6 +97,67 @@ test('deployment API separates local candidate checks from protected public publ
       assert.match((await blocked.json()).error, /verification|evaluation/i);
       const after = await request(origin + '/api/deployment/candidates');
       assert.deepEqual((await after.json()).candidates, []);
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test('deployment API returns durable local candidate verification history after reload', async () => {
+  const f = fixture();
+  try {
+    const candidateId = 'a18d92a7-4c2a-4f19-8e7b-30a3b6a991ac';
+    const outputDirectory = 'dist/candidates/1.2.3-test-' + candidateId.slice(0, 8);
+    const directory = path.join(f.root, outputDirectory);
+    mkdirSync(directory, { recursive: true });
+    const artifactName = 'forge-1.2.3.tgz';
+    writeFileSync(path.join(directory, artifactName), 'candidate bytes');
+    const artifact = {
+      name: artifactName,
+      format: 'npm-tarball',
+      sizeBytes: Buffer.byteLength('candidate bytes'),
+      sha256: 'a'.repeat(64),
+    };
+    writeFileSync(path.join(directory, 'candidate.json'), JSON.stringify({
+      schemaVersion: 1,
+      mode: 'local-candidate',
+      candidateId,
+      generatedAt: '2026-11-29T10:00:00.000Z',
+      outputDirectory,
+      package: { name: 'forge', version: '1.2.3' },
+      source: { commit: 'b'.repeat(40), branch: 'latest/development' },
+      signed: false,
+      publishPerformed: false,
+      artifacts: [artifact],
+    }));
+    const verification = {
+      schemaVersion: 1,
+      candidateId,
+      checkedAt: '2026-11-29T10:05:00.000Z',
+      valid: false,
+      signed: false,
+      publishPerformed: false,
+      artifactCount: 1,
+      checks: [
+        { id: 'candidate-manifest', status: 'passed', detail: 'Candidate identity is consistent.' },
+        { id: 'artifact:forge-1.2.3.tgz', status: 'failed', detail: 'Artifact digest does not match.' },
+      ],
+    };
+    writeFileSync(path.join(directory, 'verification-1764410700000-a18d92a7-4c2a-4f19-8e7b-30a3b6a991ac.json'), JSON.stringify(verification));
+
+    await withServer(f.root, async ({ origin, request }) => {
+      const response = await request(origin + '/api/deployment/candidates');
+      assert.equal(response.status, 200);
+      const { candidates } = await response.json();
+      assert.equal(candidates.length, 1);
+      assert.equal(candidates[0].candidateId, candidateId);
+      assert.equal(candidates[0].lastVerification.valid, false);
+      assert.equal(candidates[0].verificationHistory.length, 1);
+      assert.deepEqual(
+        candidates[0].lastVerification.checks.map((check) => check.status),
+        ['passed', 'failed'],
+      );
     });
   } finally {
     f.cleanup();
