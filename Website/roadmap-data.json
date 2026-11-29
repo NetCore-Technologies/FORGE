@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 52,
+  "completedFeatures": 53,
   "domains": [
     {
       "number": 1,
@@ -209,7 +209,7 @@
         },
         {
           "id": 41,
-          "complete": false,
+          "complete": true,
           "title": "Container digest promotion"
         },
         {
