@@ -84,6 +84,11 @@ export function validateReleaseHealthConfig(config) {
   if (!Number.isSafeInteger(maximumP95LatencyMs) || maximumP95LatencyMs < 100 || maximumP95LatencyMs > 60_000) {
     throw new RangeError('maximumP95LatencyMs must be between 100 and 60000.');
   }
+  const checks = validateChecks(config.checks);
+  const maximumSamples = Math.ceil(observationWindowSeconds / intervalSeconds) * checks.length;
+  if (maximumSamples > 2000) {
+    throw new RangeError('Observation window and interval would exceed the 2000-sample report budget.');
+  }
   return {
     schemaVersion: 1,
     observationWindowSeconds,
@@ -91,7 +96,7 @@ export function validateReleaseHealthConfig(config) {
     timeoutMs,
     minimumAvailabilityPercent,
     maximumP95LatencyMs,
-    checks: validateChecks(config.checks),
+    checks,
   };
 }
 
@@ -136,6 +141,9 @@ async function probe(check, fetchImplementation, timeoutMs, now, signal) {
       signal: controller.signal,
       headers: { Accept: 'application/json, text/plain, */*' },
     });
+    if (response.body && typeof response.body.cancel === 'function') {
+      await response.body.cancel().catch(() => {});
+    }
     const durationMs = Math.max(0, now() - startedAt);
     const passed = response.status === check.expectedStatus && durationMs <= check.maxLatencyMs;
     return {
