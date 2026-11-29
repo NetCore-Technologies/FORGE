@@ -587,6 +587,34 @@ function publicRun(run) {
   };
 }
 
+export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
+  if (typeof fetchImplementation !== 'function') throw new TypeError('A fetch implementation is required.');
+  const controller = new globalThis.AbortController();
+  const timeout = globalThis.setTimeout(() => controller.abort(), 1600);
+  try {
+    const result = await fetchImplementation('http://127.0.0.1:11434/api/tags', {
+      method: 'GET',
+      redirect: 'error',
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!result.ok) throw new Error('Local Ollama returned HTTP ' + result.status);
+    const payload = await result.json();
+    const models = Array.isArray(payload.models) ? payload.models
+      .filter((item) => item && typeof item.name === 'string' && item.name.length <= 256)
+      .map((item) => ({ name: item.name, size: Number.isFinite(item.size) && item.size >= 0 ? item.size : null }))
+      .slice(0, 100) : [];
+    return {
+      provider: 'ollama',
+      endpoint: 'http://127.0.0.1:11434',
+      status: 'online',
+      models,
+    };
+  } finally {
+    globalThis.clearTimeout(timeout);
+  }
+}
+
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
 export function createGuiServer(projectRoot, options = {}) {
@@ -1237,29 +1265,8 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/ai/status' && (method === 'GET' || method === 'HEAD')) {
       try {
-        const controller = new globalThis.AbortController();
-        const timeout = globalThis.setTimeout(() => controller.abort(), 1600);
-        try {
-          const result = await fetch('http://127.0.0.1:11434/api/tags', {
-            method: 'GET',
-            signal: controller.signal,
-            headers: { Accept: 'application/json' },
-          });
-          if (!result.ok) throw new Error('Local Ollama returned HTTP ' + result.status);
-          const payload = await result.json();
-          const models = Array.isArray(payload.models) ? payload.models
-            .filter((item) => item && typeof item.name === 'string')
-            .map((item) => ({ name: item.name, size: Number.isFinite(item.size) ? item.size : null }))
-            .slice(0, 100) : [];
-          send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
-            provider: 'ollama',
-            endpoint: 'http://127.0.0.1:11434',
-            status: 'online',
-            models,
-          }));
-        } finally {
-          globalThis.globalThis.globalThis.clearTimeout(timeout);
-        }
+        const result = await getLocalAiStatus();
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
           provider: 'ollama',
@@ -1285,6 +1292,7 @@ export function createGuiServer(projectRoot, options = {}) {
         try {
           const result = await fetch('http://127.0.0.1:11434/api/generate', {
             method: 'POST',
+            redirect: 'error',
             signal: controller.signal,
             headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
             body: JSON.stringify({

@@ -134,14 +134,6 @@ jobs:
             --audit "$RUNNER_TEMP/forge-npm-audit.json" \
             --report "$RUNNER_TEMP/forge-sbom-vulnerability-gate.json" \
             --block-at high
-      - name: Preserve SPDX vulnerability gate report
-        if: always()
-        uses: actions/upload-artifact@v6.0.0
-        with:
-          name: forge-sbom-vulnerability-gate-${{ steps.candidate-source.outputs.sha }}
-          path: ${{ runner.temp }}/forge-sbom-vulnerability-gate.json
-          if-no-files-found: ignore
-          retention-days: 14
       - name: Verify archive checksums
         run: |
           cd dist
@@ -159,7 +151,8 @@ jobs:
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: npm run release:record -- verify dist dist-promotion-record.json
-      - name: Preserve candidate artifacts for review (not a release)
+      - name: Preserve candidate artifacts and gate report for review (not a release)
+        if: always()
         uses: actions/upload-artifact@v6.0.0
         with:
           name: forge-release-preflight-${{ steps.candidate-source.outputs.sha }}
@@ -168,7 +161,8 @@ jobs:
             dist/*.spdx.json
             dist/SHA256SUMS
             dist-promotion-record.json
-          if-no-files-found: error
+            ${{ runner.temp }}/forge-sbom-vulnerability-gate.json
+          if-no-files-found: ignore
           retention-days: 14
       - name: Summarise the review-only release preparation
         if: always()

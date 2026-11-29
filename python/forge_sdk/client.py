@@ -169,14 +169,52 @@ class ForgeClient:
             payload={"username": username, "password": password},
         )
 
-    def logout(self) -> dict[str, Any]:
-        result = self._request("/api/auth/logout", method="POST", payload={})
+    def _clear_saved_session(self) -> None:
         self.cookie_jar.clear()
         if self.cookie_file:
             try:
                 self.cookie_file.unlink()
             except FileNotFoundError:
                 pass
+
+    def logout(self) -> dict[str, Any]:
+        result = self._request("/api/auth/logout", method="POST", payload={})
+        self._clear_saved_session()
+        return result
+
+    def update_profile(self, display_name: str) -> dict[str, Any]:
+        """Update the local owner's display name."""
+        if not isinstance(display_name, str) or not display_name.strip() or len(display_name) > 80:
+            raise ValueError("display_name must contain 1–80 characters.")
+        return self._request(
+            "/api/auth/profile",
+            method="PUT",
+            payload={"displayName": display_name.strip()},
+        )["user"]
+
+    def change_password(
+        self,
+        current_password: str,
+        new_password: str,
+        *,
+        confirm_password: str | None = None,
+    ) -> dict[str, Any]:
+        """Change the owner password and clear this client's revoked session."""
+        confirmation = confirm_password if confirm_password is not None else new_password
+        if not isinstance(new_password, str) or len(new_password) < 12 or len(new_password) > 256:
+            raise ValueError("new_password must contain 12–256 characters.")
+        if confirmation != new_password:
+            raise ValueError("confirm_password must match new_password.")
+        result = self._request(
+            "/api/auth/password",
+            method="POST",
+            payload={
+                "currentPassword": current_password,
+                "newPassword": new_password,
+                "confirmPassword": confirmation,
+            },
+        )
+        self._clear_saved_session()
         return result
 
     def me(self) -> dict[str, Any]:
@@ -190,6 +228,27 @@ class ForgeClient:
 
     def update_settings(self, **settings: Any) -> dict[str, Any]:
         return self._request("/api/settings", method="PUT", payload=settings)["settings"]
+
+    def evaluate_policy(self, tool: str) -> dict[str, Any]:
+        """Evaluate one tool identifier against the local default-deny policy."""
+        if not isinstance(tool, str) or len(tool) > 128:
+            raise ValueError("tool must be a string of at most 128 characters.")
+        endpoint = "/api/policy/evaluate?" + urllib.parse.urlencode({"tool": tool})
+        return self._request(endpoint)
+
+    def update_policy_rule(self, effect: str, operation: str, pattern: str) -> dict[str, Any]:
+        """Add or remove one allow/deny pattern from the local policy."""
+        if effect not in ("allow", "deny"):
+            raise ValueError("effect must be allow or deny.")
+        if operation not in ("add", "remove"):
+            raise ValueError("operation must be add or remove.")
+        if not isinstance(pattern, str) or not pattern.strip() or len(pattern) > 128:
+            raise ValueError("pattern must contain 1–128 characters.")
+        return self._request(
+            "/api/policy/rules",
+            method="POST",
+            payload={"effect": effect, "operation": operation, "pattern": pattern.strip().lower()},
+        )["policy"]
 
     def plan(
         self,
