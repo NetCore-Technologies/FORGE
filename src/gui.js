@@ -7,7 +7,6 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
-import { main as runForgeCli } from './cli.js';
 import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
@@ -1126,6 +1125,7 @@ export function createGuiServer(projectRoot, options = {}) {
         };
         const stdout = createCliOutputCapture();
         const stderr = createCliOutputCapture(256 * 1024);
+        const { main: runForgeCli } = await import('./cli.js');
         const exitCode = await runForgeCli(argsByAction[body.action], {
           cwd: root,
           stdout,
