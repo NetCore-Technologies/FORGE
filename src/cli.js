@@ -20,7 +20,9 @@ import os from 'node:os';
 import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile, getLocalAiStatus } from './gui.js';
 import { createGuiAuth } from './gui-auth.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
-import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
+import { createVerificationPlan } from './verify.js';
+import { discoverVerificationHooks } from './hooks.js';
+import { runVerificationLifecycleAsync } from './lifecycle.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
@@ -651,6 +653,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   }
   const effectiveTimeoutMs = timeoutMs || Math.min(120, resourceBudget.maxCheckTimeoutSeconds) * 1000;
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
+  const hooks = discoverVerificationHooks(projectRoot, { timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000) });
   let selectedSteps = plan.steps;
   let selectedNames = null;
   let selectionMode = null;
@@ -711,7 +714,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   if (unknownRetryBudgets.length) {
     throw new Error('--retry-budget references unknown check(s): ' + unknownRetryBudgets.join(', ') + '. Available: ' + [...knownSteps].join(', '));
   }
-  if (selectedSteps.length > resourceBudget.maxChecksPerRun) {
+  if (selectedSteps.length + hooks.total > resourceBudget.maxChecksPerRun) {
     throw new Error('selected checks exceed this project\'s budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
   }
   selectedSteps = selectedSteps.map((step) => ({
@@ -722,6 +725,10 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true, concurrency,
+      hooks: {
+        preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+        postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+      },
       checks: selectedSteps.map((step) => ({
         adapter: step.adapter,
         name: step.name,
@@ -744,7 +751,10 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const correlationId = randomUUID();
   const started = Date.now();
   const onEvent = flags['stream-json'] ? (event) => io.stdout.write(JSON.stringify(event) + String.fromCharCode(10)) : undefined;
-  const checks = await runVerificationPlanAsync(selectedSteps, projectRoot, {
+  const checks = await runVerificationLifecycleAsync(selectedSteps, projectRoot, {
+    hooks,
+    maxChecksPerRun: resourceBudget.maxChecksPerRun,
+    timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000),
     capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs: effectiveTimeoutMs, retries,
     concurrency, maxOutputBytes: resourceBudget.maxOutputBytes, onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
   });
