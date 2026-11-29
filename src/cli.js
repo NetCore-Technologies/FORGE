@@ -30,6 +30,7 @@ import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
+import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget } from './resource-budget.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -55,6 +56,9 @@ Core commands:
                                Save a named pack of discovered checks
   profiles run NAME [directory]  Execute a saved profile and write a trace
   profiles delete NAME [directory]  Delete a saved profile
+  export plan [directory]      Export the inferred execution plan as JSON
+  export trace ID [directory]  Export a redacted execution result (--format json|csv|junit)
+    --output FILE              Write the export atomically instead of standard output
   config show                  Display local FORGE configuration
   config set KEY VALUE         Update a validated configuration setting
   config migrate [--json]      Upgrade local configuration schema
@@ -1381,10 +1385,13 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     const engineAction = command === 'engine' ? positionals[0] : null;
     const profileDirectory = command === 'profiles'
       ? (positionals[0] === 'list' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
+    const exportDirectory = command === 'export'
+      ? (positionals[0] === 'plan' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
     const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend'].includes(command)
       ? positionals[0]
       : command === 'profiles' ? profileDirectory
-        : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
+        : command === 'export' ? exportDirectory
+          : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'roadmap') {
       if (positionals.length) throw new Error('usage: forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]');
@@ -1424,6 +1431,48 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           io.stdout.write('           ' + item.actionLabel + ' → ' + item.route + '\\n');
         }
         io.stdout.write('  Recommendations are advisory; no action was executed.\\n');
+      }
+      return 0;
+    }
+    if (command === 'export') {
+      const action = positionals.shift();
+      let serialized;
+      let filename;
+      if (action === 'plan') {
+        if (positionals.length > 1) throw new Error('usage: forge export plan [directory] [--profile quick|standard|release] [--output FILE]');
+        const profile = flags.profile || 'standard';
+        const timeoutSeconds = Number(flags.timeout === undefined ? 120 : flags.timeout);
+        const retries = Number(flags.retries === undefined ? 0 : flags.retries);
+        const concurrency = Number(flags.concurrency === undefined ? 1 : flags.concurrency);
+        const only = flags.only === undefined ? null
+          : typeof flags.only === 'string' ? flags.only.split(',').map((item) => item.trim()) : [];
+        if (flags.format !== undefined && flags.format !== 'json') {
+          throw new Error('Plan export currently supports only --format json.');
+        }
+        const plan = inferExecutionPlan(projectRoot, { profile, timeoutSeconds, retries, concurrency, only });
+        serialized = serializeExecutionPlan(plan);
+        filename = 'forge-execution-plan.json';
+      } else if (action === 'trace') {
+        const traceId = positionals.shift();
+        if (typeof traceId !== 'string' || positionals.length > 1) {
+          throw new Error('usage: forge export trace ID [directory] [--format json|csv|junit] [--output FILE]');
+        }
+        const format = flags.format || 'json';
+        const trace = readExecutionTrace(projectRoot, traceId);
+        serialized = serializeExecutionTrace(trace, format);
+        filename = 'forge-execution-' + traceId + '.' + (format === 'junit' ? 'xml' : format);
+      } else {
+        throw new Error('usage: forge export <plan|trace>');
+      }
+      if (flags.output !== undefined && (typeof flags.output !== 'string' || !flags.output.trim())) {
+        throw new Error('--output must be a non-empty file path or - for standard output.');
+      }
+      if (flags.output && flags.output !== '-') {
+        const destination = path.resolve(projectRoot, flags.output);
+        writeTextAtomic(destination, serialized);
+        io.stdout.write('Exported ' + filename + ' to ' + destination + '\n');
+      } else {
+        io.stdout.write(serialized);
       }
       return 0;
     }
