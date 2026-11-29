@@ -117,13 +117,13 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [ ] **F0091 —** Regression threshold gates
 - [ ] **F0092 —** Check severity scoring
 - [ ] **F0093 —** Inherited verification profiles
-- [ ] **F0094 —** User-defined verification profiles
-- [ ] **F0095 —** Reusable verification check packs
-- [ ] **F0096 —** Pre-verification hooks
-- [ ] **F0097 —** Post-verification hooks
+- [x] **F0094 —** User-defined verification profiles
+- [x] **F0095 —** Reusable verification check packs
+- [x] **F0096 —** Pre-verification hooks
+- [x] **F0097 —** Post-verification hooks
 - [ ] **F0098 —** Manual approval checkpoints
 - [ ] **F0099 —** Verification run attestations
-- [ ] **F0100 —** Plan and result export
+- [x] **F0100 —** Plan and result export
 
 ### 03 · Language, framework and quality adapters
 
