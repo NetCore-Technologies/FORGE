@@ -16,7 +16,7 @@ The minimum version is enforced by `package.json` and both source installers. Th
 ## Operating systems and packages
 
 | Platform | Evidence level | Architecture | CI runner | Runtime tested | Installation or evidence | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
+| --- | --- | --- | --- | --- | --- |
 | Linux x86_64 | **ci-tested** | x86_64 | ubuntu-latest | Yes | POSIX source installer (scripts/install.sh); Debian candidate build is separately verified | The full CLI quality suite is run on Node.js 22 and 24. POSIX installer scripts pass Bash syntax validation and ShellCheck on Ubuntu. |
 | macOS | **documented-not-ci-verified** | Not yet verified by the project CI matrix | Not currently tested in CI | No | POSIX source installer (scripts/install.sh) | The installation guide documents the Unix-like source installer for macOS, but no macOS-specific runner or runtime smoke test is currently configured. |
 | Windows x86_64 | **installer-syntax-verified** | x86_64 | windows-latest | No | PowerShell source installer (scripts/install.ps1) | Windows CI parses the PowerShell installer with the native PowerShell parser; it does not currently install FORGE or run the CLI on Windows. |
