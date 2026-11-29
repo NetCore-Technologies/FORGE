@@ -269,7 +269,7 @@ function createGuiPlan(projectRoot, options = {}) {
   const timeoutSeconds = options.timeoutSeconds === undefined ? 120 : options.timeoutSeconds;
   const retries = options.retries === undefined ? 0 : options.retries;
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
-    throw new Error('timeoutSeconds must be an integer between 1 and 1800');
+    throw new Error('timeout must be an integer between 1 and 1800 seconds');
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
     throw new Error('retries must be an integer between 0 and 3');
@@ -603,6 +603,11 @@ export function createGuiServer(projectRoot) {
         return;
       }
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      return;
+    }
+    if (method === 'POST') {
+      response.setHeader('Allow', 'GET, HEAD');
+      send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
     }
     const file = FILES.get(pathname);
