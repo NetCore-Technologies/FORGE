@@ -211,6 +211,18 @@ try {
     'the actual local verification run must pass'
   );
 
+  // Generate a second genuine engine run so the baseline/candidate comparison
+  // is exercised with two persisted traces, not fabricated fixture data.
+  await page.locator('a[data-route="/planner"]').first().click();
+  await page.locator('#planner-form [name="profile"]').selectOption('quick');
+  await page.locator('#planner-form button[type="submit"]').click();
+  await page.locator('input[name="selected-check"]').first().waitFor();
+  await page.locator('[data-action="run-plan"]').click();
+  await page.waitForURL('**/execution');
+  await page.waitForFunction(() => (
+    document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase() === 'passed'
+  ), null, { timeout: 20000 });
+
   await page.locator('a[data-route="/traces"]').click();
   await page.locator('.trace-row').first().waitFor();
   await page.locator('.trace-row').first().click();
