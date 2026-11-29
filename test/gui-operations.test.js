@@ -224,3 +224,71 @@ test('AI status only describes the local Ollama endpoint', async () => {
     f.cleanup();
   }
 });
+
+test('saved workspace survives a server restart while old browser sessions are revoked', async () => {
+  const f = fixture();
+  const second = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-restored-workspace-'));
+  writeFileSync(path.join(second, 'package.json'), JSON.stringify({
+    name: 'forge-restored-workspace',
+    version: '3.0.0',
+    scripts: { test: 'node -e "process.exit(0)"' },
+  }));
+  const stateDirectory = path.join(f.root, '.persisted-control-center');
+  let server;
+  async function start(root) {
+    server = createGuiServer(root, { stateDirectory });
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address();
+    return 'http://127.0.0.1:' + address.port;
+  }
+  async function stop() {
+    if (!server) return;
+    const active = server;
+    server = null;
+    await new Promise((resolve) => active.close(resolve));
+  }
+  try {
+    const firstOrigin = await start(f.root);
+    const setup = await fetch(firstOrigin + '/api/auth/setup', {
+      method: 'POST',
+      headers: { Origin: firstOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'forge-persist',
+        displayName: 'FORGE Persistence',
+        password: 'forge-persistence-password-strong',
+        confirmPassword: 'forge-persistence-password-strong',
+        settings: { workspacePath: second, theme: 'evening', sessionTimeoutMinutes: 60 },
+      }),
+    });
+    assert.equal(setup.status, 201);
+    const oldCookie = String(setup.headers.get('set-cookie') || '').split(';', 1)[0];
+    await stop();
+
+    const secondOrigin = await start(f.root);
+    const oldSession = await fetch(secondOrigin + '/api/overview', {
+      headers: { Cookie: oldCookie },
+    });
+    assert.equal(oldSession.status, 401, 'sessions are memory-only and must not survive the server process');
+
+    const login = await fetch(secondOrigin + '/api/auth/login', {
+      method: 'POST',
+      headers: { Origin: secondOrigin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'forge-persist',
+        password: 'forge-persistence-password-strong',
+      }),
+    });
+    assert.equal(login.status, 200);
+    const cookie = String(login.headers.get('set-cookie') || '').split(';', 1)[0];
+    const overview = await fetch(secondOrigin + '/api/overview', { headers: { Cookie: cookie } });
+    assert.equal(overview.status, 200);
+    assert.equal((await overview.json()).project.name, 'forge-restored-workspace');
+  } finally {
+    await stop();
+    f.cleanup();
+    rmSync(second, { recursive: true, force: true });
+  }
+});
