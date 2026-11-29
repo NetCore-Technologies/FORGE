@@ -109,9 +109,28 @@
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  async function downloadExport(endpoint) {
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json, text/csv, application/xml' },
+    });
+    if (response.status === 401) showAuth(false, 'Your local session expired. Sign in again to export.');
+    if (!response.ok) {
+      const details = await response.json().catch(() => ({}));
+      throw new Error(details.error || 'Export request failed with HTTP ' + response.status);
+    }
+    const content = await response.text();
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="([A-Za-z0-9._-]+)"/i);
+    const filename = match ? match[1] : 'forge-export.txt';
+    const contentType = (response.headers.get('Content-Type') || 'text/plain').split(';', 1)[0];
+    downloadTextFile(filename, content, contentType);
+  }
+
   async function exportTrace(id, format = 'json') {
-    const result = await api('/api/export/traces/' + encodeURIComponent(id) + '?format=' + encodeURIComponent(format));
-    downloadTextFile(result.filename, result.content, result.contentType);
+    await downloadExport('/api/exports/traces/' + encodeURIComponent(id) + '?format=' + encodeURIComponent(format));
     notify('Execution trace exported as ' + format.toUpperCase() + '.');
   }
 
@@ -123,8 +142,9 @@
       retries: String(options.retries || 0),
       concurrency: String(options.concurrency || 1),
     });
-    const result = await api('/api/export/plan?' + query.toString());
-    downloadTextFile(result.filename, result.content, result.contentType);
+    const selected = $('input[name="selected-check"]:checked').map((input) => input.value);
+    if (selected.length) query.set('only', selected.join(','));
+    await downloadExport('/api/exports/plan?' + query.toString());
     notify('Inferred execution plan exported.');
   }
 
