@@ -28,8 +28,8 @@ await writeFile(path.join(project, '.forge', 'policy.json'), JSON.stringify({
   version: 2, default: 'deny', allow: ['filesystem.read'], deny: [],
 }));
 await writeFile(path.join(project, '.forge', 'events.jsonl'), [
-  JSON.stringify({ timestamp: new Date().toISOString(), type: 'verification', status: 'passed', checks: [{ name: 'node:test' }] }),
-  JSON.stringify({ timestamp: new Date().toISOString(), type: 'guard-decision', status: 'deny', tool: 'network.fetch' }),
+  JSON.stringify({ id: 'browser-verification-1', timestamp: new Date().toISOString(), type: 'verification', status: 'passed', checks: [{ name: 'node:test', status: 'passed' }] }),
+  JSON.stringify({ id: 'browser-guard-1', timestamp: new Date().toISOString(), type: 'guard-decision', status: 'deny', tool: 'network.fetch' }),
 ].join('\n') + '\n');
 
 const child = spawn(process.execPath, [path.resolve('bin/forge.js'), 'gui', project, '--port', '0'], {
