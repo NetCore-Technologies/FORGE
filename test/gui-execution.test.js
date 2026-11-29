@@ -141,6 +141,39 @@ test('Control Center rejects cross-origin, origin-less and non-JSON execution re
   }
 });
 
+test('Control Center exposes the same authenticated, searchable 1,000-feature roadmap', async () => {
+  const f = fixture('node -e "process.exit(0)"');
+  try {
+    await withServer(f.root, async ({ origin, request }) => {
+      const unauthenticated = await fetch(origin + '/api/roadmap');
+      assert.equal(unauthenticated.status, 401);
+
+      const response = await request(origin + '/api/roadmap?q=F0136');
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.totalFeatures, 1000);
+      assert.equal(result.completedFeatures, 62);
+      assert.equal(result.matchedFeatures, 1);
+      assert.equal(result.domains.length, 1);
+      assert.equal(result.domains[0].number, 3);
+      assert.equal(result.domains[0].features[0].featureId, 'F0136');
+      assert.equal(result.domains[0].features[0].title, 'Java Maven test adapter');
+
+      const planned = await request(origin + '/api/roadmap?status=planned&domain=3&limit=5');
+      assert.equal(planned.status, 200);
+      const filtered = await planned.json();
+      assert.equal(filtered.returnedFeatures, 5);
+      assert.equal(filtered.domains[0].number, 3);
+      assert.equal(filtered.domains[0].features.every((feature) => feature.complete === false), true);
+
+      const invalid = await request(origin + '/api/roadmap?limit=1001');
+      assert.equal(invalid.status, 400);
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('Control Center prevents concurrent runs and cancels the active child process', async () => {
   const f = fixture('node -e "setTimeout(() => process.exit(0), 10000)"');
   try {

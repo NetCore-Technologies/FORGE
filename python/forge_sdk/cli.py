@@ -53,6 +53,11 @@ def build_parser() -> argparse.ArgumentParser:
     traces.add_argument("--limit", type=int, default=20)
     trace = commands.add_parser("trace", help="Inspect one execution trace")
     trace.add_argument("trace_id")
+    roadmap = commands.add_parser("roadmap", help="Search the canonical 1,000-feature product roadmap")
+    roadmap.add_argument("--search", default="", help="Search by feature ID or title")
+    roadmap.add_argument("--status", choices=("all", "complete", "planned"), default="all")
+    roadmap.add_argument("--domain", type=int, choices=range(1, 21), metavar="1..20")
+    roadmap.add_argument("--limit", type=int, default=1000, help="Maximum returned features (1..1000)")
     commands.add_parser("recommendations", help="Suggest next steps from local project, trace and deployment state")
     commands.add_parser("deploy", help="Inspect deployment readiness without publishing")
     commands.add_parser("scripts", help="List the package scripts available in the workspace")
@@ -207,6 +212,10 @@ def main(argv: list[str] | None = None) -> int:
                 }.items() if value is not None
             }
             output(client.update_settings(**changes) if changes else client.settings())
+        elif args.command == "roadmap":
+            output(client.roadmap(
+                query=args.search, status=args.status, domain=args.domain, limit=args.limit,
+            ))
         elif args.command == "recommendations":
             output(client.recommendations())
         elif args.command == "ai-plan":

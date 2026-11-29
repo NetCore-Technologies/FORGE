@@ -66,3 +66,15 @@ forge-sdk run-script test --timeout 600 --retries 0 --wait-timeout 3600
 Use `--no-wait` to return immediately with the queued run ID. SDK callers can start work with `run_verification()` or `run_script()`, then use `wait_for_run(run_id, timeout_seconds=3600)` to poll the authenticated local Control Center until it reaches a terminal state. The SDK never accepts a non-loopback Control Center URL.
 
 The Python CLI also exposes `forge-sdk cancel <run-uuid>` to request cancellation of an active run. Cancellation is cooperative: it signals the running task and returns its current state; poll with `run_status()` or `wait_for_run()` to observe the terminal result.
+
+## Product roadmap
+
+Read the canonical 1,000-feature roadmap from the authenticated local Control Center:
+
+```bash
+forge-sdk roadmap
+forge-sdk roadmap --search F0136 --status complete
+forge-sdk roadmap --domain 3 --limit 25
+```
+
+Python applications can call `ForgeClient.roadmap(query="F0136", status="complete", domain=3, limit=25)`. The API returns canonical feature IDs, domain groupings, implemented/planned totals, matching counts and truncation status. It is read-only metadata; retrieving roadmap items never runs a task or changes the project.
