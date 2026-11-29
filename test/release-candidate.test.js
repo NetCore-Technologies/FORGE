@@ -25,6 +25,26 @@ function fixture() {
     bin: { forge: './bin/forge.js' },
     engines: { node: '>=22.14.0' },
     files: ['bin/', 'src/', 'ui/', 'README.md', 'LICENSE'],
+    dependencies: { '@scope/example': '^2.0.0' },
+  }, null, 2));
+  writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
+    name: 'forge-candidate-fixture',
+    version: '1.2.3',
+    lockfileVersion: 3,
+    packages: {
+      '': {
+        name: 'forge-candidate-fixture',
+        version: '1.2.3',
+        dependencies: { '@scope/example': '^2.0.0' },
+      },
+      'node_modules/@scope/example': {
+        name: '@scope/example',
+        version: '2.1.0',
+        resolved: 'https://registry.npmjs.org/@scope/example/-/example-2.1.0.tgz',
+        integrity: 'sha512-' + Buffer.alloc(64, 7).toString('base64'),
+        license: 'MIT',
+      },
+    },
   }, null, 2));
   writeFileSync(path.join(root, 'README.md'), '# Candidate fixture\n');
   writeFileSync(path.join(root, 'LICENSE'), 'MIT\n');
@@ -123,6 +143,13 @@ test('candidate build requires explicit confirmation and produces a hashed npm a
     assert.equal(sbom.bomFormat, 'CycloneDX');
     assert.equal(sbom.specVersion, '1.5');
     assert.equal(sbom.metadata.component.version, '1.2.3');
+    assert.ok(sbom.components.some((component) => (
+      component.name === '@scope/example'
+      && component.version === '2.1.0'
+      && component.purl === 'pkg:npm/%40scope/example@2.1.0'
+      && component.hashes?.[0]?.alg === 'SHA-512'
+    )));
+    assert.deepEqual(sbom.dependencies[0].dependsOn, ['pkg:npm/%40scope/example@2.1.0']);
     const provenance = JSON.parse(readFileSync(path.join(f.root, result.outputDirectory, 'provenance.slsa.json'), 'utf8'));
     assert.equal(provenance._type, 'https://in-toto.io/Statement/v1');
     assert.equal(provenance.predicateType, 'https://slsa.dev/provenance/v1');
