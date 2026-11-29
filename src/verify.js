@@ -91,6 +91,9 @@ export function runVerificationPlan(steps, projectRoot, {
   onEvent,
   correlationId,
 } = {}) {
+  if (!Array.isArray(steps) || steps.length > 500) {
+    throw new TypeError('steps must be an array containing no more than 500 checks');
+  }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
     throw new RangeError('retries must be an integer between 0 and 5');
   }
