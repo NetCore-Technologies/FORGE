@@ -267,7 +267,7 @@ export function selectVerificationSteps(steps, names = null) {
   const visiting = new Set();
   const include = (name) => {
     if (!byName.has(name)) {
-      throw new Error('Selected verification check is not in the inferred plan or is no longer available: ' + name + '.');
+      throw new Error('Selected verification check is not in the inferred plan or is unavailable: ' + name + '.');
     }
     if (included.has(name)) return;
     if (visiting.has(name)) throw new Error('Verification dependencies contain a cycle at ' + name + '.');
