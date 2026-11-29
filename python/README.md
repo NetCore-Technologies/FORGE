@@ -42,6 +42,7 @@ client.logout()
 - `login(...)` and `logout()` manage the loopback session.
 - `overview()`, `settings()` and `update_settings(...)` expose local workspace state, including the automatic morning/afternoon/evening theme schedule. `update_profile(...)` changes the owner display name and `change_password(...)` rotates the password, re-encrypts the vault and clears the revoked client session. `evaluate_policy(...)` and `update_policy_rule(...)` evaluate and update local allow/deny rules.
 - `plan(...)`, `run_verification(...)`, `run_status(...)`, `wait_for_run(...)`, `cancel_run(...)`, `runs()`, `traces()`, `trace(...)` and `compare_traces(baseline, candidate)` expose the engine. `plan` and `run_verification` accept a profile, timeout, retry budget and a list of discovered check names; invalid limits, duplicate selections and malformed identifiers are rejected before a request is sent.  Trace comparisons report quality/runtime deltas and check-level regressions and improvements; pass `max_regressions`, `max_score_drop` and `max_runtime_increase_percent` to configure the gate budgets.
+- `execution_profiles()`, `save_execution_profile(...)`, `run_execution_profile(...)` and `delete_execution_profile(...)` manage the same saved check packs shown in the GUI and `forge profiles` CLI. Profiles contain discovered check IDs only and are revalidated before execution.
 - `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
 - `deployment_plan()` inspects protected release readiness without publishing.
 - `release_candidate_plan()`, `release_candidates()`, `build_release_candidate(confirmed=True)` and `verify_release_candidate(candidate_id)` plan, list, build and verify unsigned local package candidates. Artifact hashes, CycloneDX SBOM and in-toto SLSA provenance are checked; explicit confirmation is required and no public release or APT publication occurs.
@@ -61,6 +62,9 @@ The Python CLI waits for a verification run or approved package script to finish
 forge-sdk plan --profile standard --only node:test --only python:tests
 forge-sdk run --profile standard --timeout 120 --retries 1 --only node:test --only python:tests --wait-timeout 3600
 forge-sdk run-script test --timeout 600 --retries 0 --wait-timeout 3600
+forge-sdk profiles save pre-merge --profile quick --only node:lint --only node:test
+forge-sdk profiles list
+forge-sdk profiles run pre-merge
 ```
 
 Use `--no-wait` to return immediately with the queued run ID. SDK callers can start work with `run_verification()` or `run_script()`, then use `wait_for_run(run_id, timeout_seconds=3600)` to poll the authenticated local Control Center until it reaches a terminal state. The SDK never accepts a non-loopback Control Center URL.
