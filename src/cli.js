@@ -22,6 +22,7 @@ import { createGuiAuth } from './gui-auth.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan } from './verify.js';
 import { discoverVerificationHooks } from './hooks.js';
+import { createApprovalReceipt } from './approval.js';
 import { runVerificationLifecycleAsync } from './lifecycle.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
@@ -77,7 +78,7 @@ Core commands:
   credentials reveal ID        Reveal one credential after owner re-authentication
   credentials delete ID        Delete a credential after typed confirmation
   gui [directory] [--port N]   Start the local Control Center and verification runner
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--approve] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts, retries and limited parallel workers
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
@@ -120,6 +121,7 @@ Options:
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
   --retries N                  Default transient process-start retry budget (0–3)
   --concurrency N              Maximum concurrent checks (1–8; default: 1)
+  --approve                     Record explicit manual approval for a protected workspace run
   --retry-budget CHECK=N,...   Override retry count for named checks (0–3 each)
   --stream-json                Emit structured verification events as JSON Lines
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
@@ -654,6 +656,13 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const effectiveTimeoutMs = timeoutMs || Math.min(120, resourceBudget.maxCheckTimeoutSeconds) * 1000;
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
   const hooks = discoverVerificationHooks(projectRoot, { timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000) });
+  if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
+  const approval = flags.approve
+    ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
+    : null;
+  if (hooks.requireApproval && !approval) {
+    throw new Error('This workspace requires manual approval. Review `forge verify --dry-run`, then rerun with --approve.');
+  }
   let selectedSteps = plan.steps;
   let selectedNames = null;
   let selectionMode = null;
@@ -756,6 +765,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     hooks,
     maxChecksPerRun: resourceBudget.maxChecksPerRun,
     timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000),
+    approval,
     capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs: effectiveTimeoutMs, retries,
     concurrency, maxOutputBytes: resourceBudget.maxOutputBytes, onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
   });
