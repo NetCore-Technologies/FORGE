@@ -265,3 +265,19 @@ test('manifest directory symlinks are rejected before reading workspace files', 
     fixture.cleanup();
   }
 });
+
+test('filesystem conditions remain metadata and do not become outcome branches', async () => {
+  const calls = [];
+  const steps = [
+    executionStep('node:lint', 'lint', {
+      dependsOn: [],
+      condition: { exists: 'src' },
+      enabled: true,
+    }),
+  ];
+  const results = await runVerificationPlanAsync(steps, process.cwd(), {
+    spawn: fakeSpawn({ lint: 0 }, calls),
+  });
+  assert.deepEqual(calls, ['lint']);
+  assert.equal(results[0].status, 'passed');
+});
