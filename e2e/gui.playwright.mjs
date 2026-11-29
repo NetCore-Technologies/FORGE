@@ -101,6 +101,11 @@ try {
     await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
 
+  // Local profile and settings update the running session.
+  await page.locator('#profile-form [name="displayName"]').fill('FORGE Browser Maintainer');
+  await page.locator('#profile-form button[type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector('#sidebar-user')?.textContent === 'FORGE BROWSER MAINTAINER');
+
   // Settings persist and apply. Theme button switches between the two palettes.
   await page.locator('#settings-form [name="theme"]').selectOption('evening');
   await page.locator('#settings-form button[type="submit"]').click();
@@ -176,6 +181,7 @@ try {
   await page.locator('#login-form button[type="submit"]').click();
   await page.locator('#app-shell').waitFor({ state: 'visible' });
   await page.locator('.project-strip').waitFor();
+  assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER MAINTAINER');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('a[data-route="/activity"]').first().click();
