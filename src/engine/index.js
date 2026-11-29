@@ -12,6 +12,7 @@ import { runVerificationLifecycleAsync } from '../lifecycle.js';
 import { sanitizeDiagnosticText } from '../trace-analysis.js';
 import { appendEvidence } from '../evidence.js';
 import { getProjectResourceBudget } from '../resource-budget.js';
+import { applyVerificationManifest } from './manifest.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TRACE_BYTES = 5 * 1024 * 1024;
@@ -141,8 +142,9 @@ export function inferExecutionPlan(projectRoot, {
     throw new RangeError('retries must be between 0 and 5');
   }
   const detected = createVerificationPlan(root, { profile });
+  const manifest = applyVerificationManifest(root, detected.steps);
   const hooks = discoverVerificationHooks(root, { timeoutSeconds });
-  let steps = detected.steps;
+  let steps = manifest.steps;
   if (only !== null && only !== undefined && only !== '') {
     const names = Array.isArray(only) ? only : String(only).split(',');
     const selected = names.map((name) => String(name).trim());
@@ -166,6 +168,7 @@ export function inferExecutionPlan(projectRoot, {
     engine: 'FORGE Execution Engine',
     mode: 'local',
     inference: 'manifest-and-toolchain',
+    manifest: { applied: manifest.applied, path: manifest.path, checkCount: steps.length },
     profile,
     timeoutSeconds,
     retries,
