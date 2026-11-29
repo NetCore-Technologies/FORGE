@@ -183,13 +183,15 @@ function buildCycloneDxSbom(root, manifest, generatedAt) {
     if (cause?.code !== 'ENOENT') throw cause;
   }
   const packages = lock && lock.packages && typeof lock.packages === 'object' ? lock.packages : {};
-  const components = [];
-  const dependencyEntries = [];
   const rootRef = npmPackageUrl(manifest.name || 'forge', manifest.version || '0.0.0');
+  const records = [];
+  const packageRefs = new Map();
+
   for (const [packagePath, entry] of Object.entries(packages)) {
     if (!packagePath || !entry || typeof entry !== 'object' || !entry.version) continue;
-    const name = entry.name || packagePath.slice(packagePath.lastIndexOf('node_modules/') + 'node_modules/'.length);
-    if (!name || name === packagePath || !/^(?:@[^/]+\/)?[^/]+$/.test(name)) continue;
+    const marker = packagePath.lastIndexOf('node_modules/');
+    const name = entry.name || (marker >= 0 ? packagePath.slice(marker + 'node_modules/'.length) : '');
+    if (!name || !/^(?:@[^/]+\/)?[^/]+$/.test(name)) continue;
     const purl = npmPackageUrl(name, entry.version);
     if (purl === rootRef) continue;
     const component = {
@@ -204,43 +206,63 @@ function buildCycloneDxSbom(root, manifest, generatedAt) {
       component.licenses = [{ license: { name: entry.license } }];
     }
     if (typeof entry.resolved === 'string' && /^https:\/\//i.test(entry.resolved)) {
-      component.externalReferences = [{
-        type: 'distribution',
-        url: entry.resolved,
-      }];
+      component.externalReferences = [{ type: 'distribution', url: entry.resolved }];
     }
     if (typeof entry.integrity === 'string') {
       const sha512 = entry.integrity.split(/\s+/).find((value) => value.startsWith('sha512-'));
       if (sha512) {
-        try {
-          component.hashes = [{
-            alg: 'SHA-512',
-            content: Buffer.from(sha512.slice(7), 'base64').toString('hex'),
-          }];
-        } catch { /* Invalid optional integrity metadata is omitted from the SBOM. */ }
+        const digest = Buffer.from(sha512.slice(7), 'base64');
+        if (digest.length === 64) component.hashes = [{ alg: 'SHA-512', content: digest.toString('hex') }];
       }
     }
-    components.push(component);
-    const references = [
+    records.push({ packagePath, entry, component });
+    packageRefs.set(packagePath, purl);
+  }
+
+  const resolveDependency = (fromPackagePath, dependencyName) => {
+    let base = fromPackagePath;
+    for (let depth = 0; depth < 32; depth += 1) {
+      const candidate = base
+        ? base + '/node_modules/' + dependencyName
+        : 'node_modules/' + dependencyName;
+      if (packageRefs.has(candidate)) return packageRefs.get(candidate);
+      const parent = base.lastIndexOf('/node_modules/');
+      if (parent >= 0) {
+        base = base.slice(0, parent);
+      } else if (base.startsWith('node_modules/')) {
+        base = '';
+      } else {
+        break;
+      }
+    }
+    return null;
+  };
+
+  const components = records.map((record) => record.component);
+  const dependencies = records.map(({ packagePath, entry, component }) => {
+    const names = [
       ...Object.keys(entry.dependencies || {}),
       ...Object.keys(entry.optionalDependencies || {}),
     ];
-    dependencyEntries.push({
-      ref: purl,
-      dependsOn: references.map((dependencyName) => {
-        const candidate = components.find((item) => item.name === dependencyName);
-        return candidate?.['bom-ref'] || null;
-      }).filter(Boolean),
-    });
-  }
-  const rootDeps = [
-    ...Object.keys(manifest.dependencies || {}),
-    ...Object.keys(manifest.optionalDependencies || {}),
-  ].map((name) => {
-    const entry = components.find((component) => component.name === name);
-    return entry?.['bom-ref'] || null;
-  }).filter(Boolean);
-  dependencyEntries.unshift({ ref: rootRef, dependsOn: rootDeps });
+    return {
+      ref: component['bom-ref'],
+      dependsOn: [...new Set(names.map((name) => resolveDependency(packagePath, name)).filter(Boolean))],
+    };
+  });
+  const rootEntry = packages[''] && typeof packages[''] === 'object' ? packages[''] : {};
+  const rootDependencyNames = [
+    ...new Set([
+      ...Object.keys(manifest.dependencies || {}),
+      ...Object.keys(manifest.optionalDependencies || {}),
+      ...Object.keys(rootEntry.dependencies || {}),
+      ...Object.keys(rootEntry.optionalDependencies || {}),
+    ]),
+  ];
+  const rootDependencies = [...new Set(
+    rootDependencyNames.map((name) => resolveDependency('', name)).filter(Boolean)
+  )];
+  dependencies.unshift({ ref: rootRef, dependsOn: rootDependencies });
+
   return {
     bomFormat: 'CycloneDX',
     specVersion: '1.5',
@@ -263,7 +285,7 @@ function buildCycloneDxSbom(root, manifest, generatedAt) {
       ],
     },
     components,
-    dependencies: dependencyEntries,
+    dependencies,
   };
 }
 
