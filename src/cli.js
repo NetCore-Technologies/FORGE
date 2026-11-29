@@ -2014,6 +2014,14 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           io.stdout.write('FORGE deployment preflight · ' + (plan.ready ? 'READY' : 'BLOCKED') + '\n');
           io.stdout.write('  Release version: ' + (plan.releaseVersion || 'invalid') + '\n');
           for (const check of plan.checks) io.stdout.write('  ' + check.status.toUpperCase().padEnd(8) + check.label + ' — ' + check.detail + '\n');
+          io.stdout.write('  Deployment targets:\n');
+          for (const target of plan.targets || []) {
+            io.stdout.write('    ' + target.status.toUpperCase().padEnd(8) + target.name
+              + ' · ' + target.readyGateCount + '/' + target.gateCount + ' local gates ready\n');
+            for (const gate of [...target.blockers, ...target.pending]) {
+              io.stdout.write('      - ' + gate.status.toUpperCase() + ' ' + gate.label + ' — ' + gate.detail + '\n');
+            }
+          }
           io.stdout.write('  Publish performed: no\n');
         }
         return plan.ready ? 0 : 1;
