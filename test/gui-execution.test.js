@@ -19,24 +19,42 @@ function fixture(script) {
 }
 
 async function withServer(projectRoot, callback) {
-  const server = createGuiServer(projectRoot);
+  const stateDirectory = path.join(projectRoot, '.forge-auth-test');
+  const server = createGuiServer(projectRoot, { stateDirectory });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
   const address = server.address();
   const origin = 'http://127.0.0.1:' + address.port;
+  const setup = await request(origin + '/api/auth/setup', {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'forge-test',
+      displayName: 'FORGE Test',
+      password: 'forge-test-password-strong',
+      confirmPassword: 'forge-test-password-strong',
+      settings: { workspacePath: projectRoot, theme: 'evening', sessionTimeoutMinutes: 60 },
+    }),
+  });
+  assert.equal(setup.status, 201);
+  const cookie = String(setup.headers.get('set-cookie') || '').split(';', 1)[0];
+  const request = (url, options = {}) => fetch(url, {
+    ...options,
+    headers: { ...(options.headers || {}), Cookie: cookie },
+  });
   try {
-    await callback({ origin });
+    await callback({ origin, request, cookie });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
-async function waitForRun(origin, id, timeoutMs = 10000) {
+async function waitForRun(request, origin, id, timeoutMs = 10000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    const response = await fetch(origin + '/api/verification-runs/' + id, { cache: 'no-store' });
+    const response = await request(origin + '/api/verification-runs/' + id, { cache: 'no-store' });
     assert.equal(response.status, 200);
     const { run } = await response.json();
     if (['passed', 'failed', 'cancelled', 'error'].includes(run.status)) return run;
@@ -48,7 +66,7 @@ async function waitForRun(origin, id, timeoutMs = 10000) {
 test('Control Center runs project checks and stores correlated evidence without command output', async () => {
   const f = fixture('node -e "process.exit(0)"');
   try {
-    await withServer(f.root, async ({ origin }) => {
+    await withServer(f.root, async ({ origin, request }) => {
       const response = await fetch(origin + '/api/verification-runs', {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' },
@@ -58,7 +76,7 @@ test('Control Center runs project checks and stores correlated evidence without 
       const { run: accepted } = await response.json();
       assert.equal(accepted.status, 'queued');
       assert.equal(accepted.total, 1);
-      const completed = await waitForRun(origin, accepted.id);
+      const completed = await waitForRun(request, origin, accepted.id);
       assert.equal(completed.status, 'passed');
       assert.equal(completed.checks[0].name, 'node:test');
       assert.equal(completed.checks[0].status, 'passed');
@@ -141,7 +159,7 @@ test('Control Center prevents concurrent runs and cancels the active child proce
         method: 'POST', headers,
       });
       assert.equal(cancel.status, 202);
-      const completed = await waitForRun(origin, run.id);
+      const completed = await waitForRun(request, origin, run.id);
       assert.equal(completed.status, 'cancelled');
       assert.equal(completed.checks[0].status, 'cancelled');
     });
