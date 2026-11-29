@@ -4,7 +4,6 @@ set -Eeuo pipefail
 readonly REPOSITORY="https://github.com/NetCore-Technologies/FORGE.git"
 INSTALL_REF="${FORGE_INSTALL_REF:-latest/development}"
 PREFIX="${FORGE_INSTALL_PREFIX:-$HOME/.local}"
-DEFAULT_INSTALL_REF="$INSTALL_REF"
 
 if [[ -t 0 && "${FORGE_NONINTERACTIVE:-0}" != "1" && -z "${FORGE_INSTALL_REF:-}" ]]; then
   printf '\n  FORGE INSTALLER\n'
@@ -68,6 +67,7 @@ export PATH="$BIN_DIR:$PATH"
 mkdir -p "$BIN_DIR"
 for startup_file in "$HOME/.profile" "$HOME/.bashrc"; do
   touch "$startup_file"
+  # shellcheck disable=SC2016
   if ! grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' "$startup_file"; then
     if [[ "$PREFIX" == "$HOME/.local" ]]; then
       printf '\n# FORGE user-local command\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$startup_file"
