@@ -201,6 +201,7 @@ export function inferExecutionPlan(projectRoot, {
       enabled: step.enabled !== false,
       ...(step.skipReason ? { skipReason: step.skipReason } : {}),
       ...(step.condition ? { condition: step.condition } : {}),
+      ...(step.runWhen ? { runWhen: { ...step.runWhen } } : {}),
       ...(Array.isArray(step.dependsOn) && step.dependsOn.length
         ? { dependsOn: [...step.dependsOn] } : {}),
     })),
