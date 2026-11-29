@@ -15,7 +15,6 @@ import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
-import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget, updateProjectResourceBudget } from './resource-budget.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
