@@ -294,7 +294,11 @@ function safeWorkspaceRelativePath(projectRoot, suppliedPath, { allowRoot = fals
   if (path.isAbsolute(suppliedPath) || /^[A-Za-z]:/.test(suppliedPath)) {
     throw requestError(400, 'Absolute paths are not accepted by the workspace file explorer.');
   }
-  const normalizedInput = suppliedPath.replace(/[\\/]+/g, path.sep);
+  const rawSegments = suppliedPath.split(/[\\/]+/).filter(Boolean);
+  if (rawSegments.some((segment) => segment === '.' || segment === '..')) {
+    throw requestError(403, 'Relative traversal components are not accepted by the workspace file explorer.');
+  }
+  const normalizedInput = rawSegments.join(path.sep);
   const candidate = path.resolve(projectRoot, normalizedInput || '.');
   const relative = path.relative(projectRoot, candidate);
   if (relative === '' && !allowRoot) throw requestError(400, 'Select a file or directory inside the workspace.');
