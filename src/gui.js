@@ -541,6 +541,7 @@ export function createGuiServer(projectRoot, options = {}) {
         setupRequired: !auth.isConfigured(),
         authenticated: Boolean(user),
         user,
+        workspacePath: auth.getSettings().workspacePath,
       }));
       return;
     }
