@@ -1,26 +1,85 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+
 readonly REPOSITORY="https://github.com/NetCore-Technologies/FORGE.git"
 INSTALL_REF="${FORGE_INSTALL_REF:-latest/development}"
 PREFIX="${FORGE_INSTALL_PREFIX:-$HOME/.local}"
-if [[ ! "$INSTALL_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$ || "$INSTALL_REF" == *..* || "$INSTALL_REF" == *//* || "$INSTALL_REF" == */ || "$INSTALL_REF" == *\\ ]]; then
+DEFAULT_INSTALL_REF="$INSTALL_REF"
+
+if [[ -t 0 && "${FORGE_NONINTERACTIVE:-0}" != "1" && -z "${FORGE_INSTALL_REF:-}" ]]; then
+  printf '\n  FORGE INSTALLER\n'
+  printf '  Choose the build you want to install:\n\n'
+  printf '  1) Stable release (main)\n'
+  printf '  2) Beta channel (latest/beta)\n'
+  printf '  3) Nightly channel (latest/nightly)\n'
+  printf '  4) Development channel (latest/development)\n'
+  printf '  5) Exact branch or version tag\n\n'
+  read -r -p "Selection [4]: " selection
+  case "${selection:-4}" in
+    1) INSTALL_REF="main" ;;
+    2) INSTALL_REF="latest/beta" ;;
+    3) INSTALL_REF="latest/nightly" ;;
+    4) INSTALL_REF="latest/development" ;;
+    5)
+      read -r -p "Branch or version tag: " INSTALL_REF
+      ;;
+    *) printf 'Invalid selection.\n' >&2; exit 2 ;;
+  esac
+  printf '\nSelected ref: %s\n' "$INSTALL_REF"
+  read -r -p "Install FORGE under $PREFIX? [y/N] " confirmation
+  case "$confirmation" in
+    y|Y|yes|YES) ;;
+    *) printf 'Installation cancelled.\n'; exit 0 ;;
+  esac
+fi
+
+if [[ ! "$INSTALL_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$ || "$INSTALL_REF" == *..* || "$INSTALL_REF" == *//* || "$INSTALL_REF" == */ || "$INSTALL_REF" == *\\* ]]; then
   printf 'FORGE_INSTALL_REF must be a safe Git branch or tag name.\n' >&2
   exit 1
 fi
+case "$PREFIX" in /*) ;; *) printf 'FORGE_INSTALL_PREFIX must be an absolute path.\n' >&2; exit 1 ;; esac
+
 for tool in git node npm; do
-  command -v "$tool" >/dev/null 2>&1 || { printf 'FORGE installer: required command not found: %s\n' "$tool" >&2; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || {
+    printf 'Required command not found: %s\nInstall Git, Node.js 22.14+ and npm first.\n' "$tool" >&2
+    exit 1
+  }
 done
-if ! node -e 'const p=process.versions.node.split(".").map(Number); process.exit((p[0] > 22 || (p[0] === 22 && p[1] >= 14)) ? 0 : 1)'; then
-  printf 'FORGE requires Node.js 22.14.0 or later. Install a supported Node.js release first.\n' >&2
+if ! node -e 'const v=process.versions.node.split(".").map(Number);process.exit(v[0]>22||(v[0]===22&&v[1]>=14)?0:1)'; then
+  printf 'FORGE requires Node.js 22.14.0 or later; found %s.\n' "$(node --version)" >&2
   exit 1
 fi
-case "$PREFIX" in /*) ;; *) printf 'FORGE_INSTALL_PREFIX must be an absolute path.\n' >&2; exit 1 ;; esac
+
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/forge-install.XXXXXXXX")"
 cleanup() { rm -rf -- "$WORK_DIR"; }
 trap cleanup EXIT INT TERM
-printf 'Cloning FORGE ref %s into a temporary workspace…\n' "$INSTALL_REF"
+
+printf '\nFetching FORGE ref %s…\n' "$INSTALL_REF"
 git clone --depth 1 --single-branch --branch "$INSTALL_REF" "$REPOSITORY" "$WORK_DIR/FORGE"
-printf 'Installing FORGE %s under %s…\n' "$INSTALL_REF" "$PREFIX"
+printf '\nInstalling FORGE under %s…\n' "$PREFIX"
 npm install --global --prefix "$PREFIX" "$WORK_DIR/FORGE"
-printf '\nFORGE was installed from %s.\n' "$INSTALL_REF"
-printf 'Ensure %s/bin is on PATH, then run: forge --help\n' "$PREFIX"
+
+BIN_DIR="$PREFIX/bin"
+export PATH="$BIN_DIR:$PATH"
+mkdir -p "$BIN_DIR"
+for startup_file in "$HOME/.profile" "$HOME/.bashrc"; do
+  touch "$startup_file"
+  if ! grep -Fqx 'export PATH="$HOME/.local/bin:$PATH"' "$startup_file"; then
+    if [[ "$PREFIX" == "$HOME/.local" ]]; then
+      printf '\n# FORGE user-local command\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$startup_file"
+    elif ! grep -Fq "$BIN_DIR" "$startup_file"; then
+      printf '\n# FORGE user-local command\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >> "$startup_file"
+    fi
+  fi
+done
+
+hash -r
+printf '\nFORGE installation finished.\n'
+if command -v forge >/dev/null 2>&1; then
+  forge --version
+  printf 'Open the Control Center with: forge gui\n'
+else
+  printf 'Open a new terminal or run: export PATH="%s:$PATH"\n' "$BIN_DIR"
+  printf 'Then run: forge --version && forge gui\n'
+fi
+printf 'Installed channel/ref: %s\n' "$INSTALL_REF"
