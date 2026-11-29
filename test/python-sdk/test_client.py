@@ -114,11 +114,11 @@ class ForgeClientTests(unittest.TestCase):
         client = ForgeClient()
         client._request = Mock()
         with self.assertRaisesRegex(ValueError, "NUL bytes"):
-            client.preview_file("app.js", "bad\\x00content", expected_sha256="a" * 64)
+            client.preview_file("app.js", "bad\x00content", expected_sha256="a" * 64)
         with self.assertRaisesRegex(ValueError, "512 KiB"):
             client.preview_file("app.js", "x" * (512 * 1024 + 1), expected_sha256="a" * 64)
         with self.assertRaisesRegex(ValueError, "NUL bytes"):
-            client.save_file("app.js", "bad\\x00content", expected_sha256="a" * 64, confirmed=True)
+            client.save_file("app.js", "bad\x00content", expected_sha256="a" * 64, confirmed=True)
         client._request.assert_not_called()
 
     def test_file_listing_and_diff_preview_use_the_shared_local_api(self):
