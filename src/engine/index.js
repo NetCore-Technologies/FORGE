@@ -195,6 +195,11 @@ export function inferExecutionPlan(projectRoot, {
       args: step.args,
       timeoutMs: step.timeoutMs,
       retryBudget: step.retryBudget,
+      enabled: step.enabled !== false,
+      ...(step.skipReason ? { skipReason: step.skipReason } : {}),
+      ...(step.condition ? { condition: step.condition } : {}),
+      ...(Array.isArray(step.dependsOn) && step.dependsOn.length
+        ? { dependsOn: [...step.dependsOn] } : {}),
     })),
   };
 }
