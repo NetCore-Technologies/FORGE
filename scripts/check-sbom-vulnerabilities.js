@@ -245,15 +245,18 @@ function parseArguments(argv) {
 
 function writeReportExclusive(reportPath, report) {
   const resolved = path.resolve(reportPath);
+  const content = JSON.stringify(report, null, 2) + '\n';
+  if (Buffer.byteLength(content, 'utf8') > MAX_REPORT_BYTES) {
+    throw new Error('Vulnerability gate report exceeds the size limit.');
+  }
   const descriptor = openSync(resolved, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
   try {
-    writeFileSync(descriptor, JSON.stringify(report, null, 2) + '\n');
+    writeFileSync(descriptor, content);
     fsyncSync(descriptor);
   } finally {
     closeSync(descriptor);
   }
 }
-
 function run() {
   let options;
   let report;
