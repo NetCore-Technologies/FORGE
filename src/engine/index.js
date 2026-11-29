@@ -216,10 +216,12 @@ export async function runExecutionEngine({
   source = 'cli',
   captureOutput = false,
   maxOutputBytes,
+  runHooks = true,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   if (!TRACE_ID.test(traceId)) throw new TypeError('traceId must be a UUID');
   if (typeof captureOutput !== 'boolean') throw new TypeError('captureOutput must be a boolean');
+  if (typeof runHooks !== 'boolean') throw new TypeError('runHooks must be a boolean');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
   if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean'
     || typeof signal.addEventListener !== 'function')) {
@@ -233,7 +235,9 @@ export async function runExecutionEngine({
   const plan = suppliedSteps
     ? null
     : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency });
-  const hooks = discoverVerificationHooks(root, { timeoutSeconds: plannedTimeout });
+  const hooks = runHooks
+    ? discoverVerificationHooks(root, { timeoutSeconds: plannedTimeout })
+    : { preVerification: [], postVerification: [], total: 0 };
   const steps = suppliedSteps || plan.checks.map((item) => ({
     ...item,
     timeoutMs: item.timeoutMs,
