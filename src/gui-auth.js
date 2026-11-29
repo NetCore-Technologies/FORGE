@@ -456,6 +456,20 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     return { deleted: true, id };
   };
 
+  const openCredentialVault = (password) => {
+    const account = readAccount();
+    if (!account) throw new Error('First-time setup is required.');
+    const verified = authenticatePassword(account.username, password);
+    if (!verified) throw new Error('Owner password is incorrect.');
+    const session = { id: verified.id, username: verified.username, role: 'owner' };
+    return Object.freeze({
+      list: () => listCredentials({ session, currentPassword: password }),
+      save: (entry) => saveCredential({ session, currentPassword: password, ...entry }),
+      reveal: (id) => revealCredential({ session, currentPassword: password, id }),
+      delete: (id) => deleteCredential({ session, currentPassword: password, id }),
+    });
+  };
+
   const updateProfile = ({ session, displayName }) => {
     if (!session) throw new Error('Sign in is required.');
     const account = readAccount();
@@ -517,6 +531,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     revealCredential,
     saveCredential,
     deleteCredential,
+    openCredentialVault,
     changePassword,
     getUser: sessionForCookie,
     issueSession,
