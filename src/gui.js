@@ -13,6 +13,7 @@ import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy
 import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
+import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -24,7 +25,7 @@ const FILES = new Map([
 ]);
 const APP_ROUTES = new Set([
   '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
-  '/guardrails', '/activity', '/files', '/scripts', '/cli', '/python', '/assistant',
+  '/guardrails', '/activity', '/files', '/scripts', '/profiles', '/cli', '/python', '/assistant',
   '/installations', '/credentials', '/settings',
 ]);
 
@@ -1559,6 +1560,57 @@ export function createGuiServer(projectRoot, options = {}) {
       }
       return;
     }
+    if (pathname === '/api/profiles' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          profiles: listExecutionProfiles(root),
+          maximumProfiles: 50,
+        }));
+      } catch (cause) {
+        send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Unable to read execution profiles.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/profiles' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 16 * 1024);
+        const baseProfile = body.profile === undefined ? 'standard' : body.profile;
+        if (!['quick', 'standard', 'release'].includes(baseProfile)) {
+          throw requestError(400, 'Base profile must be quick, standard or release.');
+        }
+        const plan = inferExecutionPlan(root, {
+          profile: baseProfile,
+          timeoutSeconds: body.timeoutSeconds === undefined ? 120 : body.timeoutSeconds,
+          retries: body.retries === undefined ? 0 : body.retries,
+        });
+        const saved = saveExecutionProfile(root, body, {
+          availableChecks: plan.checks.map((check) => check.name),
+        });
+        send(response, method, 201, 'application/json; charset=utf-8', JSON.stringify({ profile: saved }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    const deleteProfileMatch = pathname.match(/^\/api\/profiles\/([A-Za-z0-9][A-Za-z0-9._-]{0,47})$/);
+    if (deleteProfileMatch && method === 'DELETE') {
+      try {
+        const result = deleteExecutionProfile(root, deleteProfileMatch[1]);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
+      } catch (cause) {
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
     if (pathname === '/api/engine/plan' && (method === 'GET' || method === 'HEAD')) {
       try {
         const timeoutText = requestUrl.searchParams.get('timeout') || '120';
@@ -1715,15 +1767,31 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/verification-runs' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'only']);
+        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'only', 'profileName']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
-        const configured = createGuiPlan(root, body);
+        let options = body;
+        let source = 'control-center';
+        if (body.profileName !== undefined) {
+          if (Object.keys(body).length !== 1 || typeof body.profileName !== 'string') {
+            throw requestError(400, 'A saved profile run accepts only profileName.');
+          }
+          const saved = getExecutionProfile(root, body.profileName);
+          options = {
+            profile: saved.profile,
+            timeoutSeconds: saved.timeoutSeconds,
+            retries: saved.retries,
+            only: saved.only.join(','),
+          };
+          source = 'saved-profile';
+        }
+        const configured = createGuiPlan(root, options);
         const run = queueExecution({
-          profile: configured.profile,
+          profile: body.profileName ? 'saved:' + body.profileName : configured.profile,
           steps: configured.steps,
           timeoutMs: configured.timeoutMs,
           retries: configured.retries,
+          source,
         });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
       } catch (cause) {
