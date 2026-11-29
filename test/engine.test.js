@@ -222,6 +222,12 @@ test('deployment planning is a preflight and never claims to publish', () => {
     assert.equal(plan.checks.find((check) => check.id === 'apt-key').status, 'pending');
     assert.match(plan.checks.find((check) => check.id === 'apt-key').detail, /FORGE_APT_SIGNING_PRIVATE_KEY/);
     assert.equal(plan.checks.find((check) => check.id === 'approval').status, 'pending');
+    assert.deepEqual(plan.targets.map((target) => target.id), ['npm', 'debian', 'oci', 'apt']);
+    assert.ok(plan.targets.every((target) => target.mode === 'preflight-only' && target.publishPerformed === false));
+    assert.ok(plan.targets.every((target) => target.humanApprovalRequired === true));
+    assert.ok(plan.targets.every((target) => ['ready', 'pending', 'blocked'].includes(target.status)));
+    assert.ok(plan.targets.find((target) => target.id === 'apt').gates.some((gate) => gate.id === 'apt-key'));
+    assert.ok(plan.targets.find((target) => target.id === 'oci').gates.some((gate) => gate.id === 'multi-architecture'));
   } finally {
     f.cleanup();
   }
@@ -439,6 +445,8 @@ test('deployment dashboard distinguishes wired release controls from per-release
     assert.equal(plan.checks.find((item) => item.id === 'approval')?.status, 'pending');
     assert.equal(plan.ready, false);
     assert.equal(plan.publishPerformed, false);
+    assert.ok(plan.targets.find((target) => target.id === 'oci').gates.some((gate) => gate.id === 'sbom-vulnerability'));
+    assert.ok(plan.targets.find((target) => target.id === 'npm').gates.some((gate) => gate.id === 'downloaded-provenance'));
   } finally {
     f.cleanup();
   }
