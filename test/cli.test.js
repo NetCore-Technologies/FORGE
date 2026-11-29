@@ -1060,3 +1060,48 @@ test('container manifest CLI fails closed when a platform is missing', async () 
     assert.match(report.error, /linux\/arm64/);
   } finally { f.cleanup(); }
 });
+
+test('verify and execution engine CLI expose bounded concurrency settings', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'parallel-cli-fixture',
+      version: '1.0.0',
+      scripts: {
+        lint: 'node -e "setTimeout(() => process.exit(0), 35)"',
+        test: 'node -e "setTimeout(() => process.exit(0), 35)"',
+      },
+    }));
+    assert.equal(await main([
+      'verify', '.', '--profile', 'quick', '--concurrency', '3', '--dry-run', '--json',
+    ], { cwd: f.cwd, ...f.io }), 0);
+    const verifyPlan = JSON.parse(f.out.value.trim());
+    assert.equal(verifyPlan.concurrency, 3);
+    assert.equal(verifyPlan.dryRun, true);
+
+    f.out.value = '';
+    f.err.value = '';
+    assert.equal(await main([
+      'engine', 'plan', '.', '--profile', 'quick', '--concurrency', '4', '--json',
+    ], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(JSON.parse(f.out.value.trim()).concurrency, 4);
+
+    f.out.value = '';
+    f.err.value = '';
+    assert.equal(await main([
+      'engine', 'run', '.', '--profile', 'quick', '--concurrency', '2', '--json',
+    ], { cwd: f.cwd, ...f.io }), 0);
+    const execution = JSON.parse(f.out.value.trim());
+    assert.equal(execution.status, 'passed');
+    assert.equal(execution.checks.length, 2);
+
+    f.out.value = '';
+    f.err.value = '';
+    assert.equal(await main([
+      'engine', 'plan', '.', '--concurrency', '9', '--json',
+    ], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /concurrency must be between 1 and 8/);
+  } finally {
+    f.cleanup();
+  }
+});
