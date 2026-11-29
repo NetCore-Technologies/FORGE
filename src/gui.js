@@ -614,7 +614,7 @@ export function createGuiServer(projectRoot, options = {}) {
     run.startedAt = new Date().toISOString();
     try {
       const result = await runExecutionEngine({
-        projectRoot: root,
+        projectRoot: run.projectRoot,
         profile: run.profile,
         steps: run.steps,
         timeoutMs: run.timeoutMs,
@@ -666,6 +666,7 @@ export function createGuiServer(projectRoot, options = {}) {
     const id = randomUUID();
     const run = {
       id,
+      projectRoot: root,
       status: 'queued',
       profile,
       timeoutMs,
@@ -1040,6 +1041,81 @@ export function createGuiServer(projectRoot, options = {}) {
           source: 'gui-task',
         });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/files' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const listing = workspaceDirectoryListing(root, requestUrl.searchParams.get('path') || '');
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(listing));
+      } catch (cause) {
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/files/read' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const selectedPath = requestUrl.searchParams.get('path') || '';
+        const file = readWorkspaceTextFile(root, selectedPath);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(file));
+      } catch (cause) {
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/files/preview' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 600 * 1024);
+        if (typeof body.path !== 'string' || typeof body.content !== 'string') {
+          throw requestError(400, 'A workspace-relative file path and text content are required.');
+        }
+        const current = readWorkspaceTextFile(root, body.path);
+        if (current.sha256 !== String(body.expectedSha256 || '').toLowerCase()) {
+          throw requestError(409, 'This file changed after it was opened. Re-open it before previewing your edit.');
+        }
+        if (Buffer.byteLength(body.content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
+          throw requestError(413, 'Edited text must not exceed 512 KiB.');
+        }
+        const diff = createTextDiff(current.content, body.content, current.path);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          path: current.path,
+          originalSha256: current.sha256,
+          proposedSha256: createHash('sha256').update(body.content, 'utf8').digest('hex'),
+          ...diff,
+        }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/files/save' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 600 * 1024);
+        if (body.confirmed !== true) throw requestError(400, 'Explicit save confirmation is required.');
+        if (typeof body.path !== 'string' || typeof body.content !== 'string') {
+          throw requestError(400, 'A workspace-relative file path and text content are required.');
+        }
+        const saved = saveWorkspaceTextFile(root, body.path, body.content, body.expectedSha256);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          saved: true,
+          file: saved,
+        }));
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
