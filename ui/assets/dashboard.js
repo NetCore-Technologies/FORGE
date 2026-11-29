@@ -23,6 +23,7 @@
     revealedCredential: null,
     vaultLockTimer: null,
     buildingCandidate: false,
+    candidateVerifications: {},
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
@@ -544,7 +545,7 @@
       + ' · ' + candidate.artifacts.length + ' artifact(s)</small><span>' + candidate.artifacts.map((artifact) =>
         escapeHtml(artifact.name) + ' · SHA-256 ' + escapeHtml(artifact.sha256.slice(0, 16)) + '…').join('<br>')
       + '</span></div><div>' + badge('pending', candidate.signed ? 'SIGNED' : 'UNSIGNED')
-      + '<small>Not published</small></div></article>').join('') + '</div>'
+      + '<small>Not published</small><button type="button" class="button button-secondary button-small" data-action="verify-candidate" data-id="' + escapeHtml(candidate.candidateId) + '">' + (state.candidateVerifications[candidate.candidateId]?.checking ? 'VERIFYING…' : 'VERIFY ARTIFACTS') + '</button><small>' + escapeHtml(state.candidateVerifications[candidate.candidateId]?.valid === true ? 'INTEGRITY VERIFIED' : state.candidateVerifications[candidate.candidateId]?.valid === false ? 'VERIFICATION FAILED' : 'NOT VERIFIED') + '</small></div></article>').join('') + '</div>'
       : emptyState('No local candidates yet', 'A candidate will appear here after the local quality gate passes and you approve a build.');
     pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Deployment readiness', 'Build reproducible local release candidates, inspect checksums and preserve the signed publication path behind protected approval.')
       + '<section class="panel deployment-hero"><div><div class="eyebrow">PUBLICATION PREFLIGHT / NO PUBLISH</div><h2>' + (plan.ready ? 'Ready for human review.' : 'Public promotion is currently blocked.') + '</h2><p>' + escapeHtml(plan.nextAction) + '</p></div><div class="preflight-score"><strong>' + readyCount + '/' + plan.checks.length + '</strong><small>PUBLISH GATES READY</small><span>' + badge(plan.ready ? 'ready' : 'blocked', plan.ready ? 'READY' : 'BLOCKED') + '</span></div></section>'
@@ -560,6 +561,31 @@
       + panel('Public release gates', 'HUMAN APPROVAL REQUIRED', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
       + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive remains disabled until a protected Pages deployment publishes the verified archive key fingerprint and SHA-256 pin.</p></div></div><p class="panel-copy">Local candidate builds never change public repository metadata or bypass the signing workflow.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>')
       + panel('Rollback & promotion', 'RELEASE SAFETY', '<p class="panel-copy">A local candidate is unsigned and unpublished. Final promotion requires the reviewed signed tag, checksum/SBOM/provenance verification, a protected release approval, and an approved APT Pages deployment.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>') + '</div></section>';
+  }
+
+  async function verifyCandidate(candidateId) {
+    if (state.candidateVerifications[candidateId]?.checking) return;
+    state.candidateVerifications[candidateId] = { checking: true, valid: null };
+    await renderDeployments();
+    try {
+      const result = await api('/api/deployment/verify-candidate', {
+        method: 'POST',
+        body: { candidateId },
+      });
+      state.candidateVerifications[candidateId] = {
+        checking: false,
+        valid: result.verification.valid,
+        verification: result.verification,
+      };
+      await renderDeployments();
+      notify(result.verification.valid
+        ? 'Candidate artifact hashes, SBOM and provenance verified.'
+        : 'Candidate verification failed. Inspect the failed checks.', result.verification.valid ? 'success' : 'error');
+    } catch (error) {
+      state.candidateVerifications[candidateId] = { checking: false, valid: false, error: error.message };
+      await renderDeployments();
+      notify(error.message || 'Candidate verification failed.', 'error');
+    }
   }
 
   async function buildCandidate() {
@@ -579,6 +605,7 @@
       });
       state.buildingCandidate = false;
       await renderDeployments();
+      await verifyCandidate(result.candidate.candidateId);
       notify('Local candidate built: ' + result.candidate.outputDirectory);
     } catch (error) {
       state.buildingCandidate = false;
@@ -1264,6 +1291,8 @@
         }
       } else if (action === 'build-candidate') {
         await buildCandidate();
+      } else if (action === 'verify-candidate') {
+        await verifyCandidate(actionElement.dataset.id);
       } else if (action === 'lock-vault') {
         clearCredentialVaultMemory();
         renderCredentials();
