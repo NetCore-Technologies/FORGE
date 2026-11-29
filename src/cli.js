@@ -25,7 +25,7 @@ import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
-import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan } from './engine/index.js';
+import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan } from './engine/index.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -67,7 +67,8 @@ Core commands:
   engine run [directory]      Execute checks, evaluate gates and persist a correlated trace
   engine trace ID             Inspect a complete execution trace
   engine evaluate ID          Read the recorded quality-gate evaluation
-  engine deploy --dry-run     Inspect release and signed APT deployment readiness
+  engine deploy --dry-run     Inspect release and signed APT publication readiness
+  engine package --confirm    Build a verified local unsigned release candidate
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -1318,7 +1319,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     const engineAction = command === 'engine' ? positionals[0] : null;
     const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends'].includes(command)
       ? positionals[0]
-      : command === 'engine' && ['plan', 'run', 'deploy'].includes(engineAction) ? (positionals[1] || '.') : '.');
+      : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'init') {
       if (positionals[0] && positionals[0] !== requestedProject) throw new Error('unexpected extra argument');
@@ -1444,6 +1445,37 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return trace.status === 'passed' || action === 'trace' ? 0 : 1;
       }
+      if (action === 'package') {
+        if (positionals.length > 1) throw new Error('usage: forge engine package [directory] --confirm [--no-deb]');
+        if (flags.confirm !== true) {
+          const plan = createReleaseCandidatePlan(projectRoot);
+          if (flags.json) writeJson(io, plan);
+          else {
+            io.stdout.write('FORGE release candidate · ' + (plan.ready ? 'READY TO BUILD' : 'BLOCKED') + '\\n');
+            for (const check of plan.checks) {
+              io.stdout.write('  ' + check.status.toUpperCase().padEnd(8) + check.label + ' — ' + check.detail + '\\n');
+            }
+            io.stdout.write('No artifacts were built. Review the checks, then pass --confirm.\\n');
+          }
+          return plan.ready ? 2 : 1;
+        }
+        const result = await buildReleaseCandidate(projectRoot, {
+          confirmed: true,
+          includeDebian: flags['no-deb'] !== true,
+        });
+        if (flags.json) writeJson(io, result);
+        else {
+          io.stdout.write('FORGE release candidate built · ' + result.package.version + '\\n');
+          io.stdout.write('  Source commit: ' + result.source.commit + '\\n');
+          io.stdout.write('  Output: ' + result.outputDirectory + '\\n');
+          for (const artifact of result.artifacts) {
+            io.stdout.write('  ' + artifact.format + '  ' + artifact.name + '  SHA-256 ' + artifact.sha256 + '\\n');
+          }
+          io.stdout.write('  Signed: no · Published: no\\n');
+          io.stdout.write('  The signed release and APT Pages gates remain protected and separate.\\n');
+        }
+        return 0;
+      }
       if (action === 'deploy') {
         if (positionals.length > 1) throw new Error('usage: forge engine deploy [directory] --dry-run');
         if (flags['dry-run'] !== true) throw new Error('deployment is preflight-only locally; pass --dry-run and use the protected GitHub Release workflow to publish');
@@ -1457,7 +1489,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return plan.ready ? 0 : 1;
       }
-      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy>');
+      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy|package>');
     }
     if (command === 'credentials') return await runCredentials(positionals, flags, projectRoot, io, overrides);
     if (command === 'files') {
