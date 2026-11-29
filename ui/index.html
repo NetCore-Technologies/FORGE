@@ -35,8 +35,13 @@
             <label>CONFIRM PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="Repeat password" required></label>
           </div>
           <div class="form-grid">
-            <label>APPEARANCE<select name="theme"><option value="auto">Automatic · morning / evening</option><option value="morning">Morning</option><option value="evening">Evening</option></select></label>
+            <label>APPEARANCE<select name="theme"><option value="auto">Automatic · morning / afternoon / evening</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select></label>
             <label>SESSION TIMEOUT<select name="sessionTimeoutMinutes"><option value="15">15 minutes idle</option><option value="30">30 minutes idle</option><option value="60" selected>1 hour idle</option><option value="120">2 hours idle</option><option value="240">4 hours idle</option><option value="720">12 hours idle</option></select></label>
+          </div>
+          <div class="form-grid theme-times">
+            <label>MORNING START<input name="morningStart" type="time" value="07:00" required></label>
+            <label>AFTERNOON START<input name="afternoonStart" type="time" value="13:00" required></label>
+            <label>EVENING START<input name="eveningStart" type="time" value="18:00" required></label>
           </div>
           <div class="auth-note"><strong>Local owner account</strong><span>Password is hashed with scrypt. The Control Center binds to loopback and expires inactive sessions.</span></div>
           <button class="button button-primary button-wide" type="submit">CREATE LOCAL ACCOUNT <span>↗</span></button>

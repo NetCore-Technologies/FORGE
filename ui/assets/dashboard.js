@@ -143,18 +143,26 @@
     if (selected === 'auto') {
       const now = new Date();
       const current = now.getHours() * 60 + now.getMinutes();
-      const [morningHour, morningMinute] = state.settings.morningStart.split(':').map(Number);
-      const [eveningHour, eveningMinute] = state.settings.eveningStart.split(':').map(Number);
-      const start = morningHour * 60 + morningMinute;
-      const end = eveningHour * 60 + eveningMinute;
-      const inDaylight = start <= end ? current >= start && current < end : current >= start || current < end;
-      selected = inDaylight ? 'morning' : 'evening';
+      const toMinutes = (value) => {
+        const [hour, minute] = value.split(':').map(Number);
+        return hour * 60 + minute;
+      };
+      const inInterval = (time, start, end) => start < end
+        ? time >= start && time < end
+        : time >= start || time < end;
+      const morning = toMinutes(state.settings.morningStart);
+      const afternoon = toMinutes(state.settings.afternoonStart || '13:00');
+      const evening = toMinutes(state.settings.eveningStart);
+      if (inInterval(current, morning, afternoon)) selected = 'morning';
+      else if (inInterval(current, afternoon, evening)) selected = 'afternoon';
+      else selected = 'evening';
     }
     document.documentElement.dataset.theme = selected;
     const toggle = $('#theme-toggle');
     if (toggle) {
-      toggle.textContent = selected === 'morning' ? '☼' : '☾';
-      toggle.title = 'Current appearance: ' + selected + '. Open settings to change automatic switching.';
+      const icons = { morning: '☼', afternoon: '◒', evening: '☾' };
+      toggle.textContent = icons[selected] || '◐';
+      toggle.title = 'Current appearance: ' + selected + '. Click to cycle themes or open settings for automatic switching.';
     }
   }
 
@@ -238,6 +246,9 @@
           confirmPassword: data.get('confirmPassword'),
           settings: {
             theme: data.get('theme'),
+            morningStart: data.get('morningStart'),
+            afternoonStart: data.get('afternoonStart'),
+            eveningStart: data.get('eveningStart'),
             sessionTimeoutMinutes: Number(data.get('sessionTimeoutMinutes')),
             workspacePath: data.get('workspacePath'),
           },
@@ -1302,7 +1313,7 @@
     const item = settings.settings;
     pageContent.innerHTML = pageHeader('13 / PREFERENCES', 'Settings & account', 'Manage your local owner profile, workspace folder, appearance and session security.')
       + '<section class="content-grid"><div class="stack">'
-      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately and are restored when the Control Center restarts. If the selected folder is moved or removed, FORGE falls back to the launch directory.</p></form>'
+      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / afternoon / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="afternoon" ' + (item.theme === 'afternoon' ? 'selected' : '') + '>Afternoon</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>AFTERNOON START<input name="afternoonStart" type="time" value="' + escapeHtml(item.afternoonStart || '13:00') + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately and are restored when the Control Center restarts. If the selected folder is moved or removed, FORGE falls back to the launch directory.</p></form>'
       + '</div><div class="stack">'
       + '<form id="profile-form" class="panel settings-form"><div class="eyebrow">SIGNED-IN PROFILE</div><h2>Local owner account</h2><div class="account-card"><span class="account-avatar">' + escapeHtml((profile.user.displayName || 'F').slice(0, 1).toUpperCase()) + '</span><div><strong>' + escapeHtml(profile.user.displayName) + '</strong><small>@' + escapeHtml(profile.user.username) + ' · OWNER</small></div></div><label>DISPLAY NAME<input name="displayName" value="' + escapeHtml(profile.user.displayName) + '" maxlength="80" required></label><button class="button button-secondary" type="submit">SAVE PROFILE</button><div class="info-table"><div><small>ACCOUNT CREATED</small><strong>' + escapeHtml(formatDate(profile.user.createdAt)) + '</strong></div><div><small>SESSION STARTED</small><strong>' + escapeHtml(formatDate(profile.user.sessionStartedAt)) + '</strong></div></div></form>'
       + '<form id="password-form" class="panel settings-form"><div class="eyebrow">ACCOUNT SECURITY</div><h2>Change password</h2><label>CURRENT PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>NEW PASSWORD<input name="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><button class="button button-secondary" type="submit">UPDATE PASSWORD</button><small class="muted">Changing the password revokes all current local sessions. Sign in again with the new password.</small></form>'
@@ -1324,6 +1335,7 @@
           theme: data.get('theme'),
           sessionTimeoutMinutes: Number(data.get('sessionTimeoutMinutes')),
           morningStart: data.get('morningStart'),
+          afternoonStart: data.get('afternoonStart'),
           eveningStart: data.get('eveningStart'),
         },
       });
@@ -1607,7 +1619,9 @@
   $('#refresh-page').addEventListener('click', refreshPage);
   $('#theme-toggle').addEventListener('click', async () => {
     if (!state.settings) return;
-    state.settings.theme = document.documentElement.dataset.theme === 'morning' ? 'evening' : 'morning';
+    const cycle = ['morning', 'afternoon', 'evening'];
+    const current = document.documentElement.dataset.theme;
+    state.settings.theme = cycle[(cycle.indexOf(current) + 1) % cycle.length];
     try {
       const result = await api('/api/settings', {
         method: 'PUT',

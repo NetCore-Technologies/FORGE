@@ -26,7 +26,7 @@ On first boot, create the local owner account. Setup asks for:
 - Display name and username.
 - The project workspace directory.
 - A password and confirmation.
-- Morning/evening/automatic theme preference.
+- Morning/afternoon/evening appearance preference and local switch times.
 - Session idle timeout.
 
 The password is derived with Node.js scrypt using a random per-account salt. The password is never written as plaintext. Account and preference JSON files are stored outside the project in the platform's user configuration directory:
@@ -54,7 +54,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Guardrails** edits the local allow/deny policy and evaluates a tool decision. An explicit deny takes precedence over allow.
 - **Activity** shows local evidence and event history.
 - **AI assistant** optionally connects to Ollama at 127.0.0.1:11434. Prompts are sent only to that loopback service. Model responses are advisory and never execute commands or apply changes by themselves.
-- **CLI commands** shows examples for the same CLI/engine.
+- **CLI commands** provides a live allowlisted runner backed by FORGE's own CLI entry point. It invokes structured arguments without a browser-supplied shell string; engine execution requires explicit confirmation.
 - **Python SDK** documents the standard-library Python client.
 - **Installations** presents user-level installers and the current signed APT archive state.
 - **Settings** controls the workspace path, theme schedule, session timeout and local password.
@@ -75,7 +75,7 @@ The workspace path is user-selected local state. The file explorer hides environ
 
 ## Theme schedule
 
-The auto theme selects the morning theme at the configured morning start and the evening theme at the configured evening start, using the browser's local time. Both times use 24-hour HH:MM format. Morning and evening can also be pinned regardless of time.
+The auto theme follows three configurable phases using the browser's local time: morning, afternoon and evening. The default transitions are 07:00, 13:00 and 18:00. Each phase can be pinned manually, and the header appearance control cycles through all three palettes. The settings are persisted in the local owner profile; an older settings file without an afternoon time automatically receives the 13:00 default.
 
 ## Project execution and approval
 

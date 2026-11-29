@@ -977,7 +977,7 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/settings' && method === 'PUT') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['theme', 'morningStart', 'eveningStart', 'sessionTimeoutMinutes', 'workspacePath']);
+        const allowed = new Set(['theme', 'morningStart', 'afternoonStart', 'eveningStart', 'sessionTimeoutMinutes', 'workspacePath']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported setting(s): ' + unexpected.join(', '));
         const current = auth.getSettings();
