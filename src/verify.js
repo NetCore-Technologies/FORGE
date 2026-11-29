@@ -354,13 +354,16 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
   if (!Array.isArray(steps) || steps.length > 500) {
     throw new TypeError('steps must be an array containing no more than 500 checks');
   }
-  const hasDependencies = steps.some((step) => Array.isArray(step?.dependsOn) && step.dependsOn.length > 0);
+  const hasDependencies = steps.some((step) => (
+    (Array.isArray(step?.dependsOn) && step.dependsOn.length > 0) || step?.condition !== undefined
+  ));
   const nameToIndex = new Map();
   if (hasDependencies) {
     for (let index = 0; index < steps.length; index += 1) {
       const name = steps[index]?.name;
-      if (typeof name !== 'string' || !name || nameToIndex.has(name)) {
-        throw new TypeError('Dependency-aware checks must have unique, non-empty names.');
+      if (typeof name !== 'string' || !name.trim() || name.length > 160
+        || /[\\u0000-\\u001f]/.test(name) || nameToIndex.has(name)) {
+        throw new TypeError('Dependency-aware checks must have unique, valid names.');
       }
       nameToIndex.set(name, index);
     }
@@ -368,12 +371,22 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     const dependencies = new Map();
     for (const step of steps) {
       const names = step.dependsOn === undefined ? [] : step.dependsOn;
-      if (!Array.isArray(names) || names.length > 100
+      if (!Array.isArray(names) || names.length > 50
         || names.some((name) => typeof name !== 'string' || !nameToIndex.has(name))
-        || new Set(names).size !== names.length) {
-        throw new TypeError('Each dependsOn entry must reference a unique check in this plan.');
+        || new Set(names).size !== names.length || names.includes(step.name)) {
+        throw new TypeError('Each dependsOn entry must reference up to 50 unique, other checks in this plan.');
       }
       dependencies.set(step.name, names);
+      if (step.condition !== undefined) {
+        const condition = step.condition;
+        if (!condition || typeof condition !== 'object' || Array.isArray(condition)
+          || Object.keys(condition).some((key) => !['check', 'status'].includes(key))
+          || typeof condition.check !== 'string'
+          || !names.includes(condition.check)
+          || !['passed', 'failed', 'error', 'skipped', 'cancelled'].includes(condition.status)) {
+          throw new TypeError('A conditional check must reference one dependency and a supported terminal status.');
+        }
+      }
     }
     const ordered = new Set();
     while (unresolved.size) {
@@ -427,12 +440,22 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       skip(index, 'condition', step.skipReason);
       return;
     }
-    const failedDependency = (step.dependsOn || []).find((name) => (
-      results[nameToIndex.get(name)]?.status !== 'passed'
-    ));
-    if (failedDependency) {
-      skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
-      return;
+    if (step.condition) {
+      const actual = results[nameToIndex.get(step.condition.check)]?.status;
+      if (actual !== step.condition.status) {
+        skip(index, 'condition',
+          'Skipped because ' + step.condition.check + ' finished as ' + actual
+          + '; the condition requires ' + step.condition.status + '.');
+        return;
+      }
+    } else {
+      const failedDependency = (step.dependsOn || []).find((name) => (
+        results[nameToIndex.get(name)]?.status !== 'passed'
+      ));
+      if (failedDependency) {
+        skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
+        return;
+      }
     }
     if (failFast && hasFailed) {
       skip(index, 'fail-fast');
