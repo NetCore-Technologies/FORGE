@@ -622,7 +622,8 @@
       const outcome = run.hookStages?.[phase];
       if (!hooks.length || outcome === 'passed' || outcome === 'not-configured') return 'complete';
       if (outcome === 'failed' || outcome === 'skipped') return 'failed';
-      return active ? 'running' : 'failed';
+      if (outcome === 'running') return 'running';
+      return active ? 'pending' : 'failed';
     };
     return stages.map(([id, name, icon]) => {
       let status = !run ? 'waiting' : 'pending';
