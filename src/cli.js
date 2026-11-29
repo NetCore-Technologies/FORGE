@@ -1505,7 +1505,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         });
         const result = await runExecutionEngine({
           projectRoot,
-          profile: 'saved:' + saved.name,
+          profile: saved.profile,
           timeoutSeconds: saved.timeoutSeconds,
           retries: saved.retries,
           concurrency: saved.concurrency || 1,
