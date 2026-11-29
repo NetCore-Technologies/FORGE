@@ -42,7 +42,7 @@ test('compatibility contract matches package engines, CI matrix, installers, pac
 
 test('compatibility contract rejects runtime version drift and incomplete CI coverage', () => {
   const input = evidence();
-  const changedRuntime = structuredClone(matrix);
+  const changedRuntime = JSON.parse(JSON.stringify(matrix));
   changedRuntime.runtime.minimumNodeVersion = '20.0.0';
   assert.ok(inspectCompatibilityMatrix(changedRuntime, input)
     .some((message) => message.includes('runtime minimum must remain Node.js 22.14.0')));
