@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createGuiServer } from '../src/gui.js';
+
+function fixture(script) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-run-'));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    name: 'forge-gui-run-fixture',
+    version: '1.0.0',
+    scripts: { test: script },
+  }));
+  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+
+async function withServer(projectRoot, callback) {
+  const server = createGuiServer(projectRoot);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  const origin = 'http://127.0.0.1:' + address.port;
+  try {
+    await callback({ origin });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function waitForRun(origin, id, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const response = await fetch(origin + '/api/verification-runs/' + id, { cache: 'no-store' });
+    assert.equal(response.status, 200);
+    const { run } = await response.json();
+    if (['passed', 'failed', 'cancelled', 'error'].includes(run.status)) return run;
+    await delay(50);
+  }
+  throw new Error('Verification run did not finish before the test deadline.');
+}
+
+test('Control Center runs project checks and stores correlated evidence without command output', async () => {
+  const f = fixture('node -e "process.exit(0)"');
+  try {
+    await withServer(f.root, async ({ origin }) => {
+      const response = await fetch(origin + '/api/verification-runs', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30, retries: 0 }),
+      });
+      assert.equal(response.status, 202);
+      const { run: accepted } = await response.json();
+      assert.equal(accepted.status, 'queued');
+      assert.equal(accepted.total, 1);
+      const completed = await waitForRun(origin, accepted.id);
+      assert.equal(completed.status, 'passed');
+      assert.equal(completed.checks[0].name, 'node:test');
+      assert.equal(completed.checks[0].status, 'passed');
+      assert.equal(Object.hasOwn(completed.checks[0], 'output'), false);
+      assert.equal(completed.evidenceSaved, true);
+      const events = readFileSync(path.join(f.root, '.forge', 'events.jsonl'), 'utf8')
+        .trim().split(/\\r?\\n/).map((line) => JSON.parse(line));
+      assert.equal(events.length, 1);
+      assert.equal(events[0].type, 'verification');
+      assert.equal(events[0].status, 'passed');
+      assert.equal(events[0].correlationId, accepted.id);
+      const overview = await (await fetch(origin + '/api/overview')).json();
+      assert.equal(overview.verification.status, 'passed');
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Control Center rejects cross-origin, origin-less and non-JSON execution requests', async () => {
+  const f = fixture('node -e "process.exit(0)"');
+  try {
+    await withServer(f.root, async ({ origin }) => {
+      const payload = JSON.stringify({ profile: 'quick' });
+      const withoutOrigin = await fetch(origin + '/api/verification-runs', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload,
+      });
+      assert.equal(withoutOrigin.status, 403);
+      const crossOrigin = await fetch(origin + '/api/verification-runs', {
+        method: 'POST',
+        headers: { Origin: 'https://attacker.example', 'Content-Type': 'application/json' },
+        body: payload,
+      });
+      assert.equal(crossOrigin.status, 403);
+      const nonJson = await fetch(origin + '/api/verification-runs', {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'text/plain' }, body: payload,
+      });
+      assert.equal(nonJson.status, 415);
+      const invalid = await fetch(origin + '/api/verification-runs', {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: 'unbounded', shell: 'arbitrary command' }),
+      });
+      assert.equal(invalid.status, 400);
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Control Center prevents concurrent runs and cancels the active child process', async () => {
+  const f = fixture('node -e "setTimeout(() => process.exit(0), 10000)"');
+  try {
+    await withServer(f.root, async ({ origin }) => {
+      const headers = { Origin: origin, 'Content-Type': 'application/json' };
+      const start = await fetch(origin + '/api/verification-runs', {
+        method: 'POST', headers, body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30 }),
+      });
+      assert.equal(start.status, 202);
+      const { run } = await start.json();
+      const duplicate = await fetch(origin + '/api/verification-runs', {
+        method: 'POST', headers, body: JSON.stringify({ profile: 'quick' }),
+      });
+      assert.equal(duplicate.status, 409);
+      const cancel = await fetch(origin + '/api/verification-runs/' + run.id + '/cancel', {
+        method: 'POST', headers,
+      });
+      assert.equal(cancel.status, 202);
+      const completed = await waitForRun(origin, run.id);
+      assert.equal(completed.status, 'cancelled');
+      assert.equal(completed.checks[0].status, 'cancelled');
+    });
+  } finally {
+    f.cleanup();
+  }
+});
