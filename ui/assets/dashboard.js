@@ -223,10 +223,81 @@
     }
   }
 
+  function setSetupStep(index) {
+    const form = $('#setup-form');
+    const panels = [...form.querySelectorAll('[data-onboarding-step]')];
+    const labels = ['Your profile', 'Choose your workspace', 'Protect your account', 'Make it yours'];
+    const safeIndex = Math.max(0, Math.min(panels.length - 1, index));
+    form.dataset.onboardingStep = String(safeIndex);
+    panels.forEach((panel, panelIndex) => {
+      panel.hidden = panelIndex !== safeIndex;
+    });
+    $('#setup-step-index').textContent = 'STEP ' + String(safeIndex + 1).padStart(2, '0') + ' / 04';
+    $('#setup-step-title').textContent = labels[safeIndex];
+    const progress = $('#setup-step-progress');
+    progress.style.width = ((safeIndex + 1) * 25) + '%';
+    progress.parentElement.setAttribute('aria-valuenow', String(safeIndex + 1));
+    const markers = [...$('.onboarding-progress-labels').children];
+    markers.forEach((marker, markerIndex) => {
+      marker.classList.toggle('active', markerIndex <= safeIndex);
+      marker.setAttribute('aria-current', markerIndex === safeIndex ? 'step' : 'false');
+    });
+    const first = panels[safeIndex].querySelector('input,select,button');
+    if (first && first.matches('input,select')) first.focus({ preventScroll: true });
+  }
+
+  function validateSetupStep(index) {
+    const panel = $('#setup-form').querySelector('[data-onboarding-step="' + index + '"]');
+    const fields = [...panel.querySelectorAll('input,select,textarea')];
+    const invalid = fields.find((field) => !field.checkValidity());
+    if (invalid) {
+      invalid.reportValidity();
+      invalid.focus();
+      return false;
+    }
+    const values = new FormData($('#setup-form'));
+    const message = $('#auth-message');
+    if (index === 2 && values.get('password') !== values.get('confirmPassword')) {
+      message.hidden = false;
+      message.textContent = 'Password confirmation does not match.';
+      $('#setup-form [name="confirmPassword"]').focus();
+      return false;
+    }
+    if (index === 3) {
+      const times = ['morningStart', 'afternoonStart', 'eveningStart'].map((name) => values.get(name));
+      if (new Set(times).size !== times.length) {
+        message.hidden = false;
+        message.textContent = 'Choose a different start time for morning, afternoon and evening.';
+        $('#setup-form [name="afternoonStart"]').focus();
+        return false;
+      }
+    }
+    message.hidden = true;
+    message.textContent = '';
+    return true;
+  }
+
+  function moveSetupStep(direction) {
+    const form = $('#setup-form');
+    const current = Number(form.dataset.onboardingStep || 0);
+    if (direction > 0 && !validateSetupStep(current)) return;
+    setSetupStep(current + direction);
+    $('#auth-message').hidden = true;
+  }
+
   async function setupAccount(event) {
     event.preventDefault();
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) throw new Error('Credential form is unavailable.');
+    const currentStep = Number(form.dataset.onboardingStep || 0);
+    if (currentStep !== 3) {
+      moveSetupStep(1);
+      return;
+    }
+    if (!validateSetupStep(3) || !validateSetupStep(2)) {
+      setSetupStep(2);
+      return;
+    }
     const data = new FormData(form);
     const password = String(data.get('password') || '');
     if (password !== String(data.get('confirmPassword') || '')) {
@@ -1614,6 +1685,17 @@
     void renderCurrentPage();
   });
   $('#setup-form').addEventListener('submit', setupAccount);
+  $('#setup-form').addEventListener('click', (event) => {
+    const next = event.target.closest('[data-onboarding-next]');
+    const back = event.target.closest('[data-onboarding-back]');
+    if (next) {
+      event.preventDefault();
+      moveSetupStep(1);
+    } else if (back) {
+      event.preventDefault();
+      moveSetupStep(-1);
+    }
+  });
   $('#login-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', signOut);
   $('#refresh-page').addEventListener('click', refreshPage);

@@ -21,30 +21,49 @@
     <div class="auth-card">
       <div class="eyebrow"><span class="live-dot"></span> LOCAL-FIRST / PRIVATE WORKSPACE</div>
       <section id="setup-view" hidden>
-        <p class="step-label">FIRST BOOT · 01 / YOUR WORKSPACE</p>
-        <h1>Make this space<br><span>yours.</span></h1>
-        <p class="auth-intro">Create your local owner account and set up the Control Center. Your account and session data stay on this machine.</p>
-        <form id="setup-form" class="auth-form">
-          <div class="form-grid">
-            <label>DISPLAY NAME<input name="displayName" maxlength="80" autocomplete="name" placeholder="Your name" required></label>
-            <label>USERNAME<input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}" autocomplete="username" placeholder="forge-owner" required></label>
+        <p class="step-label">FIRST BOOT · GUIDED SETUP</p>
+        <h1>Set up your<br><span>workspace.</span></h1>
+        <p class="auth-intro">A quick local setup. Choose your identity, workspace, account security and Control Center preferences before opening FORGE.</p>
+        <form id="setup-form" class="auth-form" novalidate data-onboarding-step="0">
+          <div class="onboarding-progress">
+            <div class="onboarding-progress-head"><span id="setup-step-index">STEP 01 / 04</span><strong id="setup-step-title">Your profile</strong></div>
+            <div class="onboarding-progress-track" role="progressbar" aria-label="First-run setup progress" aria-valuemin="1" aria-valuemax="4" aria-valuenow="1"><i id="setup-step-progress" style="width:25%"></i></div>
+            <div class="onboarding-progress-labels"><span class="active">IDENTITY</span><span>WORKSPACE</span><span>SECURITY</span><span>PREFERENCES</span></div>
           </div>
-          <label>WORKSPACE FOLDER<span class="path-picker"><input name="workspacePath" id="setup-workspace" maxlength="1024" autocomplete="off" required><button id="setup-workspace-browse" type="button" class="button button-secondary">BROWSE…</button></span></label>
-          <div class="form-grid">
+          <section class="onboarding-step" data-onboarding-step="0">
+            <div class="onboarding-step-copy"><strong>Who are you?</strong><span>Set the name and local username shown in your Control Center.</span></div>
+            <div class="form-grid">
+              <label>DISPLAY NAME<input name="displayName" maxlength="80" autocomplete="name" placeholder="Your name" required></label>
+              <label>USERNAME<input name="username" minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,31}" autocomplete="username" placeholder="forge-owner" required></label>
+            </div>
+            <div class="onboarding-actions"><span>01 / 04</span><button class="button button-primary" type="button" data-onboarding-next>CONTINUE ↗</button></div>
+          </section>
+          <section class="onboarding-step" data-onboarding-step="1" hidden>
+            <div class="onboarding-step-copy"><strong>Choose your workspace</strong><span>This is the local project directory FORGE will inspect and execute against. You can change it later.</span></div>
+            <label>WORKSPACE FOLDER<span class="path-picker"><input name="workspacePath" id="setup-workspace" maxlength="1024" autocomplete="off" required><button id="setup-workspace-browse" type="button" class="button button-secondary">BROWSE…</button></span></label>
+            <div class="onboarding-actions"><button class="button button-quiet" type="button" data-onboarding-back>← BACK</button><span>02 / 04</span><button class="button button-primary" type="button" data-onboarding-next>CONTINUE ↗</button></div>
+          </section>
+          <section class="onboarding-step" data-onboarding-step="2" hidden>
+            <div class="onboarding-step-copy"><strong>Protect your account</strong><span>Create a strong local password. It is hashed with scrypt and never stored in plaintext.</span></div>
             <label>PASSWORD<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="At least 12 characters" required></label>
             <label>CONFIRM PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" placeholder="Repeat password" required></label>
-          </div>
-          <div class="form-grid">
-            <label>APPEARANCE<select name="theme"><option value="auto">Automatic · morning / afternoon / evening</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select></label>
-            <label>SESSION TIMEOUT<select name="sessionTimeoutMinutes"><option value="15">15 minutes idle</option><option value="30">30 minutes idle</option><option value="60" selected>1 hour idle</option><option value="120">2 hours idle</option><option value="240">4 hours idle</option><option value="720">12 hours idle</option></select></label>
-          </div>
-          <div class="form-grid theme-times">
-            <label>MORNING START<input name="morningStart" type="time" value="07:00" required></label>
-            <label>AFTERNOON START<input name="afternoonStart" type="time" value="13:00" required></label>
-            <label>EVENING START<input name="eveningStart" type="time" value="18:00" required></label>
-          </div>
-          <div class="auth-note"><strong>Local owner account</strong><span>Password is hashed with scrypt. The Control Center binds to loopback and expires inactive sessions.</span></div>
-          <button class="button button-primary button-wide" type="submit">CREATE LOCAL ACCOUNT <span>↗</span></button>
+            <div class="auth-note"><strong>LOCAL OWNER ACCOUNT</strong><span>FORGE binds to loopback, stores session tokens as digests and expires idle sessions.</span></div>
+            <div class="onboarding-actions"><button class="button button-quiet" type="button" data-onboarding-back>← BACK</button><span>03 / 04</span><button class="button button-primary" type="button" data-onboarding-next>CONTINUE ↗</button></div>
+          </section>
+          <section class="onboarding-step" data-onboarding-step="3" hidden>
+            <div class="onboarding-step-copy"><strong>Make it yours</strong><span>Set the visual schedule and how long an inactive local session may remain open.</span></div>
+            <div class="form-grid">
+              <label>APPEARANCE<select name="theme"><option value="auto">Automatic · morning / afternoon / evening</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="evening">Evening</option></select></label>
+              <label>SESSION TIMEOUT<select name="sessionTimeoutMinutes"><option value="15">15 minutes idle</option><option value="30">30 minutes idle</option><option value="60" selected>1 hour idle</option><option value="120">2 hours idle</option><option value="240">4 hours idle</option><option value="720">12 hours idle</option></select></label>
+            </div>
+            <div class="form-grid theme-times">
+              <label>MORNING START<input name="morningStart" type="time" value="07:00" required></label>
+              <label>AFTERNOON START<input name="afternoonStart" type="time" value="13:00" required></label>
+              <label>EVENING START<input name="eveningStart" type="time" value="18:00" required></label>
+            </div>
+            <div class="auth-note"><strong>YOUR DATA STAYS LOCAL</strong><span>Account preferences and encrypted credentials are saved in your private user configuration directory.</span></div>
+            <div class="onboarding-actions"><button class="button button-quiet" type="button" data-onboarding-back>← BACK</button><span>04 / 04</span><button class="button button-primary" type="submit">CREATE LOCAL ACCOUNT ↗</button></div>
+          </section>
         </form>
       </section>
       <section id="login-view" hidden>
