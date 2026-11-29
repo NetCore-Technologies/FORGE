@@ -25,7 +25,7 @@ import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
-import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan } from './engine/index.js';
+import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates } from './engine/index.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -69,6 +69,7 @@ Core commands:
   engine evaluate ID          Read the recorded quality-gate evaluation
   engine deploy --dry-run     Inspect release and signed APT publication readiness
   engine package --confirm    Build a verified local unsigned release candidate
+  engine candidates           List local candidate manifests and SHA-256 hashes
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -1445,6 +1446,24 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return trace.status === 'passed' || action === 'trace' ? 0 : 1;
       }
+      if (action === 'candidates') {
+        if (positionals.length) throw new Error('usage: forge engine candidates');
+        const candidates = listReleaseCandidates(projectRoot, 20);
+        if (flags.json) writeJson(io, { candidates });
+        else if (!candidates.length) io.stdout.write('No local release candidates have been built.\\n');
+        else {
+          io.stdout.write('FORGE local release candidates\\n');
+          for (const candidate of candidates) {
+            io.stdout.write('  ' + candidate.package.version + '  ' + candidate.candidateId + '  '
+              + candidate.generatedAt + '\\n');
+            for (const artifact of candidate.artifacts) {
+              io.stdout.write('    ' + artifact.name + '  SHA-256 ' + artifact.sha256 + '\\n');
+            }
+            io.stdout.write('    Signed: no · Published: no · ' + candidate.outputDirectory + '\\n');
+          }
+        }
+        return 0;
+      }
       if (action === 'package') {
         if (positionals.length > 1) throw new Error('usage: forge engine package [directory] --confirm [--no-deb]');
         if (flags.confirm !== true) {
@@ -1489,7 +1508,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return plan.ready ? 0 : 1;
       }
-      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy|package>');
+      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy|package|candidates>');
     }
     if (command === 'credentials') return await runCredentials(positionals, flags, projectRoot, io, overrides);
     if (command === 'files') {
