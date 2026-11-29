@@ -1,5 +1,5 @@
 import {
-  existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +24,7 @@ if (process.platform === 'win32') {
     if (!info.isSymbolicLink()) {
       throw new Error(launcher + ' already exists and is not a symbolic link; it was left untouched.');
     }
-    const current = path.resolve(binDirectory, readFileSyncLink(launcher));
+    const current = path.resolve(binDirectory, readlinkSync(launcher));
     if (current !== target) {
       throw new Error(launcher + ' points to a different target; remove it manually before relinking.');
     }
@@ -46,8 +46,4 @@ if (process.platform === 'win32') {
   process.stdout.write('User command: ' + launcher + '\n');
   process.stdout.write('For this terminal, run: export PATH="$HOME/.local/bin:$PATH"\n');
   process.stdout.write('Then run: forge --help\n');
-}
-
-function readFileSyncLink(file) {
-  return import.meta.resolve ? fileURLToPath(new URL(path.relative(root, file), import.meta.url)) : file;
 }
