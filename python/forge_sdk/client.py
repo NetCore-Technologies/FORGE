@@ -42,10 +42,9 @@ def _validate_execution_options(
             or not name
             or name != name.strip()
             or len(name) > 128
-            or "," in name
-            or any(character.isspace() for character in name)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,127}", name)
         ):
-            raise ValueError("each selected check must be a non-empty name of at most 128 characters.")
+            raise ValueError("each selected check must be a safe discovered identifier of at most 128 characters.")
         if name in normalized:
             raise ValueError("selected check names must be unique.")
         normalized.append(name)
