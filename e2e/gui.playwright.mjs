@@ -199,6 +199,13 @@ try {
   }
 
 
+  // GitHub status is fetched only on explicit refresh and degrades cleanly without an origin.
+  await page.locator('a[data-route="/deployments"]').first().click();
+  await page.waitForURL('**/deployments');
+  await page.locator('[data-action="refresh-github-deployments"]').click();
+  await page.getByText('GitHub deployment history unavailable', { exact: false }).waitFor();
+  await page.getByText('No recent workflow runs', { exact: false }).waitFor();
+
   // A saved profile can be created, edited, executed with its worker limit,
   // and deleted through the real authenticated multi-page Control Center.
   await page.locator('a[data-route="/profiles"]').first().click();
