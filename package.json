@@ -9,6 +9,8 @@
   "files": [
     "bin/",
     "src/",
+    "ui/",
+    "installers/",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -47,7 +49,12 @@
     "compatibility:matrix": "node scripts/compatibility-matrix.js",
     "check:compatibility": "node scripts/compatibility-matrix.js --check",
     "verify:archive": "node scripts/verify-cross-platform-archive.js",
-    "promote:container-digest": "node scripts/promote-container-digest.js"
+    "promote:container-digest": "node scripts/promote-container-digest.js",
+    "dev": "node ui/dev.js",
+    "start": "node bin/forge.js gui",
+    "link:cli": "node scripts/link-cli.js",
+    "engine:plan": "node bin/forge.js engine plan",
+    "engine:run": "node bin/forge.js engine run"
   },
   "keywords": [
     "developer-tools",

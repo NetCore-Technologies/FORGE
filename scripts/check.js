@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 const root = process.cwd();
-const roots = ['bin', 'src', 'scripts', 'test'];
+const roots = ['bin', 'src', 'scripts', 'test', 'ui'];
 const files = [];
 function walk(directory) {
   for (const entry of readdirSync(directory)) {
