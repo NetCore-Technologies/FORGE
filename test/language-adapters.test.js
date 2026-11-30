@@ -20,12 +20,14 @@ function fixture() {
 
 test('backend registry exposes stable language identities and native manifests', () => {
   const catalog = listVerificationBackends();
-  assert.deepEqual(catalog.map((item) => item.id), ['python', 'go', 'rust', 'java']);
+  assert.deepEqual(catalog.map((item) => item.id), ['python', 'go', 'rust', 'java', 'node']);
   assert.ok(catalog.find((item) => item.id === 'python').manifests.includes('pyproject.toml'));
   assert.ok(catalog.find((item) => item.id === 'python').checks.includes('unittest'));
   assert.ok(catalog.find((item) => item.id === 'go').manifests.includes('go.mod'));
   assert.ok(catalog.find((item) => item.id === 'rust').manifests.includes('Cargo.toml'));
   assert.ok(catalog.find((item) => item.id === 'java').manifests.includes('pom.xml'));
+  assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('package.json'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('test'));
 });
 
 test('Python backend detects source tests and release-configured static analysis', (t) => {
@@ -77,6 +79,39 @@ test('Python backend detects unittest.TestCase suites separately from pytest tes
       'python:syntax', 'python:tests', 'python:unittest',
     ]);
     assert.deepEqual(standard[2].args, ['-m', 'unittest', 'discover', '-v']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend discovers built-in tests without duplicating a declared package test script', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-node-fixture',
+      version: '1.0.0',
+      type: 'module',
+    }));
+    mkdirSync(path.join(f.root, 'test'), { recursive: true });
+    mkdirSync(path.join(f.root, 'node_modules', 'ignored'), { recursive: true });
+    writeFileSync(path.join(f.root, 'test', 'math.test.mjs'), [
+      "import test from 'node:test';",
+      "import assert from 'node:assert/strict';",
+      "test('adds numbers', () => assert.equal(2 + 2, 4));",
+      '',
+    ].join('\\n'));
+    writeFileSync(path.join(f.root, 'node_modules', 'ignored', 'vendor.test.js'), 'throw new Error("must not run");\\n');
+    const checks = createLanguageVerificationChecks(f.root, { profile: 'quick' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:test']);
+    assert.equal(checks[0].command, process.execPath);
+    assert.deepEqual(checks[0].args, ['--test', path.join('test', 'math.test.mjs')]);
+
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-node-script-fixture',
+      version: '1.0.0',
+      scripts: { test: 'node --test' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, { profile: 'quick' }), []);
   } finally {
     f.cleanup();
   }

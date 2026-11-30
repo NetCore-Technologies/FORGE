@@ -13,8 +13,9 @@ The adapters are deliberately local and conservative. They do not install compil
 | Rust | `Cargo.toml` | `cargo test --all-targets` | Tests and `cargo fmt --check` | Standard checks plus Clippy with warnings denied |
 | Java / Maven | `pom.xml` | `mvn -B verify` or `mvnw` | Same project verification lifecycle | Same project verification lifecycle |
 | Java / Gradle | Gradle build or settings file | `gradle check` or `gradlew` | Same project check lifecycle | Same project check lifecycle |
+| Node.js | `package.json` without a declared `scripts.test`, plus conventional Node test files | Node's built-in `node --test` runner | Same built-in test runner | Same built-in test runner |
 
-Java projects containing both Maven and Gradle manifests receive both corresponding checks. Windows projects use `mvnw.cmd` and `gradlew.bat` wrappers when present.
+Java projects containing both Maven and Gradle manifests receive both corresponding checks. Windows projects use `mvnw.cmd` and `gradlew.bat` wrappers when present. Node.js projects with a declared `scripts.test` keep their package-managed test command; FORGE only auto-discovers built-in tests when no test script is declared. Discovery is bounded to 200 files and skips dependency, build and cache directories.
 
 ## Adapter contract
 

@@ -2,6 +2,7 @@ import { createPythonChecks } from './python.js';
 import { createGoChecks } from './go.js';
 import { createRustChecks } from './rust.js';
 import { createJavaChecks } from './java.js';
+import { createNodeChecks } from './node.js';
 
 const ADAPTERS = Object.freeze([
   Object.freeze({
@@ -31,6 +32,13 @@ const ADAPTERS = Object.freeze([
     manifests: Object.freeze(['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts']),
     checks: Object.freeze(['maven', 'gradle']),
     createChecks: createJavaChecks,
+  }),
+  Object.freeze({
+    id: 'node',
+    name: 'Node.js',
+    manifests: Object.freeze(['package.json']),
+    checks: Object.freeze(['test']),
+    createChecks: createNodeChecks,
   }),
 ]);
 
