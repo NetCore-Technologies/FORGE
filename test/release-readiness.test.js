@@ -80,6 +80,17 @@ test('package inspection requires runtime assets and rejects an empty archive', 
   assert.ok(inspectPackageFiles([]).some((message) => message.includes('did not return')));
 });
 
+test('release asset provenance requires a verified archive before attestation and publishing', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  assert.ok(releaseAssets.includes('id-token: write'));
+  assert.ok(releaseAssets.includes('attestations: write'));
+  assert.ok(releaseAssets.indexOf('run: node scripts/verify-release-artifacts.js dist')
+    < releaseAssets.indexOf('uses: actions/attest-build-provenance@v3'));
+  assert.ok(releaseAssets.indexOf('uses: actions/attest-build-provenance@v3')
+    < releaseAssets.indexOf('uses: softprops/action-gh-release@v3.0.4'));
+});
+
 test('tag-based publishing workflows are disabled unless the explicit release switch is true', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
