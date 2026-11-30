@@ -168,10 +168,13 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   if (typeof npmPublish === 'string' && (!npmPublish.includes('id-token: write') || !npmPublish.includes('name: npm'))) {
     errors.push('npm publishing must use the protected npm environment and OIDC trusted publishing.');
   }
-  if (typeof releaseAssets === 'string') {
-    const releaseStart = releaseAssets.indexOf('  release:');
-    const releaseJob = releaseStart >= 0 ? releaseAssets.slice(releaseStart) : '';
-    if (!releaseJob.includes('permissions:\\n      contents: write\\n      id-token: write\\n      attestations: write')
+  if (typeof releaseAssets !== 'string' || !releaseAssets.trim()) {
+    errors.push('GitHub Release workflow is missing.');
+  } else {
+    const scopedReleaseJob = /  release:[\s\S]*?permissions:\r?\n      contents: write\r?\n      id-token: write\r?\n      attestations: write/.test(releaseAssets);
+    const releaseJobStart = releaseAssets.indexOf('  release:');
+    const releaseJob = releaseJobStart >= 0 ? releaseAssets.slice(releaseJobStart) : '';
+    if (!scopedReleaseJob
       || !releaseJob.includes('uses: actions/attest-build-provenance@v3')
       || !releaseJob.includes("subject-path: 'dist/*'")) {
       errors.push('GitHub release assets must be independently verified and receive scoped provenance attestations.');

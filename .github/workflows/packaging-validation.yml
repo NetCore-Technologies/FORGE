@@ -59,7 +59,7 @@ jobs:
       - name: Preserve candidate for inspection (no publication)
         uses: actions/upload-artifact@v6.0.0
         with:
-          name: forge-deb-apt-validation-\${{ github.sha }}
+          name: forge-deb-apt-validation-${{ github.sha }}
           path: |
             dist/forge_*.deb
             dist/apt/**
