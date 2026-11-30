@@ -24,6 +24,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Run complete quality and package checks
         run: npm run check
       - name: Install Debian repository tooling

@@ -125,10 +125,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run verify:approvals
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Run release quality and archive safety gates
         run: npm run check
       - name: Build npm archive
-        run: rm -rf -- dist && mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
+        run: rm -rf -- dist && mkdir -p dist && npm run build && npm pack --ignore-scripts --pack-destination dist
       - name: Build Debian package and portable installer assets
         env:
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}

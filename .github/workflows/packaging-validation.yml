@@ -39,6 +39,8 @@ jobs:
           echo "FORGE_APT_SIGNING_KEY_ID=$fingerprint" >> "$GITHUB_ENV"
       - name: Install Forge dependencies for release artifact validation
         run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Build npm archive, SPDX SBOM and checksum manifest
         run: |
           set -euo pipefail
