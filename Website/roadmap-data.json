@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 70,
+  "completedFeatures": 72,
   "domains": [
     {
       "number": 1,
@@ -591,7 +591,7 @@
         },
         {
           "id": 115,
-          "complete": false,
+          "complete": true,
           "title": "Python unittest adapter"
         },
         {
@@ -686,7 +686,7 @@
         },
         {
           "id": 134,
-          "complete": false,
+          "complete": true,
           "title": "Clippy lint adapter"
         },
         {
