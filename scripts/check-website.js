@@ -22,6 +22,18 @@ for (const page of required) {
     process.stderr.write(`Website/${page}.html is missing its shared page shell\n`);
     failed = true;
   }
+  if (page === 'roadmap') {
+    if (!html.includes('src="roadmap.js"')) {
+      process.stderr.write('Website/roadmap.html must load the feature-map explorer.\n');
+      failed = true;
+    }
+    for (const asset of ['roadmap.js', 'roadmap-data.json']) {
+      if (!existsSync(path.join(root, asset))) {
+        process.stderr.write('Missing roadmap explorer asset: Website/' + asset + '\n');
+        failed = true;
+      }
+    }
+  }
   const localLinks = [...html.matchAll(/href="([^"#][^":]*)"/g)].map((match) => match[1]);
   for (const href of localLinks) {
     if (/^(mailto:|tel:|javascript:)/i.test(href)) continue;
