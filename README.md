@@ -36,13 +36,14 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | --- | --- | --- |
 | `forge init` | Creates `.forge/config.json`, a default-deny policy and local JSONL event log. | Available in source |
 | `forge doctor` | Checks Node.js, Git, project manifests and FORGE config/policy validity. | Available in source |
+| `forge config migrate` | Upgrades legacy local configuration to schema v2 without losing project metadata. | Available in source |
 | `forge inspect .` | Audits open-source repository readiness without executing project scripts or making network calls. | Available in source |
 | `forge gui` | Starts the read-only local Control Center on loopback with project health, policy metadata and local activity. | Available in source |
 | `forge verify . --profile standard` | Runs language-aware quality plans for Node.js, Python, Go and Rust projects. | Available in source |
 | `forge guard explain --tool NAME` | Explains the matching policy rule and decision without mutating policy. | Available in source |
 | `forge guard check --tool NAME` | Evaluates a tool name against explicit allow/deny lists; deny takes precedence. | Available in source |
 | `forge hooks verify FILE` | Verifies a raw webhook payload using HMAC-SHA256 and an environment-provided secret. | Available in source |
-| `forge trace list` | Displays recent local verification, guard and webhook events. | Available in source |
+| `forge trace list` | Filters and exports correlated verification, guard and webhook evidence as table, JSON or CSV. | Available in source |
 
 The CLI is intentionally dependency-free at runtime. It requires Node.js 22.14 or later.
 
