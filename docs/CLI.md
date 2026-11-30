@@ -156,6 +156,22 @@ forge config show
 forge doctor
 ```
 
+## Verification process environment
+
+FORGE does not pass the entire parent process environment to verification subprocesses. By default, it inherits only a small OS/tooling baseline needed to locate tools and run local checks: `PATH`, home and temporary-directory variables, the Windows command environment where applicable, locale/timezone, terminal colour settings and `CI`.
+
+Add project-specific variable names to the version-2 workspace configuration. The CLI accepts a comma-separated list; use `none` to clear additional entries:
+
+~~~bash
+forge config set verification.environmentAllowlist DEPLOY_REGION,API_BASE_URL
+forge config show
+forge config set verification.environmentAllowlist none
+~~~
+
+Only variable names are stored in `.forge/config.json`. Values are copied from the FORGE process when a run starts and are never written to the workspace policy or environment snapshot. A project may explicitly allow a secret variable, but doing so gives every selected verification command access to that value. Keep the list minimal and review it before execution. Variables that can inject startup code or alter dynamic loading (including `NODE_OPTIONS`, `LD_PRELOAD`, `DYLD_*` and shell startup variables) are rejected even when explicitly requested.
+
+The Control Center exposes the same workspace policy under **Settings → Environment variable allowlist**. CLI, GUI, hooks and the execution engine use the same filtered environment. Captured output also redacts values of explicitly inherited variables whose names identify them as credentials or secrets.
+
 ## Deterministic environment snapshots
 
 Every inferred execution plan includes a deterministic runtime fingerprint covering the Node.js runtime, operating-system type and release, architecture, and a bounded inventory of environment-variable names. Execution traces record the same snapshot and expose its SHA-256 fingerprint in the run result and evidence record.

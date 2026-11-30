@@ -1065,6 +1065,24 @@
     const readyCount = plan.checks.filter((item) => item.status === 'ready' || item.status === 'configured').length;
     const candidateReady = candidatePlan.ready;
     const candidates = history.candidates || [];
+    const targetMatrix = (plan.targets || []).map((target) => {
+      const stateLabel = target.status === 'ready' ? 'READY'
+        : target.status === 'pending' ? 'AWAITING APPROVAL / CONFIGURATION' : 'BLOCKED';
+      const detailRows = [
+        ...target.blockers.map((gate) => ({ ...gate, state: 'blocked' })),
+        ...target.pending.map((gate) => ({ ...gate, state: 'pending' })),
+      ].map((gate) => '<div class="readiness-row"><span class="readiness-mark '
+        + (gate.state === 'blocked' ? 'bad' : 'warning') + '">' + (gate.state === 'blocked' ? '×' : '…')
+        + '</span><div><strong>' + escapeHtml(gate.label) + '</strong><small>' + escapeHtml(gate.detail)
+        + '</small></div>' + badge(gate.state, gate.state.toUpperCase()) + '</div>').join('');
+      return '<article class="target-readiness-card"><div class="target-readiness-heading"><div><strong>'
+        + escapeHtml(target.name) + '</strong><small>' + escapeHtml(target.description) + '</small></div>'
+        + badge(target.status, stateLabel) + '</div><div class="target-readiness-score"><strong>'
+        + target.readyGateCount + '/' + target.gateCount + '</strong><span>local gates ready</span></div>'
+        + (detailRows ? '<div class="readiness-list">' + detailRows + '</div>'
+          : '<p class="panel-copy">All local gates are ready; publication still requires the protected human approval workflow.</p>')
+        + '<small class="muted">PREFLIGHT ONLY · NO PUBLISH · HUMAN APPROVAL REQUIRED</small></article>';
+    }).join('');
     const candidateHistory = candidates.length ? '<div class="candidate-history">' + candidates.map((candidate) => {
       const live = state.candidateVerifications[candidate.candidateId];
       const verification = live?.verification || candidate.lastVerification || null;
@@ -1109,6 +1127,7 @@
         + '<span class="muted">Runs npm pack with lifecycle scripts disabled; builds a Debian package on Linux when available. No signing, tag, upload or publication is performed.</span></div>')
       + panel('Recent local candidates', 'ARTIFACT HISTORY', candidateHistory)
       + '</div><div class="stack">'
+      + panel('Deployment target matrix', 'TARGET-SCOPED PREFLIGHT / NO PUBLISH', '<div class="target-readiness-grid">' + (targetMatrix || emptyState('No target gates available', 'The deployment engine did not return any target profiles.')) + '</div>')
       + panel('Release gate status', 'CONFIGURATION / HUMAN APPROVAL', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' || item.status === 'configured' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'configured' ? '◇' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
       + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive remains disabled until a protected Pages deployment publishes the verified archive key fingerprint and SHA-256 pin.</p></div></div><p class="panel-copy">Local candidate builds never change public repository metadata or bypass the signing workflow.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>')
       + panel('Rollback & promotion', 'RELEASE SAFETY', '<p class="panel-copy">A local candidate is unsigned and unpublished. Final promotion requires the reviewed signed tag, checksum/SBOM/provenance verification, a protected release approval, and an approved APT Pages deployment.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>') + '</div></section>';
@@ -1930,7 +1949,9 @@
   }
 
   async function renderSettings() {
-    const [profile, settings, budget] = await Promise.all([api('/api/auth/me'), api('/api/settings'), api('/api/resource-budget')]);
+    const [profile, settings, budget, environmentPolicy] = await Promise.all([
+      api('/api/auth/me'), api('/api/settings'), api('/api/resource-budget'), api('/api/environment-policy'),
+    ]);
     state.settings = settings.settings;
     state.resourceBudget = budget.resourceBudget;
     applyTheme();
@@ -1939,10 +1960,31 @@
       + '<section class="content-grid"><div class="stack">'
       + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / afternoon / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="afternoon" ' + (item.theme === 'afternoon' ? 'selected' : '') + '>Afternoon</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>AFTERNOON START<input name="afternoonStart" type="time" value="' + escapeHtml(item.afternoonStart || '13:00') + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately and are restored when the Control Center restarts. If the selected folder is moved or removed, FORGE falls back to the launch directory.</p></form>'
       + '<form id="resource-budget-form" class="panel settings-form"><div class="eyebrow">PROJECT SAFETY LIMITS</div><h2>Execution resource budget</h2><p class="panel-copy">Caps apply to every execution launched for this workspace. Lower the limits to protect laptops and shared runners; the CLI, GUI and engine all enforce the same values. Run `forge init` once in a new workspace before saving project-level limits; existing configuration is preserved.</p><div class="form-grid"><label>MAX PARALLEL CHECKS<input name="maxConcurrency" type="number" min="1" max="8" value="' + state.resourceBudget.maxConcurrency + '" required></label><label>MAX CHECK TIMEOUT (SECONDS)<input name="maxCheckTimeoutSeconds" type="number" min="1" max="1800" value="' + state.resourceBudget.maxCheckTimeoutSeconds + '" required></label><label>MAX CAPTURED OUTPUT (BYTES)<input name="maxOutputBytes" type="number" min="1024" max="16777216" step="1024" value="' + state.resourceBudget.maxOutputBytes + '" required></label><label>MAX CHECKS PER RUN<input name="maxChecksPerRun" type="number" min="1" max="500" value="' + state.resourceBudget.maxChecksPerRun + '" required></label></div><button class="button button-secondary" type="submit">SAVE RESOURCE BUDGET ↗</button><p class="muted">Current caps: ' + state.resourceBudget.maxConcurrency + ' workers, ' + state.resourceBudget.maxCheckTimeoutSeconds + ' seconds per check, ' + state.resourceBudget.maxOutputBytes.toLocaleString() + ' bytes of captured output, ' + state.resourceBudget.maxChecksPerRun + ' checks per run.</p></form>'
+      + '<form id="environment-policy-form" class="panel settings-form"><div class="eyebrow">PROCESS ENVIRONMENT</div><h2>Environment variable allowlist</h2><p class="panel-copy">Verification commands receive a small OS/tooling baseline only. Add variable names this workspace needs, such as API_BASE_URL or DEPLOY_REGION. Values are read from the FORGE process at run time and are never saved in project configuration or traces. Explicitly allowlisted secrets will be visible to child processes.</p><label>ADDITIONAL VARIABLES<textarea name="allowlist" rows="5" maxlength="8192" placeholder="DEPLOY_REGION, API_BASE_URL">' + escapeHtml(environmentPolicy.allowlist.join(', ')) + '</textarea></label><small class="muted">Baseline inherited: ' + escapeHtml(environmentPolicy.baseline.join(', ')) + '. Dynamic-loader and shell startup variables are never inherited.</small><button class="button button-secondary" type="submit">SAVE ENVIRONMENT POLICY ↗</button></form>'
       + '</div><div class="stack">'
       + '<form id="profile-form" class="panel settings-form"><div class="eyebrow">SIGNED-IN PROFILE</div><h2>Local owner account</h2><div class="account-card"><span class="account-avatar">' + escapeHtml((profile.user.displayName || 'F').slice(0, 1).toUpperCase()) + '</span><div><strong>' + escapeHtml(profile.user.displayName) + '</strong><small>@' + escapeHtml(profile.user.username) + ' · OWNER</small></div></div><label>DISPLAY NAME<input name="displayName" value="' + escapeHtml(profile.user.displayName) + '" maxlength="80" required></label><button class="button button-secondary" type="submit">SAVE PROFILE</button><div class="info-table"><div><small>ACCOUNT CREATED</small><strong>' + escapeHtml(formatDate(profile.user.createdAt)) + '</strong></div><div><small>SESSION STARTED</small><strong>' + escapeHtml(formatDate(profile.user.sessionStartedAt)) + '</strong></div></div></form>'
       + '<form id="password-form" class="panel settings-form"><div class="eyebrow">ACCOUNT SECURITY</div><h2>Change password</h2><label>CURRENT PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>NEW PASSWORD<input name="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><button class="button button-secondary" type="submit">UPDATE PASSWORD</button><small class="muted">Changing the password revokes all current local sessions. Sign in again with the new password.</small></form>'
       + panel('Session controls', 'LOCAL AUTHENTICATION', '<p class="panel-copy">The browser session uses an HttpOnly, SameSite cookie. Sessions expire after the configured idle interval and are invalidated when the server restarts.</p><button class="button button-danger button-small" data-action="logout">SIGN OUT OF FORGE</button>') + '</div></section>';
+  }
+
+  async function saveEnvironmentPolicy(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Environment policy form is unavailable.');
+    const data = new FormData(form);
+    const raw = String(data.get('allowlist') || '');
+    const allowlist = raw.trim() ? raw.split(',').map((name) => name.trim()) : [];
+    const button = $('button[type="submit"]', form);
+    button.disabled = true;
+    try {
+      await api('/api/environment-policy', { method: 'PUT', body: { allowlist } });
+      notify('Workspace environment allowlist saved. New verification runs will use it.');
+      await renderSettings();
+    } catch (error) {
+      notify(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   async function saveResourceBudget(event) {
@@ -2255,6 +2297,8 @@
         await saveSettings(event);
       } else if (form.id === 'resource-budget-form') {
         await saveResourceBudget(event);
+      } else if (form.id === 'environment-policy-form') {
+        await saveEnvironmentPolicy(event);
       } else if (form.id === 'credential-unlock-form') {
         await unlockCredentialVault(event);
       } else if (form.id === 'credential-form') {

@@ -20,6 +20,10 @@ import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget, updateProjectResourceBudget } from './resource-budget.js';
+import {
+  DEFAULT_VERIFICATION_ENVIRONMENT, getProjectEnvironmentAllowlist,
+  updateProjectEnvironmentAllowlist,
+} from './execution-environment.js';
 import { applyVerificationManifest } from './engine/manifest.js';
 import { selectVerificationSteps } from './verification-manifest.js';
 
@@ -1061,6 +1065,39 @@ export function createGuiServer(projectRoot, options = {}) {
         const body = await readJsonRequest(request);
         const resourceBudget = updateProjectResourceBudget(root, body);
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ resourceBudget }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/environment-policy' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          allowlist: getProjectEnvironmentAllowlist(root),
+          baseline: DEFAULT_VERIFICATION_ENVIRONMENT,
+        }));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/environment-policy' && method === 'PUT') {
+      try {
+        const body = await readJsonRequest(request, 8192);
+        if (Object.keys(body).some((key) => key !== 'allowlist')) {
+          throw requestError(400, 'Only the environment variable allowlist may be changed here.');
+        }
+        const allowlist = updateProjectEnvironmentAllowlist(root, body.allowlist);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          allowlist,
+          baseline: DEFAULT_VERIFICATION_ENVIRONMENT,
+        }));
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;

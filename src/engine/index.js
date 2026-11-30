@@ -441,7 +441,16 @@ export function readExecutionTrace(projectRoot, traceId) {
     const completed = [...parsed].reverse().find((event) => event.type === 'engine.run.completed');
     return {
       traceId,
-      events: parsed,
+      events: parsed.map((event) => {
+        if (!['engine.approval.granted', 'verification.approval.granted'].includes(event.type)
+          || !event.data || typeof event.data !== 'object' || Array.isArray(event.data)) return event;
+        const attribution = {};
+        for (const key of ['approved', 'actor', 'method', 'scope', 'approvedAt', 'note']) {
+          const value = event.data[key];
+          if (typeof value === 'string' || typeof value === 'boolean') attribution[key] = value;
+        }
+        return { ...event, ...attribution, data: event.data };
+      }),
       evaluation: evaluationEvent ? evaluationEvent.data : null,
       startedAt: started ? started.timestamp : null,
       completedAt: completed ? completed.timestamp : null,
@@ -835,6 +844,63 @@ export function createDeploymentPlan(projectRoot) {
       detail: 'A human must approve the protected GitHub Release and Pages environments.',
     },
   ];
+  const byId = new Map(checks.map((check) => [check.id, check]));
+  const targetDefinitions = [
+    {
+      id: 'npm',
+      name: 'npm package registry',
+      description: 'Versioned npm archive, SBOM, vulnerability and licence review, malware scan and provenance.',
+      gates: ['manifest', 'runtime', 'release-pipeline', 'verification', 'git', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'approval'],
+    },
+    {
+      id: 'debian',
+      name: 'Debian package',
+      description: 'Local Debian package build followed by the same source, verification and artifact-security gates.',
+      gates: ['manifest', 'runtime', 'release-pipeline', 'verification', 'git', 'artifact-malware', 'approval'],
+    },
+    {
+      id: 'oci',
+      name: 'OCI container registry',
+      description: 'Immutable multi-architecture image digest with SBOM, provenance and protected publication approval.',
+      gates: ['manifest', 'runtime', 'verification', 'git', 'multi-architecture', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'approval'],
+    },
+    {
+      id: 'apt',
+      name: 'Signed APT repository',
+      description: 'Debian repository metadata and detached InRelease signature under protected Pages approval.',
+      gates: ['manifest', 'runtime', 'apt-pipeline', 'verification', 'git', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'apt-key', 'approval'],
+    },
+  ];
+  const targets = targetDefinitions.map((definition) => {
+    const gates = definition.gates.map((id) => byId.get(id) || {
+      id,
+      label: id,
+      status: 'blocked',
+      detail: 'Required deployment gate is not present in the workspace preflight.',
+    });
+    const blockers = gates.filter((gate) => gate.status === 'blocked');
+    const pending = gates.filter((gate) => gate.status === 'pending');
+    const ready = blockers.length === 0 && pending.length === 0
+      && gates.every((gate) => gate.status === 'ready' || gate.status === 'configured');
+    return {
+      id: definition.id,
+      name: definition.name,
+      description: definition.description,
+      mode: 'preflight-only',
+      publishPerformed: false,
+      signedRequired: definition.id !== 'debian',
+      humanApprovalRequired: true,
+      ready,
+      status: blockers.length ? 'blocked' : pending.length ? 'pending' : 'ready',
+      gateCount: gates.length,
+      readyGateCount: gates.filter((gate) => gate.status === 'ready' || gate.status === 'configured').length,
+      blockers,
+      pending,
+      gates,
+      nextAction: blockers[0]?.detail || pending[0]?.detail
+        || 'All local readiness gates pass; continue only through the protected, human-approved publication workflow.',
+    };
+  });
   return {
     schemaVersion: 1,
     mode: 'preflight-only',
@@ -842,7 +908,8 @@ export function createDeploymentPlan(projectRoot) {
     ready: checks.every((check) => check.status === 'ready'),
     releaseVersion: versionValid ? manifest.version : null,
     checks,
-    nextAction: 'Pass the blocked checks, configure the protected APT signing secret and key pins, then use the reviewed GitHub Release workflow.',
+    targets,
+    nextAction: 'Review each target gate, pass blocked checks, configure the protected APT signing pins, then use the approved publication workflow. This local preflight never publishes.',
   };
 }
 
