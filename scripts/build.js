@@ -66,7 +66,7 @@ export function buildGui({ projectRoot = process.cwd() } = {}) {
   }
   const root = path.resolve(projectRoot);
   const sourceRoot = path.join(root, 'ui');
-  const outputRoot = path.join(root, 'dist');
+  const outputRoot = path.join(root, 'build');
   const destination = path.join(outputRoot, 'ui');
 
   assertRealDirectory(sourceRoot, 'GUI source directory');
@@ -149,7 +149,7 @@ function run() {
     const bytes = manifest.files.reduce((total, file) => total + file.bytes, 0);
     process.stdout.write(
       'FORGE GUI build: ' + manifest.files.length + ' asset(s) · '
-      + bytes + ' bytes · dist/ui/asset-manifest.json\n',
+      + bytes + ' bytes · build/ui/asset-manifest.json\n',
     );
   } catch (cause) {
     process.stderr.write('FORGE GUI build failed: ' + cause.message + '\n');
