@@ -544,7 +544,7 @@ A polished, accessible desktop-first and responsive operational experience
 - [ ] **F0478 —** Saved dashboard layouts
 - [ ] **F0479 —** Custom metric tiles
 - [ ] **F0480 —** Role-aware dashboard navigation
-- [ ] **F0481 —** Keyboard-first command palette
+- [x] **F0481 —** Keyboard-first command palette
 - [ ] **F0482 —** Responsive compact navigation
 - [ ] **F0483 —** Mobile evidence inspection view
 - [ ] **F0484 —** Tablet operations layout
@@ -563,7 +563,7 @@ A polished, accessible desktop-first and responsive operational experience
 - [ ] **F0497 —** Printable operations summary
 - [ ] **F0498 —** Contextual command suggestions
 - [ ] **F0499 —** Inline policy explanation drawer
-- [ ] **F0500 —** Keyboard shortcut reference
+- [x] **F0500 —** Keyboard shortcut reference
 
 ### 11 · GUI workflow authoring and interaction
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 90,
+  "completedFeatures": 92,
   "domains": [
     {
       "number": 1,
@@ -2463,7 +2463,7 @@
         },
         {
           "id": 481,
-          "complete": false,
+          "complete": true,
           "title": "Keyboard-first command palette"
         },
         {
@@ -2558,7 +2558,7 @@
         },
         {
           "id": 500,
-          "complete": false,
+          "complete": true,
           "title": "Keyboard shortcut reference"
         }
       ]
