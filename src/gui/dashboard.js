@@ -70,6 +70,52 @@
       root.append(row);
     });
   }
+  function renderPlan(data) {
+    const root = el('plan-steps');
+    root.replaceChildren();
+    el('plan-summary').textContent = data.checks.length + ' check(s) · ' + data.profile + ' profile · dry-run only';
+    if (!data.checks.length) {
+      root.append(node('p', '', 'No checks are declared for this project profile.'));
+      return;
+    }
+    data.checks.forEach((step) => {
+      const row = node('div', 'plan-step');
+      const details = node('div', '');
+      details.append(node('span', '', step.name));
+      details.append(node('small', '', [step.command, ...step.args].join(' ')));
+      const copy = node('button', '', 'COPY');
+      copy.type = 'button';
+      copy.setAttribute('aria-label', 'Copy command for ' + step.name);
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText([step.command, ...step.args].join(' '));
+          notify('Verification command copied');
+        } catch {
+          notify('Clipboard unavailable; copy the command shown in the plan');
+        }
+      });
+      row.append(details, copy);
+      root.append(row);
+    });
+  }
+  async function previewPlan() {
+    const button = el('preview-plan');
+    button.disabled = true;
+    try {
+      const profile = el('plan-profile').value;
+      const response = await fetch('/api/plan?profile=' + encodeURIComponent(profile), {
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Verification plan request returned HTTP ' + response.status);
+      renderPlan(data);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not preview verification plan');
+    } finally {
+      button.disabled = false;
+    }
+  }
   async function refresh() {
     const button = el('refresh');
     button.disabled = true;
@@ -111,6 +157,8 @@
   el('refresh-checks').addEventListener('click', refresh);
   el('activity-filter').addEventListener('change', () => renderEvents(activityEvents));
   el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
+  el('preview-plan').addEventListener('click', previewPlan);
+  el('plan-profile').addEventListener('change', previewPlan);
   document.querySelectorAll('[data-copy]').forEach((button) => {
     button.addEventListener('click', async () => {
       try {
@@ -122,5 +170,6 @@
     });
   });
   refresh();
+  previewPlan();
   window.setInterval(refresh, 30000);
 })();
