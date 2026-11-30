@@ -599,6 +599,11 @@ function publicRun(run) {
     activeCheck: run.activeCheck,
     activeChecks: run.activeChecks || [],
     concurrency: run.concurrency || 1,
+    hooks: {
+      preVerification: (run.hooks?.preVerification || []).map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+      postVerification: (run.hooks?.postVerification || []).map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
+    },
+    hookStages: run.hookStages || {},
     checks,
     evidenceSaved: run.evidenceSaved,
     kind: run.kind || 'verification',
@@ -729,6 +734,10 @@ export function createGuiServer(projectRoot, options = {}) {
         traceId: run.id,
         source: run.source || 'control-center',
         onEvent: (event) => {
+          if (event.type === 'verification.hooks.phase.completed') {
+            run.hookStages = { ...(run.hookStages || {}), [event.phase]: event.outcome };
+            return;
+          }
           const check = run.checks.find((item) => item.name === event.name);
           if (!check) return;
           if (event.type === 'verification.check.started') {

@@ -75,6 +75,23 @@ export function serializeExecutionPlan(plan) {
       label: safeText(stage?.label, 120),
       mode: safeText(stage?.mode, 48),
     })),
+    totalHooks: Number.isSafeInteger(plan.totalHooks) ? plan.totalHooks : 0,
+    hooks: {
+      preVerification: Array.isArray(plan.hooks?.preVerification)
+        ? plan.hooks.preVerification.slice(0, 8).map((hook) => ({
+          name: safeText(hook?.name, 128),
+          scriptName: safeText(hook?.scriptName, 100),
+          command: sanitizeDiagnosticText(safeText(hook?.command, 128), 128),
+          args: Array.isArray(hook?.args) ? hook.args.slice(0, 8).map((arg) => sanitizeDiagnosticText(safeText(String(arg), 128), 128)) : [],
+        })) : [],
+      postVerification: Array.isArray(plan.hooks?.postVerification)
+        ? plan.hooks.postVerification.slice(0, 8).map((hook) => ({
+          name: safeText(hook?.name, 128),
+          scriptName: safeText(hook?.scriptName, 100),
+          command: sanitizeDiagnosticText(safeText(hook?.command, 128), 128),
+          args: Array.isArray(hook?.args) ? hook.args.slice(0, 8).map((arg) => sanitizeDiagnosticText(safeText(String(arg), 128), 128)) : [],
+        })) : [],
+    },
     checks: plan.checks.map((check) => ({
       name: safeText(check?.name, 128),
       adapter: safeText(check?.adapter, 64),

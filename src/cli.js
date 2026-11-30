@@ -715,7 +715,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     throw new Error('--retry-budget references unknown check(s): ' + unknownRetryBudgets.join(', ') + '. Available: ' + [...knownSteps].join(', '));
   }
   if (selectedSteps.length + hooks.total > resourceBudget.maxChecksPerRun) {
-    throw new Error('selected checks exceed this project\'s budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
+    throw new Error('selected checks exceed this project\'s budget of ' + resourceBudget.maxChecksPerRun + ' total steps.');
   }
   selectedSteps = selectedSteps.map((step) => ({
     ...step,
@@ -743,6 +743,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     if (flags.json) writeJson(io, result);
     else {
       io.stdout.write('FORGE verification plan · ' + plan.profile + ' · ' + concurrency + ' worker(s)\n');
+      for (const hook of [...result.hooks.preVerification, ...result.hooks.postVerification]) io.stdout.write('  HOOK  ' + hook.name + ' · ' + hook.command + ' ' + hook.args.join(' ') + '\n');
       for (const step of result.checks) io.stdout.write('  ' + step.name.padEnd(18) + ' ' + step.command + ' ' + step.args.join(' ') + ' · ' + Math.ceil(step.timeoutMs / 1000) + 's timeout\n');
       io.stdout.write('Dry run only: no project commands were started.\n');
     }

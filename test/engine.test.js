@@ -30,7 +30,7 @@ test('engine infers project-native checks and exposes explicit pipeline stages',
     assert.equal(plan.engine, 'FORGE Execution Engine');
     assert.equal(plan.concurrency, 3);
     assert.deepEqual(plan.stages.map((stage) => stage.id),
-      ['discover', 'infer', 'execute', 'evaluate', 'trace', 'deploy']);
+      ['discover', 'infer', 'pre-hooks', 'execute', 'post-hooks', 'evaluate', 'trace', 'deploy']);
     assert.deepEqual(plan.checks.map((step) => step.name), ['node:lint', 'node:test']);
     assert.ok(plan.checks.every((step) => step.timeoutMs === 20_000 && step.retryBudget === 1));
     assert.throws(() => inferExecutionPlan(f.root, { only: 'python:tests' }), /not in the inferred plan/);
@@ -85,6 +85,64 @@ test('execution engine runs real local processes, evaluates gates and persists a
     f.cleanup();
   }
 });
+
+
+test('execution engine runs pre and post package-script hooks in order and traces the lifecycle', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'engine-hook-fixture',
+      version: '1.0.0',
+      scripts: {
+        test: 'node -e "const fs=require(\'node:fs\');process.exit(fs.existsSync(\'pre.marker\')?0:1)"',
+        prepare: 'node -e "require(\'node:fs\').writeFileSync(\'pre.marker\',\'ready\')"',
+        cleanup: 'node -e "require(\'node:fs\').writeFileSync(\'post.marker\',\'done\')"',
+      },
+      forge: {
+        hooks: {
+          preVerification: ['prepare'],
+          postVerification: ['cleanup'],
+        },
+      },
+    }));
+    const result = await runExecutionEngine({
+      projectRoot: f.root,
+      profile: 'quick',
+      timeoutSeconds: 30,
+      retries: 0,
+      concurrency: 2,
+      source: 'hook-test',
+    });
+    assert.equal(result.status, 'passed', JSON.stringify(result));
+    assert.deepEqual(result.checks.map((check) => check.name), [
+      'hook:preVerification:prepare',
+      'node:test',
+      'hook:postVerification:cleanup',
+    ]);
+    assert.ok(result.checks.every((check) => check.status === 'passed'));
+    assert.equal(readFileSync(path.join(f.root, 'pre.marker'), 'utf8'), 'ready');
+    assert.equal(readFileSync(path.join(f.root, 'post.marker'), 'utf8'), 'done');
+    const trace = readExecutionTrace(f.root, result.traceId);
+    const completed = trace.events
+      .filter((event) => event.type === 'verification.check.completed')
+      .map((event) => event.data.name);
+    assert.deepEqual(completed, result.checks.map((check) => check.name));
+    const preStage = trace.events.findIndex((event) => (
+      event.type === 'engine.stage.completed' && event.data.stage === 'pre-hooks'
+    ));
+    const checkStarted = trace.events.findIndex((event) => (
+      event.type === 'verification.check.started' && event.data.name === 'node:test'
+    ));
+    const postStage = trace.events.findIndex((event) => (
+      event.type === 'engine.stage.completed' && event.data.stage === 'post-hooks'
+    ));
+    assert.ok(preStage >= 0 && preStage < checkStarted);
+    assert.ok(postStage > checkStarted);
+  } finally {
+    f.cleanup();
+  }
+});
+
 
 test('engine scoring distinguishes failed, skipped and empty evaluations', () => {
   const evaluation = evaluateExecution([
@@ -209,7 +267,7 @@ test('trace comparison identifies regressions improvements and added or removed 
   }
 });
 
-test('execution engine enforces project-specific worker, timeout and output budgets before spawning', () => {
+test('execution engine enforces project-specific worker, timeout and output budgets before spawning', async () => {
   const f = fixture();
   try {
     mkdirSync(path.join(f.root, '.forge'));
@@ -234,7 +292,7 @@ test('execution engine enforces project-specific worker, timeout and output budg
       () => inferExecutionPlan(f.root, { profile: 'quick', timeoutSeconds: 31 }),
       /resource budget of 30 seconds/,
     );
-    assert.throws(
+    await assert.rejects(
       () => runExecutionEngine({
         projectRoot: f.root,
         concurrency: 1,
