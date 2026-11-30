@@ -551,7 +551,142 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    const traceMatch = pathname.match(/^\\/api\\/traces\\/([0-9a-f-]{36})$/i);
+    const traceMatch = pathname.match(new RegExp('^/api/traces/([0-9a-f-]{36})
+    if (traceMatch && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const trace = readExecutionTrace(root, traceMatch[1]);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ trace }));
+      } catch (cause) {
+        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/plan' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(createDeploymentPlan(root)));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/verification-runs' && (method === 'GET' || method === 'HEAD')) {
+      const latest = [...runs.values()]
+        .sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
+        .slice(0, 10)
+        .map(publicRun);
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ runs: latest }));
+      return;
+    }
+    if (pathname === '/api/verification-runs' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'only']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
+        const configured = createGuiPlan(root, body);
+        const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
+        if (active) throw requestError(409, 'A verification run is already active (' + active.id + ').');
+        const id = randomUUID();
+        const run = {
+          id,
+          status: 'queued',
+          profile: configured.profile,
+          timeoutMs: configured.timeoutMs,
+          retries: configured.retries,
+          steps: configured.steps,
+          controller: new globalThis.AbortController(),
+          checks: configured.steps.map((step) => ({
+            name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
+          })),
+          activeCheck: null,
+          startedAt: null,
+          completedAt: null,
+          evidenceSaved: false,
+          traceId: id,
+          evaluation: null,
+        };
+        runs.set(id, run);
+        trimRunHistory();
+        send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+        Promise.resolve().then(() => { void executeRun(run); });
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    const cancelMatch = pathname.match(/^\/api\/verification-runs\/([0-9a-f-]{36})\/cancel$/i);
+    if (cancelMatch && method === 'POST') {
+      request.resume();
+      const run = runs.get(cancelMatch[1]);
+      if (!run) {
+        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'Verification run not found.' }));
+        return;
+      }
+      if (!ACTIVE_RUN_STATUSES.has(run.status)) {
+        send(response, method, 409, 'application/json; charset=utf-8', JSON.stringify({
+          error: 'Verification run has already finished.',
+          run: publicRun(run),
+        }));
+        return;
+      }
+      run.status = 'cancelling';
+      run.controller.abort(new Error('Verification cancelled from the FORGE Control Center.'));
+      send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      return;
+    }
+    const runMatch = pathname.match(/^\/api\/verification-runs\/([0-9a-f-]{36})$/i);
+    if (runMatch && (method === 'GET' || method === 'HEAD')) {
+      const run = runs.get(runMatch[1]);
+      if (!run) {
+        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'Verification run not found.' }));
+        return;
+      }
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      return;
+    }
+    if (method === 'POST') {
+      response.setHeader('Allow', 'GET, HEAD');
+      send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
+      return;
+    }
+    const file = FILES.get(pathname);
+    if (!file) {
+      send(response, method, 404, 'text/plain; charset=utf-8', 'Not found');
+      return;
+    }
+    try {
+      send(response, method, 200, file[1], readFileSync(path.join(GUI_ROOT, file[0])));
+    } catch {
+      send(response, method, 500, 'text/plain; charset=utf-8', 'FORGE dashboard assets are unavailable.');
+    }
+  });
+}
+
+export async function startGui({ projectRoot, port = 4820, stdout = process.stdout } = {}) {
+  const selectedPort = port === undefined || port === true ? 4820 : Number(port);
+  if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535) {
+    throw new Error('--port must be an integer from 0 to 65535');
+  }
+  const server = createGuiServer(projectRoot);
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(selectedPort, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  const url = 'http://127.0.0.1:' + address.port + '/';
+  stdout.write('FORGE Control Center: ' + url + '\n');
+  stdout.write('Local verification controls enabled · loopback only · review project commands before running · press Ctrl+C to stop\n');
+  return { server, url, port: address.port };
+}
+, 'i'));
     if (traceMatch && (method === 'GET' || method === 'HEAD')) {
       try {
         const trace = readExecutionTrace(root, traceMatch[1]);
