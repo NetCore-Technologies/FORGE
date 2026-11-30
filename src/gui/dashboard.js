@@ -310,5 +310,10 @@
   activateNavigation();
   refresh();
   previewPlan();
-  window.setInterval(refresh, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh();
+  });
+  window.setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 30000);
 })();
