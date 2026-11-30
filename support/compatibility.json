@@ -24,12 +24,12 @@
     "macos": {
       "id": "macos",
       "name": "macOS",
-      "supportLevel": "documented-not-ci-verified",
-      "runner": null,
-      "architecture": "Not yet verified by the project CI matrix",
+      "supportLevel": "static-ci-verified",
+      "runner": "macos-latest",
+      "architecture": "arm64 and x86_64",
       "installer": "POSIX source installer (scripts/install.sh)",
       "runtimeCiTested": false,
-      "notes": "The installation guide documents the Unix-like source installer for macOS, but no macOS-specific runner or runtime smoke test is currently configured."
+      "notes": "macOS CI validates JavaScript syntax, documentation, website assets, CLI entry points, npm package contents and POSIX installer syntax. This is static and CLI smoke coverage, not a native macOS application build."
     },
     "windows-x64": {
       "id": "windows-x64",

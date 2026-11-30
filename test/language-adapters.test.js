@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  createLanguageVerificationChecks,
+  listVerificationBackends,
+} from '../src/adapters/index.js';
+
+function fixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'forge-language-backends-'));
+  return {
+    root,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+test('backend registry exposes stable language identities and native manifests', () => {
+  const catalog = listVerificationBackends();
+  assert.deepEqual(catalog.map((item) => item.id), ['python', 'go', 'rust', 'java']);
+  assert.ok(catalog.find((item) => item.id === 'python').manifests.includes('pyproject.toml'));
+  assert.ok(catalog.find((item) => item.id === 'go').manifests.includes('go.mod'));
+  assert.ok(catalog.find((item) => item.id === 'rust').manifests.includes('Cargo.toml'));
+  assert.ok(catalog.find((item) => item.id === 'java').manifests.includes('pom.xml'));
+});
+
+test('Python backend detects source tests and release-configured static analysis', (t) => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-python-fixture"',
+      '[tool.ruff]',
+      'line-length = 100',
+      '[tool.mypy]',
+      'strict = true',
+      '',
+    ].join('\n'));
+    mkdirSync(path.join(f.root, 'tests'));
+    writeFileSync(path.join(f.root, 'tests', 'test_unit.py'), 'def test_ok(): assert True\n');
+    const steps = createLanguageVerificationChecks(f.root, {
+      profile: 'release',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(steps.map((step) => step.name), [
+      'python:syntax', 'python:tests', 'python:ruff', 'python:mypy',
+    ]);
+    assert.ok(steps.every((step) => step.command === process.execPath));
+    assert.ok(steps.every((step) => step.timeoutMs === 120_000));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Go backend adds vetting and race instrumentation to the release profile', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'go.mod'), 'module example.com/fixture\n\ngo 1.22\n');
+    const quick = createLanguageVerificationChecks(f.root, { profile: 'quick' });
+    const release = createLanguageVerificationChecks(f.root, { profile: 'release' });
+    assert.deepEqual(quick.map((step) => step.name), ['go:tests']);
+    assert.deepEqual(release.map((step) => step.name), ['go:tests', 'go:vet']);
+    assert.deepEqual(release[0].args, ['test', '-race', './...']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Rust backend schedules tests, format validation and release Clippy', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'Cargo.toml'), '[package]\nname="fixture"\nversion="0.1.0"\n');
+    const quick = createLanguageVerificationChecks(f.root, { profile: 'quick' });
+    const standard = createLanguageVerificationChecks(f.root, { profile: 'standard' });
+    const release = createLanguageVerificationChecks(f.root, { profile: 'release' });
+    assert.deepEqual(quick.map((step) => step.name), ['rust:tests']);
+    assert.deepEqual(standard.map((step) => step.name), ['rust:tests', 'rust:format']);
+    assert.deepEqual(release.map((step) => step.name), ['rust:tests', 'rust:format', 'rust:clippy']);
+    assert.deepEqual(release[2].args, ['clippy', '--all-targets', '--', '-D', 'warnings']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Java backend prefers Maven and Gradle project wrappers', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pom.xml'), '<project/>');
+    writeFileSync(path.join(f.root, 'settings.gradle.kts'), 'rootProject.name = "fixture"\n');
+    writeFileSync(path.join(f.root, 'mvnw'), '#!/bin/sh\nexit 0\n');
+    writeFileSync(path.join(f.root, 'gradlew'), '#!/bin/sh\nexit 0\n');
+    chmodSync(path.join(f.root, 'mvnw'), 0o755);
+    chmodSync(path.join(f.root, 'gradlew'), 0o755);
+    const steps = createLanguageVerificationChecks(f.root, { profile: 'standard', platform: 'linux' });
+    assert.deepEqual(steps.map((step) => step.name), ['java:maven', 'java:gradle']);
+    assert.equal(steps[0].command, path.join(f.root, 'mvnw'));
+    assert.equal(steps[1].command, path.join(f.root, 'gradlew'));
+    assert.deepEqual(steps[0].args, ['-B', 'verify']);
+    assert.deepEqual(steps[1].args, ['check']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Java backend selects native Windows wrapper names without invoking a shell on Unix', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pom.xml'), '<project/>');
+    writeFileSync(path.join(f.root, 'mvnw.cmd'), '@echo off\r\nexit /b 0\r\n');
+    const steps = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.equal(steps[0].command, path.join(f.root, 'mvnw.cmd'));
+    assert.equal(steps[0].shell, true);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('backend discovery ignores directories without supported project manifests', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'notes.txt'), 'No build manifest.\n');
+    assert.deepEqual(createLanguageVerificationChecks(f.root), []);
+  } finally {
+    f.cleanup();
+  }
+});

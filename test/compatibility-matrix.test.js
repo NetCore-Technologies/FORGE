@@ -33,7 +33,7 @@ function fixture() {
   return { directory, cleanup: () => rmSync(directory, { recursive: true, force: true }) };
 }
 
-test('compatibility contract matches package engines, CI matrix, installers, packages and OCI workflow', () => {
+test('compatibility contract matches package engines, platform static CI, installers, packages and OCI workflow', () => {
   assert.deepEqual(inspectCompatibilityMatrix(matrix, evidence()), []);
   assert.equal(matrix.runtime.minimumNodeVersion, '22.14.0');
   assert.deepEqual(matrix.runtime.ciTestedMajors, [22, 24]);
@@ -96,7 +96,7 @@ test('compatibility contract rejects an OCI architecture or image base that is n
 
 test('compatibility documentation renders documented-versus-tested distinctions', () => {
   const output = renderCompatibilityMatrix(matrix);
-  assert.match(output, /documented-not-ci-verified/);
+  assert.match(output, /static-ci-verified/);
   assert.match(output, /installer-syntax-verified/);
   assert.match(output, /candidate-verified/);
   assert.match(output, /development image publication does not constitute a stable FORGE release/);

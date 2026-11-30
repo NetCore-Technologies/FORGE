@@ -1,0 +1,88 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { makeVerificationStep } from './step.js';
+
+const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt'];
+const IGNORED_DIRECTORIES = new Set([
+  '.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages',
+]);
+const PYTHON_SYNTAX_CHECK = [
+  'import ast',
+  'from pathlib import Path',
+  "excluded = {'.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages'}",
+  "files = [item for item in Path('.').rglob('*.py') if not excluded.intersection(item.parts)]",
+  "for item in files: ast.parse(item.read_text(encoding='utf-8'), filename=str(item))",
+  "print(f'Parsed {len(files)} Python source file(s).')",
+].join('\n');
+
+export function isPythonProject(projectRoot) {
+  return PYTHON_PROJECT_FILES.some((file) => existsSync(path.join(projectRoot, file)));
+}
+
+export function hasPythonTests(projectRoot) {
+  const pending = [{ directory: projectRoot, depth: 0 }];
+  while (pending.length) {
+    const current = pending.pop();
+    let entries = [];
+    try {
+      entries = readdirSync(current.directory, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && current.depth < 5 && !IGNORED_DIRECTORIES.has(entry.name)) {
+        pending.push({ directory: path.join(current.directory, entry.name), depth: current.depth + 1 });
+      } else if (entry.isFile() && entry.name.endsWith('.py')
+        && (/^test_.*\.py$/.test(entry.name) || /.*_test\.py$/.test(entry.name))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function findPythonExecutable(projectRoot, {
+  platform = process.platform,
+  spawn = spawnSync,
+} = {}) {
+  const candidates = platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
+  for (const candidate of candidates) {
+    const result = spawn(candidate, ['--version'], {
+      cwd: projectRoot,
+      stdio: 'ignore',
+      timeout: 5000,
+      windowsHide: true,
+      shell: false,
+    });
+    if (result.status === 0) return candidate;
+  }
+  return candidates[0];
+}
+
+export function createPythonChecks(projectRoot, {
+  profile = 'standard',
+  platform = process.platform,
+  pythonCommand,
+  spawn = spawnSync,
+} = {}) {
+  if (!isPythonProject(projectRoot)) return [];
+  const python = pythonCommand || findPythonExecutable(projectRoot, { platform, spawn });
+  const steps = [
+    makeVerificationStep('python', 'syntax', python, ['-c', PYTHON_SYNTAX_CHECK]),
+  ];
+  if (profile !== 'quick' && hasPythonTests(projectRoot)) {
+    steps.push(makeVerificationStep('python', 'tests', python, ['-m', 'pytest', '-q']));
+  }
+  const pyprojectPath = path.join(projectRoot, 'pyproject.toml');
+  if (profile === 'release' && existsSync(pyprojectPath)) {
+    const pyproject = readFileSync(pyprojectPath, 'utf8');
+    if (/\[tool\.ruff\]/.test(pyproject)) {
+      steps.push(makeVerificationStep('python', 'ruff', python, ['-m', 'ruff', 'check', '.']));
+    }
+    if (/\[tool\.mypy\]/.test(pyproject)) {
+      steps.push(makeVerificationStep('python', 'mypy', python, ['-m', 'mypy', '.']));
+    }
+  }
+  return steps;
+}

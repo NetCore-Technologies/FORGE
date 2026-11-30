@@ -18,14 +18,14 @@ The minimum version is enforced by `package.json` and both source installers. Th
 | Platform | Evidence level | Architecture | CI runner | Runtime tested | Installation or evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Linux x86_64 | **ci-tested** | x86_64 | ubuntu-latest | Yes | POSIX source installer (scripts/install.sh); Debian candidate build is separately verified | The full CLI quality suite is run on Node.js 22 and 24. POSIX installer scripts pass Bash syntax validation and ShellCheck on Ubuntu. |
-| macOS | **documented-not-ci-verified** | Not yet verified by the project CI matrix | Not currently tested in CI | No | POSIX source installer (scripts/install.sh) | The installation guide documents the Unix-like source installer for macOS, but no macOS-specific runner or runtime smoke test is currently configured. |
+| macOS | **static-ci-verified** | arm64 and x86_64 | macos-latest | No | POSIX source installer (scripts/install.sh) | macOS CI validates JavaScript syntax, documentation, website assets, CLI entry points, npm package contents and POSIX installer syntax. This is static and CLI smoke coverage, not a native macOS application build. |
 | Windows x86_64 | **installer-syntax-verified** | x86_64 | windows-latest | No | PowerShell source installer (scripts/install.ps1) | Windows CI parses the PowerShell installer with the native PowerShell parser; it does not currently install FORGE or run the CLI on Windows. |
 | Debian package | **candidate-verified** | all | ubuntu-latest | No | Architecture: all .deb package and locally signed APT repository candidate | CI builds the Architecture: all package, creates and verifies signed APT Release/InRelease metadata, and inspects the local APT candidate index. It does not activate a public APT repository. |
 
 ### Interpreting the evidence levels
 
 - **ci-tested** — the runtime and CLI quality suite runs on the listed CI runner and Node.js versions.
-- **documented-not-ci-verified** — the installation method is documented, but this repository does not currently run an OS-specific macOS runtime job.
+- **static-ci-verified** — macOS CI validates source syntax, documentation, website assets, CLI entry points, package contents and POSIX installer syntax. It is not a native application or full runtime certification.
 - **installer-syntax-verified** — Windows CI parses the PowerShell installer; a full Windows install/runtime smoke test is not yet part of the matrix.
 - **candidate-verified** — the Debian package and signed local APT metadata are built and inspected in CI. This does not mean a public APT repository is available or that the package is installed on every Debian release.
 
