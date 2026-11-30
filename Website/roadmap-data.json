@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 46,
+  "completedFeatures": 48,
   "domains": [
     {
       "number": 1,
@@ -179,12 +179,12 @@
         },
         {
           "id": 35,
-          "complete": false,
+          "complete": true,
           "title": "Release rollback manifest"
         },
         {
           "id": 36,
-          "complete": false,
+          "complete": true,
           "title": "Previous-version restoration guide"
         },
         {

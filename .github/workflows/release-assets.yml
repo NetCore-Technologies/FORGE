@@ -71,6 +71,7 @@ jobs:
       id-token: write
       attestations: write
       actions: read
+      packages: read
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
       FORGE_RELEASE_ENVIRONMENT: release
@@ -154,6 +155,48 @@ jobs:
           GITHUB_REF: ${{ github.ref }}
           FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/release-assets.yml
         run: npm run verify:provenance -- dist
+      - name: Configure Buildx for immutable previous-image inspection
+        uses: docker/setup-buildx-action@v4.4.1
+      - name: Authenticate read-only access to GitHub Container Registry
+        uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create a rollback manifest from the previous verified release
+        env:
+          GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+          FORGE_RELEASE_BASE_REF: refs/remotes/origin/main
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: npm run release:rollback -- create release-rollback-manifest.json
+      - name: Independently verify manifest and live npm and OCI registry evidence
+        env:
+          GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+          FORGE_RELEASE_BASE_REF: refs/remotes/origin/main
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: npm run release:rollback -- verify release-rollback-manifest.json
+      - name: Sign rollback manifest with the pinned release key
+        env:
+          GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg
+          FORGE_RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_RELEASE_SIGNING_PRIVATE_KEY }}
+          FORGE_RELEASE_SIGNING_PASSPHRASE: ${{ secrets.FORGE_RELEASE_SIGNING_PASSPHRASE }}
+          FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_RELEASE_SIGNING_PRIVATE_KEY"
+          test -n "$FORGE_RELEASE_SIGNING_PASSPHRASE"
+          test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT"
+          printf '%s' "$FORGE_RELEASE_SIGNING_PRIVATE_KEY" | gpg --batch --import
+          printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          printf '%s' "$FORGE_RELEASE_SIGNING_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$FORGE_RELEASE_SIGNING_FINGERPRINT" --armor --detach-sign --output release-rollback-manifest.json.asc release-rollback-manifest.json
+          status="$(gpg --batch --status-fd=1 --verify release-rollback-manifest.json.asc release-rollback-manifest.json 2>&1)"
+          printf '%s\n' "$status"
+          expected_fingerprint="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+          grep -F "[GNUPG:] VALIDSIG $expected_fingerprint" <<< "$status"
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:
@@ -166,3 +209,5 @@ jobs:
             dist/*.spdx.json
             dist/SHA256SUMS
             dist/*.asc
+            release-rollback-manifest.json
+            release-rollback-manifest.json.asc

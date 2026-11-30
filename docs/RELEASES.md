@@ -284,3 +284,35 @@ The channel is derived from the signed tag and is fixed on the staged package: f
 A maintainer must inspect the staged version in npmjs.com → **Staged Packages** and approve it with npm 2FA. This is the final registry promotion from the private staging queue to the public npm registry. The GitHub workflow does not run `npm stage approve`, because npm requires an interactive 2FA proof for approval; it also never falls back to direct `npm publish`. The workflow summary records the tag, channel and required manual step. A successful GitHub workflow therefore means **staged**, not yet publicly published.
 
 See [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and [npm trusted publishers](https://docs.npmjs.com/trusted-publishers/) for the registry-side review and OIDC requirements.
+
+## Signed release rollback manifests
+
+For incident operators, follow the complete [previous-version restoration runbook](ROLLBACK.md). It covers signature validation, staged-package handling, npm dist-tag restoration, immutable GHCR digest restoration, smoke tests and stop conditions.
+
+The protected GitHub Release workflow builds a `release-rollback-manifest.json` for each verified release and attaches both the manifest and its detached `.asc` signature to the GitHub Release. The generator verifies the current annotated tag and pinned signer, selects the newest earlier release in the same SemVer channel, verifies that previous annotated tag with the same pinned signer and checks its historical `package.json` identity.
+
+Before recording a recovery target it queries the public npm registry for the previous package's SHA-512 integrity and queries GHCR for the previous immutable version tag's OCI manifest digest. The generated canonical-JSON record includes the repository, current and previous source commits, channel-to-dist-tag mapping, previous npm integrity, previous OCI digest/media type, the exact full `v`-prefixed immutable OCI version tag, current signer fingerprint, five operator confirmations and a content-addressed record ID. The manifest is signed with the pinned release key and its signature is verified before the GitHub Release is created.
+
+Inspect a downloaded manifest and its signature before using its commands:
+
+```bash
+gpg --verify release-rollback-manifest.json.asc release-rollback-manifest.json
+npm run release:rollback -- verify release-rollback-manifest.json
+```
+
+A rollback target is **not** selected from a mutable `latest`, `beta` or `canary` alias. The generated npm command restores the previous verified package version to the channel dist-tag; for OCI, the verifier resolves the full `v`-prefixed immutable tag produced by the container workflow, records Buildx's registry-reported manifest digest, and generates a retag command that uses that immutable `sha256:` digest. The script only creates and verifies instructions. It does not run `npm dist-tag add`, retag a container, delete a GitHub Release, or execute a rollback. An absent previous release in the same channel is recorded explicitly, with no invented fallback target. Operator approval and post-rollback smoke/provenance checks remain mandatory.
+
+
+## Deprecation notices
+
+The deprecation registry is maintained in `deprecations/registry.json`. Add a validated record before announcing a deprecation; do not publish notices for behaviour that has not actually been scheduled for change. Supported lifecycle states are `announced`, `deprecated`, `scheduled-for-removal` and `removed`. Each record includes the affected component, introduction/announcement/deprecation/removal versions and dates, impact notice, replacement link and actionable migration guidance.
+
+Preview the rendered page, then write it after review:
+
+```bash
+npm run deprecations
+npm run deprecations -- --write
+npm run check:deprecations
+```
+
+`npm run check` runs the drift check in CI. The generated `docs/DEPRECATIONS.md` is a read-only public index; edit the JSON registry, not the generated page. Version/date ordering, state transitions, duplicate identifiers, unsafe links, placeholder copy and file boundaries fail validation. No deprecation is currently registered; the empty registry is intentional and prevents an invented deprecation notice from being published.
