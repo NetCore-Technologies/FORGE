@@ -1,0 +1,57 @@
+name: Signed APT repository candidate (no publish)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apt-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/latest/development'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FORGE_APT_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_APT_SIGNING_PRIVATE_KEY }}
+      FORGE_APT_SIGNING_PASSPHRASE: ${{ secrets.FORGE_APT_SIGNING_PASSPHRASE }}
+      FORGE_APT_SIGNING_KEY_ID: ${{ vars.FORGE_APT_SIGNING_KEY_ID }}
+      FORGE_APT_KEY_FINGERPRINT: ${{ vars.FORGE_APT_KEY_FINGERPRINT }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run complete quality and package checks
+        run: npm run check
+      - name: Install Debian repository tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes dpkg-dev apt-utils gnupg
+      - name: Build Debian package candidate
+        run: bash scripts/build-deb.sh dist
+      - name: Build signed APT repository candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_APT_SIGNING_PRIVATE_KEY" || { echo "::error::Configure FORGE_APT_SIGNING_PRIVATE_KEY secret." >&2; exit 1; }
+          test -n "$FORGE_APT_SIGNING_KEY_ID" || { echo "::error::Configure FORGE_APT_SIGNING_KEY_ID repository variable." >&2; exit 1; }
+          test -n "$FORGE_APT_KEY_FINGERPRINT" || { echo "::error::Configure FORGE_APT_KEY_FINGERPRINT repository variable." >&2; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/forge-apt-gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s' "$FORGE_APT_SIGNING_PRIVATE_KEY" | gpg --batch --import
+          bash scripts/build-apt-repo.sh dist dist/apt
+          gpg --batch --armor --export "$FORGE_APT_SIGNING_KEY_ID" > dist/apt/forge-archive-keyring.asc
+          sha256sum dist/apt/forge-archive-keyring.asc dist/forge_*.deb > dist/apt/SHA256SUMS
+          (cd dist/apt && sha256sum --check SHA256SUMS)
+      - name: Preserve signed repository candidate for review (not deployed)
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: forge-apt-repository-candidate-${{ github.sha }}
+          path: |
+            dist/forge_*.deb
+            dist/apt/**
+          if-no-files-found: error
+          retention-days: 14
