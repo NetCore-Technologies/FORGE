@@ -48,7 +48,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Verify planner** infers project-native checks from manifests and lets the owner review and select checks.
 - **Execution profiles** saves named reusable check packs with bounded timeouts, retries and parallel worker limits; the same stored profiles can be run through the GUI, Node CLI or Python SDK.
 - **Execution engine** starts verification, reports progress, supports cancellation and displays the quality-gate evaluation.
-- **Traces & evidence** lists correlated JSONL traces and inspects ordered event records.
+- **Traces & evidence** lists correlated JSONL traces, inspects ordered event records and exports redacted JSON, CSV and JUnit reports. The Verify planner can export the inferred plan as portable JSON.
 - **Deployments** displays release and APT preflight gates and can build unsigned local candidates with package hashes, CycloneDX SBOM and in-toto SLSA provenance. The candidate verifier re-hashes artifacts; public preflight never publishes a release.
 - **Credentials** provides the owner-password-protected encrypted vault shared with the CLI and Python SDK.
 - **Workspace files** browses permitted project text files, previews diffs and saves only after confirmation and a SHA-256 version check.
