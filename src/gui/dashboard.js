@@ -26,14 +26,40 @@
       root.append(row);
     });
   }
+  let activityEvents = [];
+  function renderToolchains(toolchains) {
+    const root = el('toolchains');
+    root.replaceChildren();
+    if (!toolchains.length) {
+      root.append(node('p', '', 'No supported project manifest detected.'));
+      return;
+    }
+    toolchains.forEach((toolchain) => {
+      const row = node('div', 'check');
+      row.append(node('i', '', '◆'), node('span', '', toolchain), node('small', '', 'Detected'));
+      root.append(row);
+    });
+  }
+  function renderGit(data) {
+    el('git-branch').textContent = data.branch;
+    el('git-state').textContent = !data.available ? 'GIT UNAVAILABLE' : data.dirty ? 'UNCOMMITTED CHANGES' : 'CLEAN WORKTREE';
+  }
   function renderEvents(events) {
     const root = el('activity-list');
     root.replaceChildren();
-    if (!events.length) {
-      root.append(node('p', '', 'No local events yet. Run forge verify or a guard command to create activity.'));
+    const selectedType = el('activity-filter').value;
+    const query = el('activity-search').value.trim().toLowerCase();
+    const filtered = events.filter((event) => {
+      const matchesType = selectedType === 'all' || event.type === selectedType;
+      const matchesQuery = !query || [event.type, event.status, event.detail, event.timestamp].join(' ').toLowerCase().includes(query);
+      return matchesType && matchesQuery;
+    });
+    el('activity-count').textContent = filtered.length + ' of ' + events.length + ' events';
+    if (!filtered.length) {
+      root.append(node('p', '', events.length ? 'No activity matches these filters.' : 'No local events yet. Run forge verify or a guard command to create activity.'));
       return;
     }
-    events.forEach((event) => {
+    filtered.forEach((event) => {
       const row = node('div', 'event');
       row.append(node('i', '', '⌁'));
       const details = node('div', '');
@@ -71,7 +97,10 @@
       el('dependency-count').textContent = data.capabilities.runtimeDependencies + ' runtime dependencies';
       el('checked-at').textContent = 'Updated ' + new Date(data.generatedAt).toLocaleTimeString();
       renderChecks(data.readiness.checks);
-      renderEvents(data.activity);
+      renderToolchains(data.toolchains || []);
+      renderGit(data.git || { available: false, branch: 'Unknown', dirty: false });
+      activityEvents = data.activity;
+      renderEvents(activityEvents);
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Could not refresh the dashboard');
     } finally {
@@ -80,6 +109,8 @@
   }
   el('refresh').addEventListener('click', refresh);
   el('refresh-checks').addEventListener('click', refresh);
+  el('activity-filter').addEventListener('change', () => renderEvents(activityEvents));
+  el('activity-search').addEventListener('input', () => renderEvents(activityEvents));
   document.querySelectorAll('[data-copy]').forEach((button) => {
     button.addEventListener('click', async () => {
       try {
