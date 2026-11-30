@@ -75,6 +75,10 @@ test('forge export rejects unsupported formats and incomplete arguments', async 
     assert.equal(code, 2);
     assert.match(f.err.value, /only --format json/);
     f.err.value = '';
+    code = await main(['export', 'plan', '--timeout', '0'], { cwd: f.cwd, ...f.io });
+    assert.equal(code, 2);
+    assert.match(f.err.value, /--timeout must be between 1 and 1800/);
+    f.err.value = '';
     code = await main(['export', 'trace', 'bad-id'], { cwd: f.cwd, ...f.io });
     assert.equal(code, 2);
     assert.match(f.err.value, /UUID/);
