@@ -55,7 +55,8 @@
     "start": "node bin/forge.js gui",
     "link:cli": "node scripts/link-cli.js",
     "engine:plan": "node bin/forge.js engine plan",
-    "engine:run": "node bin/forge.js engine run"
+    "engine:run": "node bin/forge.js engine run",
+    "engine:package": "node bin/forge.js engine package --confirm"
   },
   "keywords": [
     "developer-tools",

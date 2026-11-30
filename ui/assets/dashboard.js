@@ -22,6 +22,7 @@
     vaultError: null,
     revealedCredential: null,
     vaultLockTimer: null,
+    buildingCandidate: false,
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
@@ -529,14 +530,61 @@
   }
 
   async function renderDeployments() {
-    const plan = await api('/api/deployment/plan');
+    const [plan, candidatePlan, history] = await Promise.all([
+      api('/api/deployment/plan'),
+      api('/api/deployment/candidate-plan'),
+      api('/api/deployment/candidates'),
+    ]);
     const readyCount = plan.checks.filter((item) => item.status === 'ready').length;
-    pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Deployment readiness', 'Inspect release, artifact, repository and approval gates. The local engine never publishes or changes package sources.')
-      + '<section class="panel deployment-hero"><div><div class="eyebrow">PREFLIGHT / NO PUBLISH</div><h2>' + (plan.ready ? 'Ready for human review.' : 'Promotion is currently blocked.') + '</h2><p>' + escapeHtml(plan.nextAction) + '</p></div><div class="preflight-score"><strong>' + readyCount + '/' + plan.checks.length + '</strong><small>GATES READY</small><span>' + badge(plan.ready ? 'ready' : 'blocked', plan.ready ? 'READY' : 'BLOCKED') + '</span></div></section>'
-      + '<section class="content-grid"><div class="stack">' + panel('Release gates', 'CHECKLIST', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
-      + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive stays disabled until an active metadata document publishes the exact key fingerprint and SHA-256 pin, and a signed Pages deployment completes.</p></div></div><p class="panel-copy">The website and installer will both switch to the active state only after the protected workflow has deployed a verified repository.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>') + '</div><div class="stack">'
-      + panel('Package promotion', 'HUMAN APPROVAL', '<p class="panel-copy">The pipeline verifies release tags, manifests, checksums, signing fingerprints, package identity, SBOMs and artifact provenance. Protected GitHub environments control final promotion.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>')
-      + panel('Rollback', 'RELEASE SAFETY', '<p class="panel-copy">Rollback records must identify an earlier immutable release and preserve signatures and checksums. This page reports readiness; it does not silently switch installed software.</p><a class="text-link" href="/cli" data-route="/cli">REVIEW RELEASE CLI COMMANDS ↗</a>') + '</div></section>';
+    const candidateReady = candidatePlan.ready;
+    const candidates = history.candidates || [];
+    const candidateHistory = candidates.length ? '<div class="candidate-history">' + candidates.map((candidate) =>
+      '<article class="candidate-history-row"><div><strong>FORGE ' + escapeHtml(candidate.package.version)
+      + '</strong><small>' + escapeHtml(candidate.generatedAt) + ' · ' + escapeHtml(candidate.source.commit.slice(0, 8))
+      + ' · ' + candidate.artifacts.length + ' artifact(s)</small><span>' + candidate.artifacts.map((artifact) =>
+        escapeHtml(artifact.name) + ' · SHA-256 ' + escapeHtml(artifact.sha256.slice(0, 16)) + '…').join('<br>')
+      + '</span></div><div>' + badge('pending', candidate.signed ? 'SIGNED' : 'UNSIGNED')
+      + '<small>Not published</small></div></article>').join('') + '</div>'
+      : emptyState('No local candidates yet', 'A candidate will appear here after the local quality gate passes and you approve a build.');
+    pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Deployment readiness', 'Build reproducible local release candidates, inspect checksums and preserve the signed publication path behind protected approval.')
+      + '<section class="panel deployment-hero"><div><div class="eyebrow">PUBLICATION PREFLIGHT / NO PUBLISH</div><h2>' + (plan.ready ? 'Ready for human review.' : 'Public promotion is currently blocked.') + '</h2><p>' + escapeHtml(plan.nextAction) + '</p></div><div class="preflight-score"><strong>' + readyCount + '/' + plan.checks.length + '</strong><small>PUBLISH GATES READY</small><span>' + badge(plan.ready ? 'ready' : 'blocked', plan.ready ? 'READY' : 'BLOCKED') + '</span></div></section>'
+      + '<section class="content-grid"><div class="stack">'
+      + panel('Local release candidate', 'BUILD / VERIFY / REVIEW', '<div class="candidate-build-status"><div><strong>' + (candidateReady ? 'Local build gates passed' : 'Candidate build blocked')
+        + '</strong><p>' + escapeHtml(candidatePlan.nextAction) + '</p></div>' + badge(candidateReady ? 'ready' : 'blocked', candidateReady ? 'BUILD READY' : 'BLOCKED') + '</div>'
+        + '<div class="readiness-list">' + candidatePlan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : 'bad') + '">' + (item.status === 'ready' ? '✓' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>'
+        + '<div class="candidate-build-actions"><button type="button" class="button button-primary" data-action="build-candidate" '
+        + (!candidateReady || state.buildingCandidate ? 'disabled' : '') + '>' + (state.buildingCandidate ? 'BUILDING CANDIDATE…' : 'BUILD LOCAL CANDIDATE ↗') + '</button>'
+        + '<span class="muted">Runs npm pack with lifecycle scripts disabled; builds a Debian package on Linux when available. No signing, tag, upload or publication is performed.</span></div>')
+      + panel('Recent local candidates', 'ARTIFACT HISTORY', candidateHistory)
+      + '</div><div class="stack">'
+      + panel('Public release gates', 'HUMAN APPROVAL REQUIRED', '<div class="readiness-list">' + plan.checks.map((item) => '<div class="readiness-row"><span class="readiness-mark ' + (item.status === 'ready' ? 'ok' : item.status === 'pending' ? 'warning' : 'bad') + '">' + (item.status === 'ready' ? '✓' : item.status === 'pending' ? '…' : '×') + '</span><div><strong>' + escapeHtml(item.label) + '</strong><small>' + escapeHtml(item.detail) + '</small></div><span>' + badge(item.status, item.status.toUpperCase()) + '</span></div>').join('') + '</div>')
+      + panel('APT archive status', 'SIGNED DISTRIBUTION', '<div class="apt-status"><span class="status-pulse"></span><div><strong>' + (plan.checks.find((item) => item.id === 'apt-key')?.status === 'ready' ? 'APT KEY PINS PUBLISHED' : 'APT REPOSITORY NOT ACTIVE') + '</strong><p>The archive remains disabled until a protected Pages deployment publishes the verified archive key fingerprint and SHA-256 pin.</p></div></div><p class="panel-copy">Local candidate builds never change public repository metadata or bypass the signing workflow.</p><a class="text-link" href="https://github.com/NetCore-Technologies/FORGE/actions/workflows/deploy-pages.yml" target="_blank" rel="noreferrer">OPEN PROTECTED PAGES WORKFLOW ↗</a>')
+      + panel('Rollback & promotion', 'RELEASE SAFETY', '<p class="panel-copy">A local candidate is unsigned and unpublished. Final promotion requires the reviewed signed tag, checksum/SBOM/provenance verification, a protected release approval, and an approved APT Pages deployment.</p><a class="button button-secondary button-small" href="https://github.com/NetCore-Technologies/FORGE/actions" target="_blank" rel="noreferrer">VIEW WORKFLOWS ↗</a>') + '</div></section>';
+  }
+
+  async function buildCandidate() {
+    if (state.buildingCandidate) return;
+    const confirmed = window.confirm(
+      'Build a local FORGE release candidate?\\n\\n'
+      + 'This runs npm pack with lifecycle scripts disabled and may build a Debian package. '
+      + 'Artifacts are written under dist/candidates/. Nothing will be signed, uploaded, tagged or published.'
+    );
+    if (!confirmed) return;
+    state.buildingCandidate = true;
+    await renderDeployments();
+    try {
+      const result = await api('/api/deployment/build', {
+        method: 'POST',
+        body: { confirmed: true, includeDebian: true },
+      });
+      state.buildingCandidate = false;
+      await renderDeployments();
+      notify('Local candidate built: ' + result.candidate.outputDirectory);
+    } catch (error) {
+      state.buildingCandidate = false;
+      await renderDeployments();
+      notify(error.message || 'Candidate build failed.', 'error');
+    }
   }
 
   async function renderGuardrails() {
@@ -1214,6 +1262,8 @@
           state.fileExplorer.aiReview = null;
           renderFilesPage();
         }
+      } else if (action === 'build-candidate') {
+        await buildCandidate();
       } else if (action === 'lock-vault') {
         clearCredentialVaultMemory();
         renderCredentials();

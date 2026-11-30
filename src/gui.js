@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
-import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan } from './engine/index.js';
+import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
@@ -1410,6 +1410,51 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
         }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/candidate-plan' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(createReleaseCandidatePlan(root)));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/candidates' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          candidates: listReleaseCandidates(root, 20),
+        }));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/build' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 4096);
+        const unexpected = Object.keys(body).filter((key) => !['confirmed', 'includeDebian'].includes(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported candidate build option(s): ' + unexpected.join(', '));
+        if (body.confirmed !== true) throw requestError(400, 'Explicit release candidate build confirmation is required.');
+        if (body.includeDebian !== undefined && typeof body.includeDebian !== 'boolean') {
+          throw requestError(400, 'includeDebian must be a boolean.');
+        }
+        const candidate = await buildReleaseCandidate(root, {
+          confirmed: true,
+          includeDebian: body.includeDebian !== false,
+        });
+        send(response, method, 201, 'application/json; charset=utf-8', JSON.stringify({ candidate }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
+          'application/json; charset=utf-8', JSON.stringify({
+            error: cause instanceof Error ? cause.message : String(cause),
+          }));
       }
       return;
     }
