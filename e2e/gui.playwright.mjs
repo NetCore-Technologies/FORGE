@@ -61,6 +61,7 @@ await writeFile(path.join(project, 'package.json'), JSON.stringify({
     'cleanup:verification': 'node -e "require(\'node:fs\').writeFileSync(\'forge-post-hook.marker\',\'done\')"',
   },
   forge: {
+    verification: { requireApproval: true },
     hooks: {
       preVerification: ['prepare:verification'],
       postVerification: ['cleanup:verification'],
@@ -229,6 +230,8 @@ try {
   assert.equal(savedProfileRun.status, 'passed', JSON.stringify(savedProfileRun));
   assert.equal(savedProfileRun.profile, 'saved:pre-merge');
   assert.equal(savedProfileRun.concurrency, 3);
+  assert.equal(savedProfileRun.approval.actor, 'browser-owner');
+  assert.equal(savedProfileRun.approval.method, 'control-center');
   await page.locator('a[data-route="/profiles"]').first().click();
   await page.waitForURL('**/profiles');
   await page.locator('.profile-row').filter({ hasText: 'pre-merge' }).locator('[data-action="delete-profile"]').click();
@@ -348,6 +351,8 @@ try {
   await page.waitForURL('**/execution');
   const firstPlannerRun = await waitForAdditionalTerminalRun(page, runsBeforeFirstPlannerRun);
   assert.equal(firstPlannerRun.status, 'passed', JSON.stringify(firstPlannerRun));
+  assert.equal(firstPlannerRun.approval.actor, 'browser-owner');
+  assert.equal(firstPlannerRun.approval.method, 'control-center');
   assert.ok(firstPlannerRun.checks.some((check) => check.name === 'hook:preVerification:prepare:verification'));
   assert.ok(firstPlannerRun.checks.some((check) => check.name === 'hook:postVerification:cleanup:verification'));
   assert.equal(await readFile(path.join(project, 'forge-pre-hook.marker'), 'utf8'), 'ready');

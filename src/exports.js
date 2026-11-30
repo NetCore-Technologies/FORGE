@@ -69,6 +69,7 @@ export function serializeExecutionPlan(plan) {
     timeoutSeconds: Number.isSafeInteger(plan.timeoutSeconds) ? plan.timeoutSeconds : null,
     retries: Number.isSafeInteger(plan.retries) ? plan.retries : null,
     concurrency: Number.isSafeInteger(plan.concurrency) ? plan.concurrency : 1,
+    approvalRequired: plan.approvalRequired === true,
     resourceBudget: safeResourceBudget(plan.resourceBudget),
     stages: plan.stages.slice(0, 32).map((stage) => ({
       id: safeText(stage?.id, 48),

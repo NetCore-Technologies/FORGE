@@ -660,9 +660,6 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const approval = flags.approve
     ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
     : null;
-  if (hooks.requireApproval && !approval) {
-    throw new Error('This workspace requires manual approval. Review `forge verify --dry-run`, then rerun with --approve.');
-  }
   let selectedSteps = plan.steps;
   let selectedNames = null;
   let selectionMode = null;
@@ -734,6 +731,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true, concurrency,
+      approvalRequired: hooks.requireApproval === true,
       hooks: {
         preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
         postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
@@ -757,6 +755,9 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
       io.stdout.write('Dry run only: no project commands were started.\n');
     }
     return 0;
+  }
+  if (hooks.requireApproval && !approval) {
+    throw new Error('This workspace requires manual approval. Review `forge verify --dry-run`, then rerun with --approve.');
   }
   const correlationId = randomUUID();
   const started = Date.now();
