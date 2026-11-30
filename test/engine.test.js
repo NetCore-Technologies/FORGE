@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  createDeploymentPlan, evaluateExecution, inferExecutionPlan,
+  listExecutionTraces, readExecutionTrace, runExecutionEngine,
+} from '../src/engine/index.js';
+
+function fixture() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'forge-engine-'));
+  return {
+    root,
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+test('engine infers project-native checks and exposes explicit pipeline stages', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'engine-inference-fixture',
+      version: '1.0.0',
+      scripts: { lint: 'node -e "process.exit(0)"', test: 'node --test' },
+    }));
+    const plan = inferExecutionPlan(f.root, { profile: 'quick', timeoutSeconds: 20, retries: 1 });
+    assert.equal(plan.engine, 'FORGE Execution Engine');
+    assert.deepEqual(plan.stages.map((stage) => stage.id),
+      ['discover', 'infer', 'execute', 'evaluate', 'trace', 'deploy']);
+    assert.deepEqual(plan.checks.map((step) => step.name), ['node:lint', 'node:test']);
+    assert.ok(plan.checks.every((step) => step.timeoutMs === 20_000 && step.retryBudget === 1));
+    assert.throws(() => inferExecutionPlan(f.root, { only: 'python:tests' }), /not in the inferred plan/);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('execution engine runs real local processes, evaluates gates and persists a correlated trace', async () => {
+  const f = fixture();
+  try {
+    const result = await runExecutionEngine({
+      projectRoot: f.root,
+      source: 'unit-test',
+      timeoutMs: 5000,
+      retries: 0,
+      steps: [{
+        adapter: 'node',
+        name: 'fixture:pass',
+        command: process.execPath,
+        args: ['-e', 'process.exit(0)'],
+        timeoutMs: 5000,
+      }],
+    });
+    assert.equal(result.status, 'passed');
+    assert.equal(result.traceId, result.id);
+    assert.equal(result.evaluation.verdict, 'passed');
+    assert.equal(result.evaluation.qualityGate, true);
+    assert.equal(result.evaluation.score, 100);
+    assert.equal(result.evaluation.counts.total, 1);
+    assert.equal(result.evidenceSaved, true);
+
+    const trace = readExecutionTrace(f.root, result.traceId);
+    assert.equal(trace.status, 'passed');
+    assert.equal(trace.evaluation.score, 100);
+    assert.ok(trace.events.some((event) => event.type === 'verification.check.started'));
+    assert.ok(trace.events.some((event) => event.type === 'engine.evaluation.completed'));
+    assert.ok(trace.events.some((event) => event.type === 'engine.run.completed'));
+    assert.ok(trace.events.every((event, index) => event.sequence === index + 1));
+
+    const listed = listExecutionTraces(f.root, 10);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].traceId, result.traceId);
+    const evidence = readFileSync(path.join(f.root, '.forge', 'events.jsonl'), 'utf8')
+      .trim().split(/\r?\n/).map((line) => JSON.parse(line));
+    assert.equal(evidence.length, 1);
+    assert.equal(evidence[0].correlationId, result.traceId);
+    assert.equal(evidence[0].evaluation.qualityGate, true);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('engine scoring distinguishes failed, skipped and empty evaluations', () => {
+  const evaluation = evaluateExecution([
+    { status: 'passed' },
+    { status: 'failed' },
+    { status: 'skipped' },
+  ]);
+  assert.equal(evaluation.verdict, 'failed');
+  assert.equal(evaluation.score, 33);
+  assert.equal(evaluation.qualityGate, false);
+  assert.deepEqual(evaluation.counts, {
+    total: 3, passed: 1, failed: 1, errors: 0, cancelled: 0, skipped: 1,
+  });
+  const empty = evaluateExecution([]);
+  assert.equal(empty.verdict, 'passed');
+  assert.equal(empty.qualityGate, false);
+  assert.equal(empty.score, 0);
+});
+
+test('deployment planning is a preflight and never claims to publish', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'deployment-fixture',
+      version: '1.2.3',
+      bin: { forge: './bin/forge.js' },
+      engines: { node: '>=22.14.0' },
+    }));
+    const plan = createDeploymentPlan(f.root);
+    assert.equal(plan.mode, 'preflight-only');
+    assert.equal(plan.publishPerformed, false);
+    assert.equal(plan.releaseVersion, '1.2.3');
+    assert.equal(plan.ready, false);
+    assert.equal(plan.checks.find((check) => check.id === 'apt-key').status, 'pending');
+    assert.equal(plan.checks.find((check) => check.id === 'approval').status, 'pending');
+  } finally {
+    f.cleanup();
+  }
+});

@@ -16,7 +16,7 @@ if [[ -t 0 && "${FORGE_NONINTERACTIVE:-0}" != "1" && -z "${FORGE_INSTALL_REF:-}"
   printf '  5) Keep the current pinned ref (%s)\n' "$INSTALL_REF"
   printf '  6) Enter an exact branch or version tag\n\n'
   default_selection=4
-  if [[ "$INSTALL_REF" =~ ^v[0-9]+\\.[0-9]+\\.[0-9]+([+-].*)?$ ]]; then default_selection=5; fi
+  if [[ "$INSTALL_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$ ]]; then default_selection=5; fi
   read -r -p "Selection [$default_selection]: " selection
   case "${selection:-$default_selection}" in
     1) INSTALL_REF="main" ;;
