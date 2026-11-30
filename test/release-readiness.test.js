@@ -122,7 +122,7 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const unsignedArtifacts = releaseAssets.replace('npm run sign:artifacts -- dist', 'echo no artifact signatures');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unsignedArtifacts, containerPublish })
     .some((message) => message.includes('detached ASCII-armored signatures')));
-  const wrongNpmChannel = npmPublish.replace('steps.verify-tag.outputs.npm_tag', 'steps.other.outputs.npm_tag');
+  const wrongNpmChannel = npmPublish.replaceAll('steps.verify-tag.outputs.npm_tag', 'steps.other.outputs.npm_tag');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: wrongNpmChannel, releaseAssets, containerPublish })
     .some((message) => message.includes('channel-specific dist-tag')));
   const unclassifiedRelease = releaseAssets.replace("prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}", 'prerelease: false');
@@ -194,6 +194,27 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
   const wrongAudience = source.replace('FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org', 'FORGE_OIDC_AUDIENCE: npm');
   assert.ok(inspectNpmTrustedPublishingWorkflow(wrongAudience)
     .some((message) => message.includes('pin the registry OIDC audience')));
+
+  const directPublish = source.replace(
+    'npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance',
+    'npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance',
+  );
+  assert.ok(inspectNpmTrustedPublishingWorkflow(directPublish)
+    .some((message) => message.includes('direct publishing and interactive stage approval')));
+  const autoApprove = source.replace('npm stage publish ./dist/*.tgz', 'npm stage approve 12345');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(autoApprove)
+    .some((message) => message.includes('before publication')));
+
+  const noHumanApproval = source.replace(
+    'awaiting maintainer approval in npm Staged Packages',
+    'stage complete',
+  );
+  assert.ok(inspectNpmTrustedPublishingWorkflow(noHumanApproval)
+    .some((message) => message.includes('final registry promotion requires human npm 2FA approval')));
+
+  const noChannel = source.replace('steps.verify-tag.outputs.npm_tag', 'latest');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(noChannel)
+    .some((message) => message.includes('prebuilt tarball with provenance and the verified release dist-tag')));
   const globallyGranted = source.replace('permissions:' + String.fromCharCode(10) + '  contents: read',
     'permissions:' + String.fromCharCode(10) + '  contents: read' + String.fromCharCode(10) + '  id-token: write');
   assert.ok(inspectNpmTrustedPublishingWorkflow(globallyGranted)

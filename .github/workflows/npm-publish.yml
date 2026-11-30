@@ -1,4 +1,4 @@
-name: Publish npm package
+name: Stage npm package for maintainer approval
 on:
   push:
     tags:
@@ -161,5 +161,21 @@ jobs:
           FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org
           FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml
         run: npm run verify:oidc
-      - name: Publish with npm trusted publishing and provenance
-        run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance
+      - name: Stage the signed archive for maintainer approval with npm trusted publishing
+        run: npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance
+      - name: Explain the required final registry approval
+        env:
+          FORGE_STAGED_TAG: ${{ github.ref_name }}
+          FORGE_STAGED_CHANNEL: ${{ steps.verify-tag.outputs.channel }}
+          FORGE_STAGED_NPM_TAG: ${{ steps.verify-tag.outputs.npm_tag }}
+        shell: bash
+        run: |
+          {
+            echo "## npm staged publication ready for human approval"
+            echo "- Signed release tag: $FORGE_STAGED_TAG"
+            echo "- Release channel: $FORGE_STAGED_CHANNEL"
+            echo "- npm dist-tag to be applied on approval: $FORGE_STAGED_NPM_TAG"
+            echo "- State: awaiting maintainer approval in npm Staged Packages"
+            echo "- This version is not available from the public registry until a maintainer approves it with npm 2FA."
+            echo "- CI staged the exact prebuilt tarball and will not approve or publish it directly."
+          } >> "$GITHUB_STEP_SUMMARY"
