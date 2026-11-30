@@ -4,7 +4,7 @@ OUTPUT_DIR="${1:-dist}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb is required to build a Debian package." >&2; exit 1; }
 command -v node >/dev/null 2>&1 || { echo "Node.js is required to read package metadata." >&2; exit 1; }
-VERSION="$(node -p "require('./package.json').version" 2>/dev/null)"
+VERSION="$(cd "$ROOT_DIR" && node -p "require('./package.json').version" 2>/dev/null)"
 if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
   echo "package.json contains an invalid Debian-compatible semantic version." >&2
   exit 1

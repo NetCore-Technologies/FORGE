@@ -44,8 +44,8 @@ jobs:
           printf '%s' "$FORGE_APT_SIGNING_PRIVATE_KEY" | gpg --batch --import
           bash scripts/build-apt-repo.sh dist dist/apt
           gpg --batch --armor --export "$FORGE_APT_SIGNING_KEY_ID" > dist/apt/forge-archive-keyring.asc
-          sha256sum dist/apt/forge-archive-keyring.asc dist/forge_*.deb > dist/apt/SHA256SUMS
-          (cd dist/apt && sha256sum --check SHA256SUMS)
+          (cd dist && sha256sum apt/forge-archive-keyring.asc forge_*.deb > apt/SHA256SUMS)
+          (cd dist && sha256sum --check apt/SHA256SUMS)
       - name: Preserve signed repository candidate for review (not deployed)
         uses: actions/upload-artifact@v6.0.0
         with:
