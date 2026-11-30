@@ -302,6 +302,7 @@ export async function runExecutionEngine({
     status,
     profile,
     source,
+    concurrency,
     startedAt,
     completedAt,
     durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(startedAt)),

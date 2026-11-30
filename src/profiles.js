@@ -52,6 +52,7 @@ function readStore(projectRoot) {
     }
     const names = new Set();
     for (const profile of store.profiles) {
+      if (profile.concurrency === undefined) profile.concurrency = 1;
       validateProfileShape(profile);
       if (names.has(profile.name)) throw new Error('Execution profile storage contains duplicate names.');
       names.add(profile.name);
@@ -74,6 +75,9 @@ function validateProfileShape(profile) {
   }
   if (!Number.isSafeInteger(profile.retries) || profile.retries < 0 || profile.retries > 3) {
     throw new RangeError('Profile retries must be between 0 and 3.');
+  }
+  if (!Number.isSafeInteger(profile.concurrency) || profile.concurrency < 1 || profile.concurrency > 8) {
+    throw new RangeError('Profile concurrency must be between 1 and 8.');
   }
   if (!Array.isArray(profile.only) || profile.only.length < 1 || profile.only.length > 100) {
     throw new TypeError('A profile must select between 1 and 100 checks.');
@@ -125,13 +129,14 @@ export function getExecutionProfile(projectRoot, name) {
 
 export function saveExecutionProfile(projectRoot, input, { availableChecks } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Profile input must be an object.');
-  const allowed = new Set(['name', 'description', 'profile', 'timeoutSeconds', 'retries', 'only']);
+  const allowed = new Set(['name', 'description', 'profile', 'timeoutSeconds', 'retries', 'concurrency', 'only']);
   const unexpected = Object.keys(input).filter((key) => !allowed.has(key));
   if (unexpected.length) throw new TypeError('Unsupported profile field(s): ' + unexpected.join(', '));
   const name = validateName(input.name);
   const profile = input.profile === undefined ? 'standard' : input.profile;
   const timeoutSeconds = input.timeoutSeconds === undefined ? 120 : input.timeoutSeconds;
   const retries = input.retries === undefined ? 0 : input.retries;
+  const concurrency = input.concurrency === undefined ? 1 : input.concurrency;
   const description = input.description === undefined ? '' : input.description;
   if (typeof description !== 'string' || description.length > 240) throw new TypeError('Description must be at most 240 characters.');
   if (!BASE_PROFILES.has(profile)) throw new TypeError('Base profile must be quick, standard or release.');
@@ -139,6 +144,7 @@ export function saveExecutionProfile(projectRoot, input, { availableChecks } = {
     throw new RangeError('Timeout must be between 1 and 1800 seconds.');
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) throw new RangeError('Retries must be between 0 and 3.');
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) throw new RangeError('Concurrency must be between 1 and 8.');
   if (!Array.isArray(input.only) || input.only.length < 1 || input.only.length > 100) {
     throw new TypeError('Select between 1 and 100 discovered checks.');
   }
@@ -164,6 +170,7 @@ export function saveExecutionProfile(projectRoot, input, { availableChecks } = {
     profile,
     timeoutSeconds,
     retries,
+    concurrency,
     only,
     createdAt: existing?.createdAt || now,
     updatedAt: now,

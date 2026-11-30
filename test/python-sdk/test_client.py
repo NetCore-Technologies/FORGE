@@ -614,5 +614,36 @@ class ForgeClientTests(unittest.TestCase):
         self.assertEqual(parsed.afternoon_start, "13:30")
 
 
+
+    def test_save_execution_profile_persists_worker_limit(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={"profile": {"name": "pre-merge", "concurrency": 4}})
+        result = client.save_execution_profile(
+            "pre-merge",
+            profile="quick",
+            timeout_seconds=45,
+            retries=1,
+            concurrency=4,
+            only=["node:test"],
+        )
+        self.assertEqual(result["concurrency"], 4)
+        client._request.assert_called_once_with(
+            "/api/profiles",
+            method="POST",
+            payload={
+                "name": "pre-merge",
+                "description": "",
+                "profile": "quick",
+                "timeoutSeconds": 45,
+                "retries": 1,
+                "concurrency": 4,
+                "only": ["node:test"],
+            },
+        )
+        client._request.reset_mock()
+        with self.assertRaisesRegex(ValueError, "concurrency"):
+            client.save_execution_profile("invalid", concurrency=9, only=["node:test"])
+        client._request.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

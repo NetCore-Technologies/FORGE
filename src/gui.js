@@ -1605,6 +1605,7 @@ export function createGuiServer(projectRoot, options = {}) {
           profile: baseProfile,
           timeoutSeconds: body.timeoutSeconds === undefined ? 120 : body.timeoutSeconds,
           retries: body.retries === undefined ? 0 : body.retries,
+          concurrency: body.concurrency === undefined ? 1 : body.concurrency,
         });
         const saved = saveExecutionProfile(root, body, {
           availableChecks: plan.checks.map((check) => check.name),
@@ -1804,7 +1805,7 @@ export function createGuiServer(projectRoot, options = {}) {
             profile: saved.profile,
             timeoutSeconds: saved.timeoutSeconds,
             retries: saved.retries,
-            concurrency: 1,
+            concurrency: saved.concurrency || 1,
             only: saved.only.join(','),
           };
           source = 'saved-profile';

@@ -50,7 +50,7 @@ Core commands:
   backends [directory] [--profile quick|standard|release] [--json]
                                List project-detected verification adapters and exact checks
   profiles list [directory]    List saved workspace execution profiles
-  profiles save NAME [directory] [--profile quick|standard|release] [--only CHECK,...]
+  profiles save NAME [directory] [--profile quick|standard|release] [--concurrency 1..8] [--only CHECK,...]
                                Save a named pack of discovered checks
   profiles run NAME [directory]  Execute a saved profile and write a trace
   profiles delete NAME [directory]  Delete a saved profile
@@ -1419,13 +1419,17 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         const baseProfile = flags.profile || 'standard';
         const timeoutSeconds = Number(flags.timeout === undefined ? 120 : flags.timeout);
         const retries = Number(flags.retries === undefined ? 0 : flags.retries);
+        const concurrency = Number(flags.concurrency === undefined ? 1 : flags.concurrency);
         if (typeof flags.timeout === 'boolean' || !Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
           throw new Error('--timeout must be between 1 and 1800 seconds');
         }
         if (typeof flags.retries === 'boolean' || !Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
           throw new Error('--retries must be between 0 and 3');
         }
-        const plan = inferExecutionPlan(projectRoot, { profile: baseProfile, timeoutSeconds, retries });
+        if (typeof flags.concurrency === 'boolean' || !Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+          throw new Error('--concurrency must be between 1 and 8');
+        }
+        const plan = inferExecutionPlan(projectRoot, { profile: baseProfile, timeoutSeconds, retries, concurrency });
         const only = flags.only === undefined ? plan.checks.map((check) => check.name)
           : typeof flags.only === 'string' ? flags.only.split(',').map((item) => item.trim()) : [];
         const saved = saveExecutionProfile(projectRoot, {
@@ -1434,6 +1438,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           profile: baseProfile,
           timeoutSeconds,
           retries,
+          concurrency,
           only,
         }, { availableChecks: plan.checks.map((check) => check.name) });
         if (flags.json) writeJson(io, { profile: saved, saved: true });
@@ -1460,6 +1465,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           profile: saved.profile,
           timeoutSeconds: saved.timeoutSeconds,
           retries: saved.retries,
+          concurrency: saved.concurrency || 1,
           only: saved.only,
         });
         const result = await runExecutionEngine({
@@ -1467,6 +1473,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           profile: 'saved:' + saved.name,
           timeoutSeconds: saved.timeoutSeconds,
           retries: saved.retries,
+          concurrency: saved.concurrency || 1,
           only: saved.only,
           source: 'cli-profile',
         });

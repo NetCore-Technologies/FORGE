@@ -47,6 +47,7 @@ test('execution engine runs real local processes, evaluates gates and persists a
       source: 'unit-test',
       timeoutMs: 5000,
       retries: 0,
+      concurrency: 2,
       steps: [{
         adapter: 'node',
         name: 'fixture:pass',
@@ -57,6 +58,7 @@ test('execution engine runs real local processes, evaluates gates and persists a
     });
     assert.equal(result.status, 'passed');
     assert.equal(result.traceId, result.id);
+    assert.equal(result.concurrency, 2);
     assert.equal(result.evaluation.verdict, 'passed');
     assert.equal(result.evaluation.qualityGate, true);
     assert.equal(result.evaluation.score, 100);
