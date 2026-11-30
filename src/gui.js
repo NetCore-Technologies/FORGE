@@ -861,6 +861,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }
         const directories = readdirSync(canonical, { withFileTypes: true })
           .filter((entry) => entry.isDirectory()
+            && (!entry.name.startsWith('.') || ['.github', '.vscode'].includes(entry.name))
             && !['.git', '.cache', 'node_modules'].includes(entry.name))
           .map((entry) => {
             const child = path.join(canonical, entry.name);

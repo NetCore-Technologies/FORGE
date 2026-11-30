@@ -7,9 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates,
+  buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate,
 } from '../src/engine/candidate.js';
 import { runExecutionEngine } from '../src/engine/index.js';
+import { main as forgeMain } from '../src/cli.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
@@ -102,8 +103,8 @@ test('candidate build requires explicit confirmation and produces a hashed npm a
     assert.equal(result.signed, false);
     assert.equal(result.publishPerformed, false);
     assert.equal(result.package.version, '1.2.3');
-    assert.equal(result.artifacts.length, 1);
-    assert.equal(result.artifacts[0].format, 'npm-tarball');
+    assert.equal(result.artifacts.length, 3);
+    assert.deepEqual(result.artifacts.map((artifact) => artifact.format), ['npm-tarball', 'cyclonedx-sbom', 'slsa-provenance']);
     assert.match(result.artifacts[0].sha256, /^[a-f0-9]{64}$/);
     assert.ok(result.outputDirectory.startsWith('dist/candidates/'));
 
@@ -118,10 +119,46 @@ test('candidate build requires explicit confirmation and produces a hashed npm a
     assert.equal(manifest.candidateId, result.candidateId);
     assert.equal(manifest.signed, false);
     assert.equal(manifest.publishPerformed, false);
+    const sbom = JSON.parse(readFileSync(path.join(f.root, result.outputDirectory, 'sbom.cdx.json'), 'utf8'));
+    assert.equal(sbom.bomFormat, 'CycloneDX');
+    assert.equal(sbom.specVersion, '1.5');
+    assert.equal(sbom.metadata.component.version, '1.2.3');
+    const provenance = JSON.parse(readFileSync(path.join(f.root, result.outputDirectory, 'provenance.slsa.json'), 'utf8'));
+    assert.equal(provenance._type, 'https://in-toto.io/Statement/v1');
+    assert.equal(provenance.predicateType, 'https://slsa.dev/provenance/v1');
+    assert.equal(provenance.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit, result.source.commit);
+    const verified = await verifyReleaseCandidate(f.root, result.candidateId);
+    assert.equal(verified.valid, true);
+    assert.ok(verified.checks.every((check) => check.status === 'passed'));
+    let cliStdout = '';
+    let cliStderr = '';
+    const cliCode = await forgeMain(['engine', 'verify-candidate', result.candidateId, '--json'], {
+      cwd: f.root,
+      stdout: { write: (value) => { cliStdout += value; } },
+      stderr: { write: (value) => { cliStderr += value; } },
+    });
+    assert.equal(cliCode, 0, cliStderr);
+    assert.equal(JSON.parse(cliStdout).valid, true);
     const history = listReleaseCandidates(f.root);
     assert.equal(history.length, 1);
     assert.equal(history[0].candidateId, result.candidateId);
     assert.equal(history[0].artifacts[0].sha256, result.artifacts[0].sha256);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('candidate verification detects a changed artifact even when the manifest remains untouched', async () => {
+  const f = fixture();
+  try {
+    await passQualityGate(f.root);
+    const result = await buildReleaseCandidate(f.root, { confirmed: true, includeDebian: false });
+    const archive = path.join(f.root, result.outputDirectory, result.artifacts[0].name);
+    writeFileSync(archive, readFileSync(archive).subarray(0, 128));
+    const verification = await verifyReleaseCandidate(f.root, result.candidateId);
+    assert.equal(verification.valid, false);
+    assert.ok(verification.checks.some((check) =>
+      check.id === 'artifact:' + result.artifacts[0].name && check.status === 'failed'));
   } finally {
     f.cleanup();
   }

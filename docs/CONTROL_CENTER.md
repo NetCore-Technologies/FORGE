@@ -47,7 +47,8 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Verify planner** infers project-native checks from manifests and lets the owner review and select checks.
 - **Execution engine** starts verification, reports progress, supports cancellation and displays the quality-gate evaluation.
 - **Traces & evidence** lists correlated JSONL traces and inspects ordered event records.
-- **Deployments** displays release and APT preflight gates. Local preflight never publishes a release.
+- **Deployments** displays release and APT preflight gates and can build unsigned local candidates with package hashes, CycloneDX SBOM and in-toto SLSA provenance. The candidate verifier re-hashes artifacts; public preflight never publishes a release.
+- **Credentials** provides the owner-password-protected encrypted vault shared with the CLI and Python SDK.
 - **Workspace files** browses permitted project text files, previews diffs and saves only after confirmation and a SHA-256 version check.
 - **Project scripts** lists only package scripts present in the selected package.json. Starting a script displays the exact package-manager command and requires browser confirmation.
 - **Guardrails** edits the local allow/deny policy and evaluates a tool decision. An explicit deny takes precedence over allow.
@@ -57,6 +58,14 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Python SDK** documents the standard-library Python client.
 - **Installations** presents user-level installers and the current signed APT archive state.
 - **Settings** controls the workspace path, theme schedule, session timeout and local password.
+
+## Release candidates
+
+The Deployments page can build unsigned local packages after the latest engine quality gate passes and the Git worktree is clean. Candidate output includes an npm archive, an optional Debian package, a CycloneDX 1.5 dependency SBOM and an in-toto SLSA provenance statement tied to the source commit. Every artifact has a SHA-256 entry in candidate.json. The candidate history UI and `forge engine verify-candidate ID` re-hash each file and validate SBOM/provenance identity. Local candidates remain unsigned and unpublished; public release and APT publication still require the protected signing and approval workflows.
+
+## Credentials vault
+
+The local Credentials page and `forge credentials` CLI share an encrypted vault in the private FORGE state directory. AES-256-GCM protects all entry fields; a scrypt-derived key uses the owner password and a fresh random salt. Every operation verifies the owner password again. Reveal is explicit, and CLI secret input is masked. Python SDK methods use the same authenticated API. Secrets are not included in FORGE activity traces or automatically passed to project tools.
 
 ## Workspace browsing
 
