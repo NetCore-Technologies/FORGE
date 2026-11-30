@@ -22,6 +22,11 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
                 "def test_policy():\n    assert 2 + 2 == 4\n",
                 encoding="utf-8",
             )
+            (root / "tests" / "test_unittest.py").write_text(
+                "import unittest\\n\\nclass PolicyTests(unittest.TestCase):\\n"
+                "    def test_policy(self):\\n        self.assertEqual(2 + 2, 4)\\n",
+                encoding="utf-8",
+            )
             env = dict(os.environ)
             env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
             result = subprocess.run(
@@ -39,7 +44,7 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed")
             self.assertEqual(
                 [step["name"] for step in report["checks"]],
-                ["python:syntax", "python:tests"],
+                ["python:syntax", "python:tests", "python:unittest"],
             )
 
 

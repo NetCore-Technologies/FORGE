@@ -22,6 +22,7 @@ test('backend registry exposes stable language identities and native manifests',
   const catalog = listVerificationBackends();
   assert.deepEqual(catalog.map((item) => item.id), ['python', 'go', 'rust', 'java']);
   assert.ok(catalog.find((item) => item.id === 'python').manifests.includes('pyproject.toml'));
+  assert.ok(catalog.find((item) => item.id === 'python').checks.includes('unittest'));
   assert.ok(catalog.find((item) => item.id === 'go').manifests.includes('go.mod'));
   assert.ok(catalog.find((item) => item.id === 'rust').manifests.includes('Cargo.toml'));
   assert.ok(catalog.find((item) => item.id === 'java').manifests.includes('pom.xml'));
@@ -50,6 +51,32 @@ test('Python backend detects source tests and release-configured static analysis
     ]);
     assert.ok(steps.every((step) => step.command === process.execPath));
     assert.ok(steps.every((step) => step.timeoutMs === 120_000));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Python backend detects unittest.TestCase suites separately from pytest tests', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), '[project]\\nname="forge-python-unittest"\\n');
+    mkdirSync(path.join(f.root, 'tests'));
+    writeFileSync(path.join(f.root, 'tests', 'test_case.py'), [
+      'import unittest',
+      '',
+      'class ExampleTests(unittest.TestCase):',
+      '    def test_valid(self):',
+      '        self.assertTrue(True)',
+      '',
+    ].join('\\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), [
+      'python:syntax', 'python:tests', 'python:unittest',
+    ]);
+    assert.deepEqual(standard[2].args, ['-m', 'unittest', 'discover', '-v']);
   } finally {
     f.cleanup();
   }
