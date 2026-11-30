@@ -9,6 +9,11 @@ concurrency:
   group: github-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  quality-gates:
+    name: Reusable cross-platform release quality gates
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
   release-disabled:
     if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}
     runs-on: ubuntu-latest
@@ -16,6 +21,7 @@ jobs:
       - name: Keep GitHub releases disabled
         run: echo "GitHub Release creation skipped; set repository variable FORGE_RELEASE_ENABLED=true only after an approved release review."
   release-freeze-check:
+    needs: quality-gates
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -61,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: npm run verify:approvals
   release:
-    needs: authorize-npm
+    needs: [authorize-npm, quality-gates]
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     environment:

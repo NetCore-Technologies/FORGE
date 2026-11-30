@@ -147,14 +147,20 @@ jobs:
           };
           fs.writeFileSync('Website/apt/key-info.json', JSON.stringify(metadata, null, 2) + '\n', { mode: 0o644 });
           NODE
-          node - "$key_sha256" "$expected" <<'NODE'
+          node - "$key_sha256" "$expected" "$FORGE_RELEASE_TAG" <<'NODE'
           const fs = require('node:fs');
-          const [keySha256, keyFingerprint] = process.argv.slice(2);
+          const [keySha256, keyFingerprint, releaseTag] = process.argv.slice(2);
+          const releaseVersion = releaseTag.replace(/^v/, '');
+          if (!/^v[0-9][A-Za-z0-9.+-]*$/.test(releaseTag) || !releaseVersion) {
+            throw new Error('Invalid release tag for website download links.');
+          }
           const file = 'Website/install.html';
           let html = fs.readFileSync(file, 'utf8');
           for (const [token, value] of [
             ['@@FORGE_APT_KEY_SHA256@@', keySha256],
-            ['@@FORGE_APT_KEY_FINGERPRINT@@', keyFingerprint]
+            ['@@FORGE_APT_KEY_FINGERPRINT@@', keyFingerprint],
+            ['@@FORGE_RELEASE_TAG@@', releaseTag],
+            ['@@FORGE_RELEASE_VERSION@@', releaseVersion]
           ]) {
             if (html.split(token).length !== 2) throw new Error('Expected exactly one ' + token + ' placeholder.');
             html = html.replace(token, value);

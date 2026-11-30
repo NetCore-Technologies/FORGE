@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { spawn as spawnProcess } from 'node:child_process';
+import { spawn as spawnProcess, spawnSync } from 'node:child_process';
 import { Buffer } from 'node:buffer';
 import { setTimeout as scheduleTimer, clearTimeout as clearScheduledTimer } from 'node:timers';
 import { setTimeout as sleepTimer } from 'node:timers/promises';
