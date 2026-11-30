@@ -15,6 +15,8 @@ import {
   writePromotionRecord,
 } from '../scripts/release-promotion.js';
 
+const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 function cloneRecord(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -23,7 +25,7 @@ function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-promotion-'));
   const directory = path.join(root, 'dist');
   mkdirSync(directory, { mode: 0o700 });
-  const archiveName = 'netcore-technologies-forge-0.1.0.tgz';
+  const archiveName = 'netcore-technologies-forge-' + PACKAGE_VERSION + '.tgz';
   const archive = Buffer.from('deterministic forge release candidate archive');
   const sbom = Buffer.from(JSON.stringify({
     spdxVersion: 'SPDX-2.3',
@@ -32,7 +34,7 @@ function fixture() {
     name: 'FORGE promotion test SBOM',
     documentNamespace: 'https://example.invalid/spdx/forge-promotion-test',
     creationInfo: { creators: ['Tool: npm'] },
-    packages: [{ name: '@netcore-technologies/forge', versionInfo: '0.1.0', SPDXID: 'SPDXRef-Package' }],
+    packages: [{ name: '@netcore-technologies/forge', versionInfo: PACKAGE_VERSION, SPDXID: 'SPDXRef-Package' }],
   }));
   const sbomName = 'forge.spdx.json';
   const digest = (value) => createHash('sha256').update(value).digest('hex');
@@ -54,7 +56,7 @@ function fixture() {
     runUrl: 'https://github.com/NetCore-Technologies/FORGE/actions/runs/123456789',
     preparedAt: '2026-11-28T12:00:00.000Z',
     packageName: '@netcore-technologies/forge',
-    packageVersion: '0.1.0',
+    packageVersion: PACKAGE_VERSION,
   };
   return {
     root, directory, archiveName, archive, sbom, metadata,

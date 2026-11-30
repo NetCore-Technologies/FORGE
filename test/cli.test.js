@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { request as httpRequest } from 'node:http';
 import { main } from '../src/cli.js';
+const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
 function fixture() {
@@ -27,7 +28,7 @@ test('help and version are available without a project', async () => {
     assert.match(f.out.value, /FORGE .*local-first developer workbench/);
     f.out.value = '';
     assert.equal(await main(['--version'], { cwd: f.cwd, ...f.io }), 0);
-    assert.match(f.out.value, /^0\.1\.0\n$/);
+    assert.equal(f.out.value, PACKAGE_VERSION + '\n');
   } finally { f.cleanup(); }
 });
 

@@ -20,34 +20,6 @@ function packageManager(projectRoot, manifest) {
   return 'npm';
 }
 
-function hasPythonTests(root) {
-  const ignored = new Set(['.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages']);
-  const pending = [{ directory: root, depth: 0 }];
-  while (pending.length) {
-    const current = pending.pop();
-    let entries = [];
-    try { entries = readdirSync(current.directory, { withFileTypes: true }); } catch { continue; }
-    for (const entry of entries) {
-      if (entry.isDirectory() && current.depth < 5 && !ignored.has(entry.name)) {
-        pending.push({ directory: path.join(current.directory, entry.name), depth: current.depth + 1 });
-      } else if (entry.isFile() && entry.name.endsWith('.py')
-        && (/^test_.*\.py$/.test(entry.name) || /.*_test\.py$/.test(entry.name))) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function pythonExecutable(root) {
-  const candidates = process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'];
-  for (const candidate of candidates) {
-    const result = spawnSync(candidate, ['--version'], { cwd: root, stdio: 'ignore', timeout: 5000 });
-    if (result.status === 0) return candidate;
-  }
-  return candidates[0];
-}
-
 export function createVerificationPlan(projectRoot, { profile = 'standard' } = {}) {
   if (!Object.hasOwn(PROFILES, profile)) {
     throw new Error('--profile must be one of: quick, standard, release');
