@@ -10,11 +10,13 @@ CLI = REPOSITORY_ROOT / "bin" / "forge.js"
 
 
 class PythonAdapterIntegrationTests(unittest.TestCase):
-    def test_verify_runs_python_syntax_and_pytest(self):
+    def test_verify_runs_python_syntax_pytest_unittest_ruff_and_mypy(self):
         with tempfile.TemporaryDirectory(prefix="forge-python-e2e-") as temporary:
             root = Path(temporary)
             (root / "pyproject.toml").write_text(
-                '[project]\nname = "forge-e2e-fixture"\nversion = "0.1.0"\n',
+                '[project]\nname = "forge-e2e-fixture"\nversion = "0.1.0"\n'
+                '[tool.ruff]\nline-length = 100\ntarget-version = "py310"\n'
+                '[tool.mypy]\npython_version = "3.10"\n',
                 encoding="utf-8",
             )
             (root / "tests").mkdir()
@@ -31,7 +33,7 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
             env = dict(os.environ)
             env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
             result = subprocess.run(
-                ["node", str(CLI), "verify", str(root), "--profile", "standard", "--json"],
+                ["node", str(CLI), "verify", str(root), "--profile", "release", "--json"],
                 cwd=root,
                 env=env,
                 capture_output=True,
@@ -45,7 +47,7 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed")
             self.assertEqual(
                 [step["name"] for step in report["checks"]],
-                ["python:syntax", "python:tests", "python:unittest"],
+                ["python:syntax", "python:tests", "python:unittest", "python:ruff", "python:mypy"],
             )
 
 
