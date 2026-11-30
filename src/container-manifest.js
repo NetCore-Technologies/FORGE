@@ -54,7 +54,7 @@ function diagnostic(result) {
 
 export function parseContainerManifest({ reference, rawManifest, requiredPlatforms = DEFAULT_REQUIRED_PLATFORMS } = {}) {
   const match = typeof reference === 'string' ? IMAGE_REFERENCE.exec(reference) : null;
-  if (!match) throw new TypeError('Image reference must be ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
+  if (!match) throw new TypeError('Expected the official FORGE image by immutable digest (SHA-256): ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
   const platforms = normalizeRequiredPlatforms(requiredPlatforms);
 
   let manifest;
@@ -94,6 +94,9 @@ export function parseContainerManifest({ reference, rawManifest, requiredPlatfor
       attestationManifests += 1;
       continue;
     }
+    if (platform.os === 'unknown' || platform.architecture === 'unknown') {
+      return failure(reference, match[1], platforms, 'Image index contains an unknown/malformed platform descriptor that is not a Buildx attestation.');
+    }
     if (!PLATFORM_PART.test(platform.os) || !PLATFORM_PART.test(platform.architecture)
       || (platform.variant !== undefined && (typeof platform.variant !== 'string' || !PLATFORM_PART.test(platform.variant)))) {
       return failure(reference, match[1], platforms, 'Image index contains an unsupported or malformed platform descriptor.');
@@ -108,8 +111,15 @@ export function parseContainerManifest({ reference, rawManifest, requiredPlatfor
     verifiedPlatforms.push(canonical);
   }
 
-  const availableBases = new Set(verifiedPlatforms.map((platform) => platform.split('/').slice(0, 2).join('/')));
-  const missing = platforms.filter((platform) => !availableBases.has(platform.split('/').slice(0, 2).join('/')));
+  const missing = platforms.filter((required) => {
+    const [requiredOs, requiredArchitecture, requiredVariant] = required.split('/');
+    const available = verifiedPlatforms.find((candidate) => {
+      const [os, architecture, variant] = candidate.split('/');
+      return os === requiredOs && architecture === requiredArchitecture
+        && (requiredVariant === undefined || variant === requiredVariant);
+    });
+    return available === undefined;
+  });
   if (missing.length) {
     return failure(reference, match[1], platforms, 'Image index is missing required platform(s): ' + missing.join(', ') + '.');
   }
@@ -132,7 +142,7 @@ export function verifyContainerManifest({
   run = spawnSync,
 } = {}) {
   const match = typeof reference === 'string' ? IMAGE_REFERENCE.exec(reference) : null;
-  if (!match) throw new TypeError('Image reference must be ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
+  if (!match) throw new TypeError('Expected the official FORGE image by immutable digest (SHA-256): ghcr.io/netcore-technologies/forge@sha256:<64 lowercase hex characters>.');
   const platforms = normalizeRequiredPlatforms(requiredPlatforms);
   if (typeof run !== 'function') throw new TypeError('Docker Buildx command runner must be a function.');
 
