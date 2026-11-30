@@ -215,7 +215,7 @@ try {
     ['/profiles', 'Save the way your team verifies.'],
     ['/execution', 'Execution engine'],
     ['/traces', 'Trace explorer'],
-    ['/deployments', 'Deployment readiness'],
+    ['/deployments', 'Release readiness dashboard'],
     ['/guardrails', 'Guardrails'],
     ['/activity', 'Activity'],
     ['/files', 'Workspace files'],
@@ -238,6 +238,20 @@ try {
   // GitHub status is fetched only on explicit refresh and degrades cleanly without an origin.
   await page.locator('a[data-route="/deployments"]').first().click();
   await page.waitForURL('**/deployments');
+  await page.locator('.deployment-hero').waitFor();
+  assert.equal(await page.locator('.target-readiness-card').count(), 4);
+  for (const heading of [
+    'Local release candidate',
+    'Recent local candidates',
+    'Deployment target matrix',
+    'Release gate status',
+    'APT archive status',
+    'Rollback & promotion',
+  ]) {
+    await page.locator('#page-content').getByText(heading, { exact: true }).first().waitFor();
+  }
+  await page.locator('#page-content').getByText('Dependency lockfile integrity', { exact: true }).waitFor();
+  assert.match(await page.locator('.deployment-hero').innerText(), /Public promotion is currently blocked|Ready for human review/);
   await page.locator('[data-action="refresh-github-deployments"]').click();
   await page.getByText('GitHub deployment history unavailable', { exact: false }).waitFor();
   await page.getByText('No recent workflow runs', { exact: false }).waitFor();

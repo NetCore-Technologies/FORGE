@@ -31,6 +31,10 @@ forge gui
 
 The build copies the checked-in UI into `build/ui/` and writes a deterministic SHA-256 asset manifest. The packaged CLI serves this production directory when its manifest is present. The npm package ships this built runtime bundle rather than duplicating the raw `ui/` development source tree. The repository's `dist/` directory remains reserved for release artifact bundles. `npm run dev` always serves the live `ui/` source directory, so edits are visible without rebuilding. The `prepack` lifecycle rebuilds the production assets before package validation and archive creation.
 
+## Release readiness dashboard
+
+Open **Release readiness dashboard** to review release gates, local candidate build status, candidate history and artifact-verification results. The target matrix reports separate npm, Debian, OCI and signed APT readiness, including lockfile integrity, verification evidence, artifact security, signing pins and human approval. GitHub deployment and workflow history is fetched only after an explicit refresh. This is a preflight and review surface; it cannot publish a release or bypass protected approval.
+
 ## Keyboard navigation
 
 Open the command palette with `Ctrl+K` (or `⌘K` on macOS), search for a page or action, move through results with the arrow keys and press Enter to run the selected item. Press `?` outside text fields to open the keyboard-shortcut reference; press Escape to dismiss the active dialog. The same shortcut guide is available as **Show keyboard shortcuts** in the command palette.

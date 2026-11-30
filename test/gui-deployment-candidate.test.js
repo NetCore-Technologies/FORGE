@@ -68,6 +68,16 @@ test('deployment API separates local candidate checks from protected public publ
       const publicPlan = await publicPlanResponse.json();
       assert.equal(publicPlan.mode, 'preflight-only');
       assert.equal(publicPlan.publishPerformed, false);
+      assert.ok(publicPlan.checks.some((item) => item.id === 'lockfile'
+        && item.label === 'Dependency lockfile integrity'));
+      assert.deepEqual(publicPlan.targets.map((target) => target.id), ['npm', 'debian', 'oci', 'apt']);
+      for (const target of publicPlan.targets) {
+        assert.equal(target.mode, 'preflight-only');
+        assert.equal(target.publishPerformed, false);
+        assert.equal(target.humanApprovalRequired, true);
+        assert.equal(target.gateCount, target.gates.length);
+        assert.ok(target.gates.some((gate) => gate.id === 'lockfile'));
+      }
 
       const history = await request(origin + '/api/deployment/candidates');
       assert.deepEqual((await history.json()).candidates, []);
