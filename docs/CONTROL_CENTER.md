@@ -55,7 +55,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Project scripts** lists only package scripts present in the selected package.json. Starting a script displays the exact package-manager command and requires browser confirmation.
 - **Guardrails** edits the local allow/deny policy and evaluates a tool decision. An explicit deny takes precedence over allow.
 - **Activity** shows local evidence and event history.
-- **AI assistant** optionally connects to Ollama at 127.0.0.1:11434. It can draft a verification selection using only check names and adapter types FORGE already discovered. The response is validated against that catalog and handed to the Planner for human review; model output cannot add commands or execute checks.
+- **Local inference and evaluation** connects only to Ollama at 127.0.0.1:11434. Bounded inference reports model timing and token telemetry. The Model Evaluation Lab runs up to 50 schema-validated user test cases, compares expected responses, reports pass score and latency percentiles, and enforces a configurable quality threshold. Evaluation prompts and model responses are not persisted to execution traces. The assistant can also draft a verification selection using only check names and adapter types FORGE already discovered; the response is validated against that catalog and handed to the Planner for human review.
 - **CLI commands** provides a live allowlisted runner backed by FORGE's own CLI entry point. It invokes structured arguments without a browser-supplied shell string; engine execution requires explicit confirmation.
 - **Python SDK** documents the standard-library Python client.
 - **Installations** presents user-level installers and the current signed APT archive state.

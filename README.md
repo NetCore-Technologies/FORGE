@@ -48,6 +48,7 @@ FORGE is designed to sit alongside a team's existing languages, build systems an
 | **Automation policy** | Provides a default-deny policy evaluator with deterministic tool matching, explicit allow/deny decisions and deny-overrides semantics. |
 | **Webhook integrity** | Validates HMAC-SHA256 signatures against the original payload bytes, with timestamp validation and replay protection in timestamped mode. |
 | **Execution evidence** | Maintains structured local events with correlation identifiers, bounded retention, filtering and machine-readable exports. |
+| **Local model inference and evaluation** | Connects to loopback Ollama with bounded requests and telemetry; evaluates user-owned benchmark datasets with per-case results, latency percentiles and thresholded quality gates. |
 | **Control Center** | Provides an authenticated loopback workspace for project readiness, approved execution, traces, guarded editing, policy configuration and release preflight. |
 | **Release integrity** | Validates release candidates, signed tags and artifact bundles; records provenance and supports controlled artifact mirroring and rollback evidence. |
 | **Container trust** | Verifies immutable OCI image digests and multi-platform manifests, with Cosign identity checks tied to the official GitHub Actions publishing workflow. |
