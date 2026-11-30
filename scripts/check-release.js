@@ -534,7 +534,7 @@ const ARTIFACT_RETENTION_POLICY = Object.freeze([
   {
     label: 'Release preflight',
     workflow: 'release-readiness.yml',
-    expectedName: 'forge-release-preflight-${{ github.sha }}',
+    expectedName: 'forge-release-preflight-${{ steps.candidate-source.outputs.sha }}',
     retentionDays: 14,
   },
   {
@@ -551,6 +551,104 @@ const ARTIFACT_RETENTION_POLICY = Object.freeze([
   },
 ]);
 
+
+export function inspectCandidatePromotionWorkflow({
+  promotionScript,
+  workflow,
+  packageScripts,
+} = {}) {
+  const errors = [];
+  if (typeof promotionScript !== 'string'
+    || !promotionScript.includes('createPromotionRecord')
+    || !promotionScript.includes('inspectPromotionRecord')
+    || !promotionScript.includes('verifyPromotionRecord')
+    || !promotionScript.includes('awaiting-human-review')
+    || !promotionScript.includes('published: false')) {
+    errors.push('Candidate promotion record implementation must verify its digest and remain explicitly review-only.');
+  }
+  if (!packageScripts || packageScripts['release:record'] !== 'node scripts/release-promotion.js') {
+    errors.push('Candidate promotion record command must be exposed through the release:record npm script.');
+  }
+  const preflight = extractNamedJob(workflow, 'preflight');
+  if (!preflight) return [...errors, 'Release candidate preparation job is missing for promotion record checks.'];
+  const bundleVerifyIndex = preflight.indexOf('run: node scripts/verify-release-artifacts.js dist');
+  const createIndex = preflight.indexOf('npm run release:record -- create dist dist-promotion-record.json');
+  const recordVerifyIndex = preflight.indexOf('npm run release:record -- verify dist dist-promotion-record.json');
+  const uploadIndex = preflight.indexOf('uses: actions/upload-artifact@');
+  if (bundleVerifyIndex < 0 || createIndex < 0 || recordVerifyIndex < 0
+    || uploadIndex < 0 || bundleVerifyIndex > createIndex
+    || createIndex > recordVerifyIndex || recordVerifyIndex > uploadIndex) {
+    errors.push('Candidate promotion record must be created and independently verified after the artifact bundle and before upload.');
+  }
+  const createStepStart = preflight.indexOf('      - name: Create a source-pinned candidate promotion record');
+  const verifyStepStart = preflight.indexOf('      - name: Independently verify the candidate promotion record', createStepStart);
+  const createStep = createStepStart >= 0 && verifyStepStart > createStepStart
+    ? preflight.slice(createStepStart, verifyStepStart) : '';
+  if (!createStep.includes('FORGE_CANDIDATE_SOURCE_SHA: ${{ steps.candidate-source.outputs.sha }}')
+    || !createStep.includes("FORGE_CANDIDATE_SOURCE_REF: ${{ github.event_name == 'schedule' && 'refs/heads/latest/development' || github.ref }}")
+    || !createStep.includes('FORGE_CANDIDATE_WORKFLOW_PATH: .github/workflows/release-readiness.yml')) {
+    errors.push('Candidate promotion record must bind the actual prepared source commit, source ref and workflow path.');
+  }
+  const uploadStart = preflight.indexOf('uses: actions/upload-artifact@');
+  const uploadPathStart = uploadStart >= 0 ? preflight.indexOf('          path:', uploadStart) : -1;
+  const uploadPathEnd = uploadPathStart >= 0 ? preflight.indexOf('          if-no-files-found:', uploadPathStart) : -1;
+  const uploadPaths = uploadPathStart >= 0 && uploadPathEnd > uploadPathStart
+    ? preflight.slice(uploadPathStart, uploadPathEnd) : '';
+  if (!uploadPaths.includes('dist-promotion-record.json')) {
+    errors.push('Candidate review artifact must include the independently verified promotion record sidecar.');
+  }
+  if (!preflight.includes('Promotion record: dist-promotion-record.json (awaiting human review; not a publish authorization)')) {
+    errors.push('Candidate preparation summary must state that its promotion record is review-only and not a publish authorization.');
+  }
+  return errors;
+}
+export function inspectScheduledReleasePreparationWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) {
+    return ['Scheduled release preparation workflow is missing.'];
+  }
+  if (!source.includes("  schedule:\n    - cron: '23 4 * * 1'")) {
+    errors.push('Release preparation must have a weekly Monday 04:23 UTC schedule.');
+  }
+  if (!source.includes('workflow_dispatch:')) {
+    errors.push('Release preparation must remain manually dispatchable.');
+  }
+  if (!source.includes("ref: ${{ github.event_name == 'schedule' && 'latest/development' || github.sha }}")) {
+    errors.push('Scheduled preparation must check out the latest development branch and event-driven runs must stay pinned to their triggering commit.');
+  }
+  if (!source.includes('id: candidate-source')
+    || !source.includes('git rev-parse --verify HEAD')
+    || !source.includes('steps.candidate-source.outputs.sha')) {
+    errors.push('Release preparation must record and use the exact prepared source commit SHA.');
+  }
+  if (!source.includes('name: forge-release-preflight-${{ steps.candidate-source.outputs.sha }}')
+    || !source.includes('retention-days: 14')
+    || !source.includes('if-no-files-found: error')) {
+    errors.push('Release preparation must name its review artifact with the exact prepared source commit SHA and enforce fail-closed 14-day retention.');
+  }
+  if (!source.includes('if: always()')
+    || !source.includes('GITHUB_STEP_SUMMARY')
+    || !source.includes('No tag, GitHub Release, npm package, or OCI image was published.')) {
+    errors.push('Release preparation must write a final no-publish workflow summary, including failure outcomes.');
+  }
+  const forbidden = [
+    'npm publish',
+    'softprops/action-gh-release',
+    'docker/build-push-action',
+    'gh release create',
+    'git push origin',
+  ];
+  for (const marker of forbidden) {
+    if (source.includes(marker)) errors.push('Scheduled release preparation must not perform publishing action: ' + marker + '.');
+  }
+  if (!source.includes('npm pack --ignore-scripts --pack-destination dist')
+    || !source.includes('npm sbom --sbom-format spdx')
+    || !source.includes('sha256sum --check SHA256SUMS')
+    || !source.includes('node scripts/verify-release-artifacts.js dist')) {
+    errors.push('Scheduled release preparation must build and independently verify the archive, SBOM and checksums.');
+  }
+  return errors;
+}
 
 export function inspectRegistryAvailabilityWorkflow(source) {
   const errors = [];
@@ -706,6 +804,14 @@ function run() {
     packagingValidation: readFileSync(path.join(root, '.github/workflows/packaging-validation.yml'), 'utf8'),
     aptCandidate: readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
   }));
+  report.errors.push(...inspectCandidatePromotionWorkflow({
+    promotionScript: readFileSync(path.join(root, 'scripts/release-promotion.js'), 'utf8'),
+    workflow: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+    packageScripts: manifest.scripts,
+  }));
+  report.errors.push(...inspectScheduledReleasePreparationWorkflow(
+    readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+  ));
   report.errors.push(...inspectRegistryAvailabilityWorkflow(
     readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
   ));

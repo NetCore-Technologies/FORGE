@@ -49,8 +49,8 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0028 —** Required reviewer approval evidence
 - [x] **F0029 —** Two-person release authorization
 - [x] **F0030 —** Release freeze windows
-- [ ] **F0031 —** Scheduled release preparation
-- [ ] **F0032 —** Release candidate promotion records
+- [x] **F0031 —** Scheduled release preparation
+- [x] **F0032 —** Release candidate promotion records
 - [ ] **F0033 —** Canary package publication mode
 - [ ] **F0034 —** Staged registry promotion
 - [ ] **F0035 —** Release rollback manifest

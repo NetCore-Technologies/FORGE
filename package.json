@@ -37,7 +37,8 @@
     "verify:oidc": "node scripts/verify-github-oidc.js",
     "verify:environment": "node scripts/verify-release-environment.js",
     "verify:approvals": "node scripts/verify-release-approvals.js",
-    "check:release-freeze": "node scripts/release-freeze.js"
+    "check:release-freeze": "node scripts/release-freeze.js",
+    "release:record": "node scripts/release-promotion.js"
   },
   "keywords": [
     "developer-tools",
