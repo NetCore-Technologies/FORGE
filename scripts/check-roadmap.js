@@ -17,8 +17,11 @@ export function inspectRoadmap(source) {
     }
     const feature = line.match(/^- \[([ x])\] \*\*F(\d{4}) —\*\* (.+)$/);
     if (feature) {
-      if (currentSection === -1) errors.push('A feature appears outside a numbered roadmap section.');
-      else sections[currentSection].count += 1;
+      if (currentSection === -1) {
+        errors.push('A feature appears outside a numbered roadmap section.');
+        continue;
+      }
+      sections[currentSection].count += 1;
       const record = { id: Number(feature[2]), complete: feature[1] === 'x', title: feature[3] };
       features.push(record);
       sections[currentSection].features.push(record);

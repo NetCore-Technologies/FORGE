@@ -572,7 +572,14 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
-      checks: selectedSteps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000, retryBudget: step.retryBudget })),
+      checks: selectedSteps.map((step) => ({
+        adapter: step.adapter,
+        name: step.name,
+        command: step.command,
+        args: step.args,
+        timeoutMs: timeoutMs || step.timeoutMs || 120_000,
+        retryBudget: step.retryBudget,
+      })),
       selectedChecks: selectedNames,
       selectionMode,
     };

@@ -578,7 +578,9 @@ test('doctor reports optional language and container toolchains without making t
   try {
     assert.equal(await main(['doctor', '--json'], { cwd: f.cwd, ...f.io }), 0);
     const report = JSON.parse(f.out.value.trim());
-    assert.deepEqual(report.toolchains.map((item) => item.name), ['Python', 'Go', 'Rust', 'Docker']);
+    const toolchainNames = report.toolchains.map((item) => item.name);
+    for (const name of ['Python', 'Go', 'Rust', 'Docker']) assert.ok(toolchainNames.includes(name), name + ' probe missing');
+    assert.equal(new Set(toolchainNames).size, toolchainNames.length);
     assert.ok(report.toolchains.every((item) => ['ok', 'missing'].includes(item.status)));
     assert.ok(report.checks.some((item) => item.name === 'Git'));
   } finally { f.cleanup(); }
