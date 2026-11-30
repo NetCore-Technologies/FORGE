@@ -108,8 +108,8 @@ jobs:
       - uses: actions/setup-python@v6.0.0
         with:
           python-version: ${{ matrix.python }}
-          cache: pip
-      - run: python -m pip install --disable-pip-version-check --require-virtualenv pytest
+          cache: false
+      - run: python -m pip install --disable-pip-version-check pytest
       - run: python e2e/python_adapter_test.py
       - name: Test the FORGE Python SDK
         run: python -m unittest discover -s test/python-sdk -v
@@ -129,6 +129,7 @@ jobs:
         with:
           go-version: '1.27.4'
           check-latest: true
+          cache: false
       - name: Install current stable Rust and strict components
         uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
         with:
