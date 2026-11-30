@@ -84,16 +84,23 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
   const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
-  assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }), []);
+  const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
+  assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }), []);
   const unsafe = npmPublish.replace(
     "    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
     '    if: always()',
   );
-  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets })
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets, containerPublish })
     .some((message) => message.includes('must be gated at job level')));
   const unsigned = npmPublish.replace('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
-  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets })
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets, containerPublish })
     .some((message) => message.includes('must verify an annotated signed release tag')));
+  const unguardedContainer = containerPublish.replace(
+    "if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')",
+    'if: always()',
+  );
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish: unguardedContainer })
+    .some((message) => message.includes('Versioned container publishing must be disabled')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {
