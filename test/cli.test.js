@@ -364,6 +364,10 @@ test('GUI overview reports repository state without writing project files', () =
 
 test('GUI is loopback-only and exposes only read-only routes', async () => {
   const f = fixture();
+  writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+    name: 'gui-plan-fixture',
+    scripts: { lint: 'eslint .', test: 'node --test', audit: 'npm audit' },
+  }));
   const server = createGuiServer(f.cwd);
   try {
     await new Promise((resolve, reject) => {
@@ -379,6 +383,15 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     const response = await fetch(baseUrl + '/api/overview');
     assert.equal(response.status, 200);
     assert.equal((await response.json()).project.name, path.basename(f.cwd));
+    const planResponse = await fetch(baseUrl + '/api/plan?profile=release');
+    assert.equal(planResponse.status, 200);
+    const plan = await planResponse.json();
+    assert.equal(plan.dryRun, true);
+    assert.equal(plan.profile, 'release');
+    assert.deepEqual(plan.checks.map((check) => check.name), ['node:lint', 'node:test', 'node:audit']);
+    const invalidPlan = await fetch(baseUrl + '/api/plan?profile=unsafe');
+    assert.equal(invalidPlan.status, 400);
+    assert.match((await invalidPlan.json()).error, /quick, standard, release/);
     const mutation = await fetch(baseUrl + '/api/overview', { method: 'POST' });
     assert.equal(mutation.status, 405);
     const badHost = await new Promise((resolve, reject) => {

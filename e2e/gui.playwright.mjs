@@ -11,7 +11,7 @@ await mkdir(path.join(project, '.forge'));
 await writeFile(path.join(project, 'package.json'), JSON.stringify({
   name: 'forge-browser-fixture',
   version: '1.2.3',
-  scripts: { test: 'node --test' },
+  scripts: { lint: 'eslint .', test: 'node --test', audit: 'npm audit' },
   dependencies: { example: '^1.0.0' },
 }));
 await writeFile(path.join(project, 'pyproject.toml'), '[project]\nname = "fixture"\n');
@@ -54,6 +54,12 @@ try {
   const toolchains = await page.locator('#toolchains').innerText();
   assert.match(toolchains, /Node\.js/);
   assert.match(toolchains, /Python/);
+  await page.locator('#plan-summary').waitFor();
+  assert.match(await page.locator('#plan-summary').textContent(), /standard profile · dry-run only/);
+  assert.match(await page.locator('#plan-steps').innerText(), /node:test/);
+  await page.locator('#plan-profile').selectOption('release');
+  await page.locator('#plan-steps').getByText('node:audit').waitFor();
+  assert.match(await page.locator('#plan-summary').textContent(), /release profile · dry-run only/);
   assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 events');
   await page.locator('#activity-filter').selectOption('guard-decision');
   assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 events');
