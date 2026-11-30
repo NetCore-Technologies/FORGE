@@ -42,7 +42,7 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | `forge verify . --profile standard` | Runs language-aware quality plans for Node.js, Python, Go and Rust projects. | Available in source |
 | `forge guard explain --tool NAME` | Explains the matching policy rule and decision without mutating policy. | Available in source |
 | `forge guard check --tool NAME` | Evaluates a tool name against explicit allow/deny lists; deny takes precedence. | Available in source |
-| `forge hooks verify FILE` | Verifies a raw webhook payload using HMAC-SHA256 and an environment-provided secret. | Available in source |
+| `forge hooks verify FILE` | Verifies raw HMAC signatures or timestamped, replay-protected webhook deliveries. | Available in source |
 | `forge trace list` / `trace prune` | Filters, exports and safely retains correlated local execution evidence. | Available in source |
 
 The CLI is intentionally dependency-free at runtime. It requires Node.js 22.14 or later.

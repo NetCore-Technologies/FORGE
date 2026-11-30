@@ -252,6 +252,25 @@ test('inspect returns an actionable repository-readiness report without executin
   } finally { f.cleanup(); }
 });
 
+test('doctor refuses a symbolic-link configuration file where O_NOFOLLOW is supported', async (context) => {
+  const { constants, renameSync, symlinkSync } = await import('node:fs');
+  if (!constants.O_NOFOLLOW) return context.skip('O_NOFOLLOW is unavailable on this platform');
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    const config = path.join(f.cwd, '.forge', 'config.json');
+    const backup = path.join(f.cwd, '.forge', 'config.original.json');
+    const external = path.join(f.cwd, 'external-config.json');
+    renameSync(config, backup);
+    writeFileSync(external, JSON.stringify({ version: 2, project: 'external' }));
+    symlinkSync(external, config);
+    f.out.value = '';
+    assert.equal(await main(['doctor', '--json'], { cwd: f.cwd, ...f.io }), 1);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.checks.find((item) => item.name === 'FORGE configuration').status, 'invalid');
+  } finally { f.cleanup(); }
+});
+
 test('deep inspection checks workflow permissions action pins and container hygiene', async () => {
   const f = fixture();
   try {

@@ -18,6 +18,7 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 - Evidence readers and writers use bounded, descriptor-based operations, an exclusive writer lock and atomic replacement when retention pruning is required.
 - Webhook HMAC-SHA256 verification operates on exact payload bytes and uses constant-time digest comparison.
 - Secrets are read from environment variables and are not stored in event records.
+- Timestamped webhook deliveries use a persistent, descriptor-checked replay cache with an exclusive lock, bounded size and atomic replacement.
 - CI, CodeQL, dependency review and scheduled dependency audits complement manual review.
 
 ## Code scanning configuration
@@ -25,4 +26,4 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 This repository uses GitHub CodeQL **default setup**. Do not run a separate advanced CodeQL init/analyze workflow alongside it: GitHub rejects SARIF analyses from advanced configurations while default setup is enabled. Keep the built-in setup active and use its security overview for results.
 
 ## Limitations
-Webhook timestamp validation and replay protection are not implemented. Policy evaluation is not process isolation. Do not treat event history as cryptographic proof of execution.
+Legacy raw-payload webhook HMAC mode has no freshness or replay protection. Timestamped mode signs the timestamp and payload together, checks bounded clock drift and uses a local locked replay cache; it is not a distributed replay service. Policy evaluation is not process isolation. Do not treat event history as cryptographic proof of execution.
