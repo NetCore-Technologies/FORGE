@@ -31,6 +31,18 @@
 <div class="tag-row"><span class="tag live">NODE.JS 22.14+</span><span class="tag">LINUX · macOS · WINDOWS</span><span class="tag">SIGNED RELEASES</span></div>
 <div class="hero-actions" style="margin-top:24px"><a class="button primary" href="https://github.com/NetCore-Technologies/FORGE/releases/latest">Open latest release ↗</a><a class="button secondary" href="#platforms">Choose your platform ↓</a></div>
 </section>
+<section class="section" id="quick-install">
+<div class="section-head"><div class="eyebrow">QUICK START / INTERACTIVE INSTALLER</div><h2>Choose your channel.<br><span class="gradient-text">Install with confidence.</span></h2><p>The interactive installer lets you select stable, beta, nightly, development or an exact release ref. It checks the local runtime, confirms the install target and configures your user PATH.</p></div>
+<div class="command-list">
+<article><code>LINUX / macOS</code><div><h3>Download, inspect and run the installer</h3><div class="terminal-window"><pre>curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.sh -o forge-install.sh
+less forge-install.sh
+bash forge-install.sh</pre></div></div></article>
+<article><code>WINDOWS / POWERSHELL</code><div><h3>Choose a channel interactively</h3><div class="terminal-window"><pre>Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.ps1' -OutFile .\\forge-install.ps1
+Get-Content .\\forge-install.ps1
+.\\forge-install.ps1</pre></div></div></article>
+</div>
+<p class="fine-print">The bootstrap scripts are source installers. Inspect them before execution. They require Git, npm and Node.js 22.14.0 or later, and do not request administrator privileges for a user-level install.</p>
+</section>
 <section class="section" id="platforms">
 <div class="section-head"><div class="eyebrow">01 / PLATFORM SELECTOR</div><h2>Pick your platform.<br><span class="gradient-text">Get the right package.</span></h2><p>FORGE is distributed as a portable Node.js package and platform installers. It does not pretend to be a bundled desktop application.</p></div>
 <div class="principle-grid">
