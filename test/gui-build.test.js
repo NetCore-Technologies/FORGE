@@ -27,7 +27,7 @@ test('production GUI build emits deterministic SHA-256 manifests and copies ever
   try {
     createGuiFixture(root);
     const first = buildGui({ projectRoot: root });
-    const manifestPath = path.join(root, 'dist', 'ui', 'asset-manifest.json');
+    const manifestPath = path.join(root, 'build', 'ui', 'asset-manifest.json');
     const firstBytes = readFileSync(manifestPath, 'utf8');
     const second = buildGui({ projectRoot: root });
     const secondBytes = readFileSync(manifestPath, 'utf8');
@@ -41,15 +41,15 @@ test('production GUI build emits deterministic SHA-256 manifests and copies ever
       'index.html',
     ]);
     assert.equal(first.files.some((file) => file.path === 'dev.js'), false);
-    assert.equal(existsSync(path.join(root, 'dist', 'ui', 'dev.js')), false);
+    assert.equal(existsSync(path.join(root, 'build', 'ui', 'dev.js')), false);
     for (const asset of first.files) {
       assert.match(asset.sha256, /^[a-f0-9]{64}$/);
       assert.equal(
-        readFileSync(path.join(root, 'dist', 'ui', ...asset.path.split('/'))).length,
+        readFileSync(path.join(root, 'build', 'ui', ...asset.path.split('/'))).length,
         asset.bytes,
       );
     }
-    assert.equal(readFileSync(path.join(root, 'dist', 'ui', 'assets', 'dashboard.js'), 'utf8'),
+    assert.equal(readFileSync(path.join(root, 'build', 'ui', 'assets', 'dashboard.js'), 'utf8'),
       'globalThis.forgeGuiReady = true;\n');
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -61,11 +61,11 @@ test('failed GUI builds preserve the previously installed production assets', ()
   try {
     mkdirSync(path.join(root, 'ui'), { recursive: true });
     writeFileSync(path.join(root, 'ui', 'index.html'), '<html></html>');
-    mkdirSync(path.join(root, 'dist', 'ui'), { recursive: true });
-    writeFileSync(path.join(root, 'dist', 'ui', 'sentinel.txt'), 'previous build');
+    mkdirSync(path.join(root, 'build', 'ui'), { recursive: true });
+    writeFileSync(path.join(root, 'build', 'ui', 'sentinel.txt'), 'previous build');
     assert.throws(() => buildGui({ projectRoot: root }), /Required GUI asset is missing/);
     assert.equal(
-      readFileSync(path.join(root, 'dist', 'ui', 'sentinel.txt'), 'utf8'),
+      readFileSync(path.join(root, 'build', 'ui', 'sentinel.txt'), 'utf8'),
       'previous build',
     );
   } finally {

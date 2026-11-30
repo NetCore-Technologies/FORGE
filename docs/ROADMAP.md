@@ -62,23 +62,23 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0041 —** Container digest promotion
 - [x] **F0042 —** Container signature verification
 - [x] **F0043 —** Multi-architecture manifest validation
-- [ ] **F0044 —** Release SBOM vulnerability gate
-- [ ] **F0045 —** License policy release gate
-- [ ] **F0046 —** Artifact malware scan integration
-- [ ] **F0047 —** Release attestation download verifier
-- [ ] **F0048 —** Post-release smoke-test plan
-- [ ] **F0049 —** Release health observation window
+- [x] **F0044 —** Release SBOM vulnerability gate
+- [x] **F0045 —** License policy release gate
+- [x] **F0046 —** Artifact malware scan integration
+- [x] **F0047 —** Release attestation download verifier
+- [x] **F0048 —** Post-release smoke-test plan
+- [x] **F0049 —** Release health observation window
 - [ ] **F0050 —** Release readiness dashboard
 
 ### 02 · Verification orchestration engine
 
 Deterministic plans, dependency graphs, scheduling and execution safety
 
-- [ ] **F0051 —** Manifest-driven check discovery
-- [ ] **F0052 —** Serializable verification plans
-- [ ] **F0053 —** Dependency-aware step ordering
-- [ ] **F0054 —** Conditional check execution
-- [ ] **F0055 —** Profile-specific command allowlists
+- [x] **F0051 —** Manifest-driven check discovery
+- [x] **F0052 —** Serializable verification plans
+- [x] **F0053 —** Dependency-aware step ordering
+- [x] **F0054 —** Conditional check execution
+- [x] **F0055 —** Profile-specific command allowlists
 - [x] **F0056 —** Per-step execution timeouts
 - [x] **F0057 —** Cancellation propagation across child processes
 - [x] **F0058 —** Bounded process output capture
@@ -88,10 +88,10 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [x] **F0062 —** Per-step retry budgets
 - [x] **F0063 —** Exponential backoff with jitter
 - [x] **F0064 —** Global concurrency limits
-- [ ] **F0065 —** Per-project resource budgets
-- [ ] **F0066 —** Deterministic environment snapshots
-- [ ] **F0067 —** Secret-aware environment redaction
-- [ ] **F0068 —** Environment variable allowlists
+- [x] **F0065 —** Per-project resource budgets
+- [x] **F0066 —** Deterministic environment snapshots
+- [x] **F0067 —** Secret-aware environment redaction
+- [x] **F0068 —** Environment variable allowlists
 - [ ] **F0069 —** Toolchain version pinning
 - [ ] **F0070 —** Lockfile integrity preflight
 - [ ] **F0071 —** Isolated temporary workspaces
@@ -121,7 +121,7 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [x] **F0095 —** Reusable verification check packs
 - [x] **F0096 —** Pre-verification hooks
 - [x] **F0097 —** Post-verification hooks
-- [ ] **F0098 —** Manual approval checkpoints
+- [x] **F0098 —** Manual approval checkpoints
 - [ ] **F0099 —** Verification run attestations
 - [x] **F0100 —** Plan and result export
 
@@ -138,7 +138,7 @@ First-class project understanding and tested adapters for real development stack
 - [ ] **F0107 —** Jest test adapter
 - [ ] **F0108 —** Playwright test adapter
 - [ ] **F0109 —** Cypress test adapter
-- [ ] **F0110 —** Node.js built-in test adapter
+- [x] **F0110 —** Node.js built-in test adapter
 - [ ] **F0111 —** pnpm workspace adapter
 - [ ] **F0112 —** Yarn workspace adapter
 - [ ] **F0113 —** Bun workspace adapter
@@ -514,7 +514,7 @@ Tamper-evident records, verifiable reports and traceable execution
 
 A polished, accessible desktop-first and responsive operational experience
 
-- [ ] **F0451 —** Unified dashboard command palette
+- [x] **F0451 —** Unified dashboard command palette
 - [ ] **F0452 —** Dashboard workspace switcher
 - [ ] **F0453 —** Project readiness overview cards
 - [ ] **F0454 —** Verification run live timeline
@@ -544,7 +544,7 @@ A polished, accessible desktop-first and responsive operational experience
 - [ ] **F0478 —** Saved dashboard layouts
 - [ ] **F0479 —** Custom metric tiles
 - [ ] **F0480 —** Role-aware dashboard navigation
-- [ ] **F0481 —** Keyboard-first command palette
+- [x] **F0481 —** Keyboard-first command palette
 - [ ] **F0482 —** Responsive compact navigation
 - [ ] **F0483 —** Mobile evidence inspection view
 - [ ] **F0484 —** Tablet operations layout
@@ -563,7 +563,7 @@ A polished, accessible desktop-first and responsive operational experience
 - [ ] **F0497 —** Printable operations summary
 - [ ] **F0498 —** Contextual command suggestions
 - [ ] **F0499 —** Inline policy explanation drawer
-- [ ] **F0500 —** Keyboard shortcut reference
+- [x] **F0500 —** Keyboard shortcut reference
 
 ### 11 · GUI workflow authoring and interaction
 

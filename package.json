@@ -9,7 +9,7 @@
   "files": [
     "bin/",
     "src/",
-    "dist/",
+    "build/",
     "installers/",
     "README.md",
     "docs/LICENSE",

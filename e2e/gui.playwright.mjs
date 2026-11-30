@@ -192,6 +192,21 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForURL('**/evaluation');
 
+  // The shortcut guide is reachable from the keyboard and the command palette.
+  await page.locator('#command-palette').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Shift+/');
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'visible' });
+  await page.locator('#keyboard-shortcuts-title').getByText('Keyboard shortcuts').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Control+k');
+  await page.locator('#command-palette').waitFor({ state: 'visible' });
+  await page.locator('#command-palette-search').fill('keyboard shortcuts');
+  await page.keyboard.press('Enter');
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'visible' });
+  await page.locator('#keyboard-shortcuts-close').click();
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'hidden' });
+
   // Each product area is a distinct browser route, not an anchor lower on one page.
   const routes = [
     ['/readiness', 'Readiness overview'],
@@ -271,7 +286,7 @@ try {
   await page.waitForURL('**/roadmap');
   await page.locator('#roadmap-total').waitFor();
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
-  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 72);
+  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 92);
   await page.locator('#roadmap-search').fill('F0136');
   await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1 of 1'));
   await page.locator('[data-feature-id="F0136"]').waitFor();
@@ -320,7 +335,17 @@ try {
 
   // Settings persist and apply. Theme button cycles morning, afternoon and evening palettes.
   await page.locator('#settings-form [name="theme"]').selectOption('evening');
+  const settingsSaveResponse = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/settings'
+    && response.request().method() === 'PUT'
+  ));
   await page.locator('#settings-form button[type="submit"]').click();
+  const settingsResponse = await settingsSaveResponse;
+  const settingsPayload = await settingsResponse.json();
+  assert.equal(settingsResponse.status(), 200,
+    'Settings save failed: ' + JSON.stringify(settingsPayload));
+  assert.equal(settingsPayload.settings?.theme, 'evening',
+    'Settings API did not persist the selected theme: ' + JSON.stringify(settingsPayload));
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'evening');
   await page.locator('#theme-toggle').click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'morning');

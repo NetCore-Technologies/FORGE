@@ -167,6 +167,29 @@
       </footer>
     </div>
   </dialog>
+  <dialog id="keyboard-shortcuts" class="command-palette keyboard-shortcuts"
+    aria-labelledby="keyboard-shortcuts-title">
+    <div class="command-palette-content">
+      <header class="command-palette-header">
+        <div>
+          <p>FORGE / KEYBOARD GUIDE</p>
+          <h2 id="keyboard-shortcuts-title">Keyboard shortcuts</h2>
+        </div>
+        <button id="keyboard-shortcuts-close" type="button" aria-label="Close keyboard shortcuts">×</button>
+      </header>
+      <dl class="shortcut-list">
+        <div><dt>Open or close command palette</dt><dd><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></dd></div>
+        <div><dt>Move through command results</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd></div>
+        <div><dt>Run the selected command</dt><dd><kbd>Enter</kbd></dd></div>
+        <div><dt>Close the active dialog</dt><dd><kbd>Esc</kbd></dd></div>
+        <div><dt>Open this shortcut guide</dt><dd><kbd>?</kbd></dd></div>
+      </dl>
+      <footer class="command-palette-footer">
+        <span>Shortcuts are disabled while editing text fields.</span>
+        <span><kbd>?</kbd> Help</span>
+      </footer>
+    </div>
+  </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

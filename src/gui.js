@@ -30,7 +30,7 @@ import { selectVerificationSteps } from './verification-manifest.js';
 
 const PACKAGE_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_GUI_ROOT = path.join(PACKAGE_ROOT, 'ui');
-const BUILT_GUI_ROOT = path.join(PACKAGE_ROOT, 'dist', 'ui');
+const BUILT_GUI_ROOT = path.join(PACKAGE_ROOT, 'build', 'ui');
 
 function isRegularFile(file) {
   try {

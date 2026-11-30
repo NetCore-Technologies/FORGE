@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 72,
+  "completedFeatures": 92,
   "domains": [
     {
       "number": 1,
@@ -224,32 +224,32 @@
         },
         {
           "id": 44,
-          "complete": false,
+          "complete": true,
           "title": "Release SBOM vulnerability gate"
         },
         {
           "id": 45,
-          "complete": false,
+          "complete": true,
           "title": "License policy release gate"
         },
         {
           "id": 46,
-          "complete": false,
+          "complete": true,
           "title": "Artifact malware scan integration"
         },
         {
           "id": 47,
-          "complete": false,
+          "complete": true,
           "title": "Release attestation download verifier"
         },
         {
           "id": 48,
-          "complete": false,
+          "complete": true,
           "title": "Post-release smoke-test plan"
         },
         {
           "id": 49,
-          "complete": false,
+          "complete": true,
           "title": "Release health observation window"
         },
         {
@@ -265,27 +265,27 @@
       "features": [
         {
           "id": 51,
-          "complete": false,
+          "complete": true,
           "title": "Manifest-driven check discovery"
         },
         {
           "id": 52,
-          "complete": false,
+          "complete": true,
           "title": "Serializable verification plans"
         },
         {
           "id": 53,
-          "complete": false,
+          "complete": true,
           "title": "Dependency-aware step ordering"
         },
         {
           "id": 54,
-          "complete": false,
+          "complete": true,
           "title": "Conditional check execution"
         },
         {
           "id": 55,
-          "complete": false,
+          "complete": true,
           "title": "Profile-specific command allowlists"
         },
         {
@@ -335,22 +335,22 @@
         },
         {
           "id": 65,
-          "complete": false,
+          "complete": true,
           "title": "Per-project resource budgets"
         },
         {
           "id": 66,
-          "complete": false,
+          "complete": true,
           "title": "Deterministic environment snapshots"
         },
         {
           "id": 67,
-          "complete": false,
+          "complete": true,
           "title": "Secret-aware environment redaction"
         },
         {
           "id": 68,
-          "complete": false,
+          "complete": true,
           "title": "Environment variable allowlists"
         },
         {
@@ -500,7 +500,7 @@
         },
         {
           "id": 98,
-          "complete": false,
+          "complete": true,
           "title": "Manual approval checkpoints"
         },
         {
@@ -566,7 +566,7 @@
         },
         {
           "id": 110,
-          "complete": false,
+          "complete": true,
           "title": "Node.js built-in test adapter"
         },
         {
@@ -2313,7 +2313,7 @@
       "features": [
         {
           "id": 451,
-          "complete": false,
+          "complete": true,
           "title": "Unified dashboard command palette"
         },
         {
@@ -2463,7 +2463,7 @@
         },
         {
           "id": 481,
-          "complete": false,
+          "complete": true,
           "title": "Keyboard-first command palette"
         },
         {
@@ -2558,7 +2558,7 @@
         },
         {
           "id": 500,
-          "complete": false,
+          "complete": true,
           "title": "Keyboard shortcut reference"
         }
       ]
