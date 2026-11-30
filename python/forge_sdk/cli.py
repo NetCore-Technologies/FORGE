@@ -44,6 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     traces.add_argument("--limit", type=int, default=20)
     trace = commands.add_parser("trace", help="Inspect one execution trace")
     trace.add_argument("trace_id")
+    commands.add_parser("recommendations", help="Suggest next steps from local project, trace and deployment state")
     commands.add_parser("deploy", help="Inspect deployment readiness without publishing")
     commands.add_parser("scripts", help="List the package scripts available in the workspace")
     script = commands.add_parser("run-script", help="Run a declared project script after explicit confirmation")
@@ -71,6 +72,10 @@ def build_parser() -> argparse.ArgumentParser:
     settings.add_argument("--evening-start")
     settings.add_argument("--session-timeout", type=int)
     settings.add_argument("--workspace")
+    ai_plan = commands.add_parser("ai-plan", help="Draft a human-reviewed verification plan with local Ollama")
+    ai_plan.add_argument("--model", required=True)
+    ai_plan.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
+    ai_plan.add_argument("--goal", help="Planning goal text (defaults to stdin)")
     commands.add_parser("ai-status", help="Inspect the local Ollama provider")
     ai_explain = commands.add_parser("ai-explain", help="Ask a local Ollama model for an explanation")
     ai_explain.add_argument("--model", required=True)
@@ -160,6 +165,13 @@ def main(argv: list[str] | None = None) -> int:
                 }.items() if value is not None
             }
             output(client.update_settings(**changes) if changes else client.settings())
+        elif args.command == "recommendations":
+            output(client.recommendations())
+        elif args.command == "ai-plan":
+            goal = args.goal if args.goal is not None else sys.stdin.read()
+            if not goal.strip():
+                raise ForgeError("Provide a planning goal with --goal or standard input.")
+            output(client.ai_plan_draft(args.model, goal, profile=args.profile))
         elif args.command == "ai-status":
             output(client.ai_status())
         elif args.command == "ai-explain":

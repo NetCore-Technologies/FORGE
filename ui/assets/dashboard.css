@@ -530,3 +530,14 @@ textarea{min-height:110px;resize:vertical;font:11px/1.7 var(--mono)}
 .onboarding-actions .button{min-width:125px}
 .auth-card:has(.onboarding-progress){width:min(100%,680px)}
 @media(max-width:600px){.auth-card:has(.onboarding-progress){padding:23px 18px}.onboarding-progress-labels{font-size:6px}.onboarding-actions .button{min-width:0;padding-inline:12px}}
+
+.ai-response{display:grid;gap:10px;margin-top:16px;padding:15px;border:1px solid var(--line);border-radius:9px;background:var(--panel-alt);min-width:0}.ai-response .readiness-list{margin-top:5px}.ai-response .button{justify-self:start}.ai-response .panel-copy{line-height:1.7}
+
+.recommendation-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.recommendation-item{min-width:0;padding:15px;border:1px solid var(--line);border-radius:9px;background:var(--panel-alt)}
+.recommendation-heading{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.recommendation-heading strong{color:var(--ink);font-size:12px}
+.recommendation-priority{padding:4px 7px;border:1px solid var(--line);border-radius:20px;color:var(--muted);font:8px var(--mono);letter-spacing:.08em}
+.recommendation-priority.urgent,.recommendation-priority.high{color:var(--amber-strong);border-color:#d69b5a55}
+.recommendation-item p{margin:10px 0;color:var(--muted);font-size:10px;line-height:1.7}
+@media(max-width:760px){.recommendation-list{grid-template-columns:1fr}}

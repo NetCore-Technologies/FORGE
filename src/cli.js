@@ -27,6 +27,7 @@ import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
 import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate, compareExecutionTraces } from './engine/index.js';
 import { draftLocalExecutionPlan } from './ai.js';
+import { createTaskRecommendations } from './recommendations.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -62,7 +63,7 @@ Core commands:
   gui [directory] [--port N]   Start the local Control Center and verification runner
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
-  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
+  recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
   engine plan [directory]     Infer the project execution workflow without running it
   engine run [directory]      Execute checks, evaluate gates and persist a correlated trace
@@ -1324,10 +1325,25 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     const { positionals, flags } = parseArgs(argv);
     const command = positionals.shift();
     const engineAction = command === 'engine' ? positionals[0] : null;
-    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends'].includes(command)
+    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend'].includes(command)
       ? positionals[0]
       : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
+    if (command === 'recommend') {
+      if (positionals.length > 1) throw new Error('usage: forge recommend [directory] [--json]');
+      const result = createTaskRecommendations(projectRoot);
+      if (flags.json) writeJson(io, result);
+      else {
+        io.stdout.write('FORGE next-step recommendations · ' + result.total + ' item(s)\\n');
+        for (const item of result.recommendations) {
+          io.stdout.write('  ' + item.priority.toUpperCase().padEnd(8) + item.title + '\\n');
+          io.stdout.write('           ' + item.reason + '\\n');
+          io.stdout.write('           ' + item.actionLabel + ' → ' + item.route + '\\n');
+        }
+        io.stdout.write('  Recommendations are advisory; no action was executed.\\n');
+      }
+      return 0;
+    }
     if (command === 'ai') {
       const action = positionals.shift();
       if (action !== 'plan' || positionals.length > 0) {

@@ -50,6 +50,13 @@ test('GUI CLI runner exposes only allowlisted native commands and no shell input
   const f = fixture();
   try {
     await withControlCenter(f.root, async ({ origin, request }) => {
+      const recommendations = await request(origin + '/api/assistant/recommendations');
+      assert.equal(recommendations.status, 200);
+      const recommendationData = await recommendations.json();
+      assert.equal(recommendationData.source, 'deterministic-local-signals');
+      assert.ok(recommendationData.recommendations.some((item) => item.id === 'first-verification'));
+      assert.ok(recommendationData.recommendations.every((item) => item.automaticAction === false));
+
       const actions = await request(origin + '/api/cli/actions');
       assert.equal(actions.status, 200);
       const data = await actions.json();

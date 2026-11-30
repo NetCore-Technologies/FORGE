@@ -497,6 +497,24 @@ class ForgeClient:
             payload={"currentPassword": current_password, "id": credential_id},
         )
 
+    def recommendations(self) -> list[dict[str, Any]]:
+        """Return deterministic next-step recommendations from the local workspace."""
+        return self._request("/api/assistant/recommendations")["recommendations"]
+
+    def ai_plan_draft(self, model: str, goal: str, *, profile: str = "standard") -> dict[str, Any]:
+        """Draft a human-reviewed verification selection using local Ollama only."""
+        if not isinstance(model, str) or not model.strip() or len(model) > 101:
+            raise ValueError("model must be a valid local model name.")
+        if not isinstance(goal, str) or not goal.strip() or len(goal) > 4000:
+            raise ValueError("goal must contain 1–4000 characters.")
+        if profile not in ("quick", "standard", "release"):
+            raise ValueError("profile must be quick, standard or release.")
+        return self._request(
+            "/api/ai/plan-draft",
+            method="POST",
+            payload={"model": model, "goal": goal, "profile": profile},
+        )["draft"]
+
     def ai_status(self) -> dict[str, Any]:
         return self._request("/api/ai/status")
 

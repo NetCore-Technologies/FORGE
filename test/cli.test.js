@@ -21,6 +21,62 @@ function fixture() {
   return { cwd, out, err, io, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
 
+test('recommend command suggests local next steps without starting a workflow', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'recommend-cli-fixture',
+      version: '1.0.0',
+      scripts: { test: 'node --test' },
+    }));
+    const code = await main(['recommend', '--json'], { cwd: f.cwd, ...f.io });
+    assert.equal(code, 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.source, 'deterministic-local-signals');
+    assert.ok(result.recommendations.some((item) => item.id === 'first-verification'));
+    assert.ok(result.recommendations.every((item) => item.automaticAction === false));
+  } finally { f.cleanup(); }
+});
+
+test('AI plan CLI drafts only from discovered checks and never executes model output', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'ai-plan-cli-fixture',
+      scripts: { test: 'node -e "process.exit(0)"', lint: 'node -e "process.exit(0)"' },
+    }));
+    const calls = [];
+    const fetch = async (url, options = {}) => {
+      calls.push({ url, options });
+      if (url.endsWith('/api/tags')) {
+        return { ok: true, json: async () => ({ models: [{ name: 'qwen2.5-coder:7b' }] }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          response: JSON.stringify({
+            selectedChecks: ['node:test'],
+            rationale: 'Run the project tests.',
+            riskNotes: [],
+          }),
+        }),
+      };
+    };
+    const code = await main([
+      'ai', 'plan', '--model', 'qwen2.5-coder:7b', '--goal', 'Run tests only',
+      '--profile', 'quick', '--json',
+    ], { cwd: f.cwd, ...f.io, fetch });
+    assert.equal(code, 0);
+    const draft = JSON.parse(f.out.value.trim());
+    assert.equal(draft.executed, false);
+    assert.equal(draft.approvalRequired, true);
+    assert.deepEqual(draft.selectedChecks.map((item) => item.name), ['node:test']);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].options.redirect, 'error');
+    assert.doesNotMatch(calls[1].options.body, /node -e/);
+  } finally { f.cleanup(); }
+});
+
 test('help and version are available without a project', async () => {
   const f = fixture();
   try {

@@ -49,3 +49,6 @@ client.logout()
 - `ai_status()` and `ai_explain(...)` call only a local Ollama instance at 127.0.0.1. The Python CLI also exposes `forge-sdk ai-status` and `forge-sdk ai-explain`; both stay on loopback. `forge-sdk compare-traces` applies explicit regression budgets, while `candidate-plan`, `candidates`, `candidate-verify` and the confirmation-gated `candidate-build` operate on local unsigned candidates only. Policy mutations prompt for approval unless `--yes` is provided.
 
 The SDK accepts only an HTTP loopback URL. It does not accept hosted endpoints or send project data to a remote service. Use password prompts or a secure secret manager; never put passwords in source files. The optional CLI cookie jar is written with user-only permissions.
+
+
+The `recommendations()` method and `forge-sdk recommendations` command return context-aware next steps based on local check discovery, recent execution traces and deployment gates. Recommendations are advisory and never execute actions.
