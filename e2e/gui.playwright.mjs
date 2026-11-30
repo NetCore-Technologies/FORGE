@@ -101,6 +101,11 @@ try {
     await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
 
+  // Local profile and settings update the running session.
+  await page.locator('#profile-form [name="displayName"]').fill('FORGE Browser Maintainer');
+  await page.locator('#profile-form button[type="submit"]').click();
+  await page.waitForFunction(() => document.querySelector('#sidebar-user')?.textContent === 'FORGE BROWSER MAINTAINER');
+
   // Settings persist and apply. Theme button switches between the two palettes.
   await page.locator('#settings-form [name="theme"]').selectOption('evening');
   await page.locator('#settings-form button[type="submit"]').click();
@@ -114,13 +119,13 @@ try {
   await page.locator('a[data-route="/files"]').click();
   await page.locator('#file-editor').waitFor();
   assert.match(await page.locator('.file-editor-header').innerText(), /README.md/);
-  await page.locator('#file-editor').fill('# Edited through the FORGE Control Center\\n');
+  await page.locator('#file-editor').fill('# Edited through the FORGE Control Center\n');
   await page.locator('#preview-file').click();
   await page.locator('.file-diff').waitFor();
   assert.match(await page.locator('.file-diff').innerText(), /Edited through the FORGE Control Center/);
   await page.locator('#save-file').waitFor({ state: 'visible' });
   await page.locator('#save-file').click();
-  await page.waitForFunction(() => document.querySelector('#file-editor')?.value === '# Edited through the FORGE Control Center\\n');
+  await page.waitForFunction(() => document.querySelector('#file-editor')?.value === '# Edited through the FORGE Control Center\n');
 
   // Guardrail edits update the policy file and evaluate through the same policy module.
   await page.locator('a[data-route="/guardrails"]').click();
@@ -176,6 +181,7 @@ try {
   await page.locator('#login-form button[type="submit"]').click();
   await page.locator('#app-shell').waitFor({ state: 'visible' });
   await page.locator('.project-strip').waitFor();
+  assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER MAINTAINER');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('a[data-route="/activity"]').first().click();
