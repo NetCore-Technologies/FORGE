@@ -87,6 +87,7 @@ try {
     ['/deployments', 'Deployment readiness'],
     ['/guardrails', 'Guardrails'],
     ['/activity', 'Activity'],
+    ['/files', 'Workspace files'],
     ['/scripts', 'Project scripts'],
     ['/cli', 'CLI commands'],
     ['/python', 'Python SDK'],
@@ -108,6 +109,18 @@ try {
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'morning');
   await page.locator('#settings-form [name="theme"]').selectOption('auto');
   await page.locator('#settings-form button[type="submit"]').click();
+
+  // Workspace file editing is review-first, version-checked and separately confirmed.
+  await page.locator('a[data-route="/files"]').click();
+  await page.locator('#file-editor').waitFor();
+  assert.match(await page.locator('.file-editor-header').innerText(), /README.md/);
+  await page.locator('#file-editor').fill('# Edited through the FORGE Control Center\\n');
+  await page.locator('#preview-file').click();
+  await page.locator('.file-diff').waitFor();
+  assert.match(await page.locator('.file-diff').innerText(), /Edited through the FORGE Control Center/);
+  await page.locator('#save-file').waitFor({ state: 'visible' });
+  await page.locator('#save-file').click();
+  await page.waitForFunction(() => document.querySelector('#file-editor')?.value === '# Edited through the FORGE Control Center\\n');
 
   // Guardrail edits update the policy file and evaluate through the same policy module.
   await page.locator('a[data-route="/guardrails"]').click();

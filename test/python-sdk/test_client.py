@@ -86,6 +86,46 @@ class ForgeClientTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ForgeClient(timeout=0)
 
+    def test_file_save_requires_explicit_review_confirmation(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={"saved": True, "file": {"path": "README.md"}})
+        with self.assertRaisesRegex(ValueError, "confirmed=True"):
+            client.save_file("README.md", "edited", expected_sha256="a" * 64)
+        client._request.assert_not_called()
+        result = client.save_file(
+            "README.md",
+            "edited",
+            expected_sha256="a" * 64,
+            confirmed=True,
+        )
+        self.assertTrue(result["saved"])
+        client._request.assert_called_once_with(
+            "/api/files/save",
+            method="POST",
+            payload={
+                "path": "README.md",
+                "content": "edited",
+                "expectedSha256": "a" * 64,
+                "confirmed": True,
+            },
+        )
+
+    def test_file_listing_and_diff_preview_use_the_shared_local_api(self):
+        client = ForgeClient()
+        client._request = Mock(side_effect=[
+            {"path": "", "directories": [], "files": []},
+            {"path": "README.md", "content": "old", "sha256": "a" * 64},
+            {"diff": "--- a/README.md\\n+++ b/README.md"},
+        ])
+        self.assertEqual(client.files()["path"], "")
+        self.assertEqual(client.read_file("README.md")["sha256"], "a" * 64)
+        self.assertIn("README.md", client.preview_file(
+            "README.md",
+            "new",
+            expected_sha256="a" * 64,
+        )["diff"])
+        self.assertEqual(client._request.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

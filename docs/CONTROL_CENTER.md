@@ -48,6 +48,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 - **Execution engine** starts verification, reports progress, supports cancellation and displays the quality-gate evaluation.
 - **Traces & evidence** lists correlated JSONL traces and inspects ordered event records.
 - **Deployments** displays release and APT preflight gates. Local preflight never publishes a release.
+- **Workspace files** browses permitted project text files, previews diffs and saves only after confirmation and a SHA-256 version check.
 - **Project scripts** lists only package scripts present in the selected package.json. Starting a script displays the exact package-manager command and requires browser confirmation.
 - **Guardrails** edits the local allow/deny policy and evaluates a tool decision. An explicit deny takes precedence over allow.
 - **Activity** shows local evidence and event history.
@@ -61,7 +62,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 
 The folder picker returns directory names only. During first boot it can browse inside the user's home directory and the directory FORGE was launched against. After sign-in it can browse existing directories on the local machine. Symbolic-link directory targets are rejected. Changing the selected workspace takes effect for subsequent requests in the current server process.
 
-The workspace path is user-selected local state. FORGE does not upload project contents.
+The workspace path is user-selected local state. The file explorer hides environment files, credentials, Git internals, generated/dependency directories, private keys and symlinks; text previews are limited to 512 KiB. Saving requires a reviewed diff, an explicit confirmation and an unchanged original SHA-256. FORGE does not upload project contents.
 
 ## Theme schedule
 

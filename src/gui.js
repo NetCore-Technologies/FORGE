@@ -282,8 +282,8 @@ const WORKSPACE_MAX_EDIT_BYTES = 512 * 1024;
 function isSensitiveWorkspaceName(name) {
   const lower = String(name).toLowerCase();
   return lower === '.env' || lower.startsWith('.env.')
-    || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519', 'credentials', 'secrets'].includes(lower)
-    || /(^|[._-])(private[-_]?key|access[-_]?token|client[-_]?secret)([._-]|$)/i.test(lower)
+    || ['.npmrc', '.pypirc', '.netrc', 'id_rsa', 'id_ed25519'].includes(lower)
+    || /(^|[._-])(secret|secrets|token|tokens|credential|credentials|private[-_]?key|access[-_]?token|client[-_]?secret)([._-]|$)/i.test(lower)
     || /\.(pem|key|p12|pfx|keystore)$/i.test(lower);
 }
 
@@ -440,7 +440,13 @@ export function createTextDiff(before, after, relativePath) {
 }
 
 export function saveWorkspaceTextFile(projectRoot, suppliedPath, content, expectedSha256) {
-  if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
+  if (typeof content !== 'string') {
+    throw requestError(400, 'Edited content must be UTF-8 text.');
+  }
+  if (content.includes(String.fromCharCode(0))) {
+    throw requestError(415, 'NUL bytes are not accepted in editable text files.');
+  }
+  if (Buffer.byteLength(content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
     throw requestError(413, 'Edited text must not exceed 512 KiB.');
   }
   if (!/^[a-f0-9]{64}$/i.test(String(expectedSha256 || ''))) {
@@ -1081,13 +1087,16 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/files/preview' && method === 'POST') {
       try {
-        const body = await readJsonRequest(request, 600 * 1024);
+        const body = await readJsonRequest(request, 1200 * 1024);
         if (typeof body.path !== 'string' || typeof body.content !== 'string') {
           throw requestError(400, 'A workspace-relative file path and text content are required.');
         }
         const current = readWorkspaceTextFile(root, body.path);
         if (current.sha256 !== String(body.expectedSha256 || '').toLowerCase()) {
           throw requestError(409, 'This file changed after it was opened. Re-open it before previewing your edit.');
+        }
+        if (body.content.includes(String.fromCharCode(0))) {
+          throw requestError(415, 'NUL bytes are not accepted in editable text files.');
         }
         if (Buffer.byteLength(body.content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
           throw requestError(413, 'Edited text must not exceed 512 KiB.');
@@ -1110,7 +1119,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/files/save' && method === 'POST') {
       try {
-        const body = await readJsonRequest(request, 600 * 1024);
+        const body = await readJsonRequest(request, 1200 * 1024);
         if (body.confirmed !== true) throw requestError(400, 'Explicit save confirmation is required.');
         if (typeof body.path !== 'string' || typeof body.content !== 'string') {
           throw requestError(400, 'A workspace-relative file path and text content are required.');
