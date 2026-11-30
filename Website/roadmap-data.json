@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 78,
+  "completedFeatures": 84,
   "domains": [
     {
       "number": 1,
@@ -224,32 +224,32 @@
         },
         {
           "id": 44,
-          "complete": false,
+          "complete": true,
           "title": "Release SBOM vulnerability gate"
         },
         {
           "id": 45,
-          "complete": false,
+          "complete": true,
           "title": "License policy release gate"
         },
         {
           "id": 46,
-          "complete": false,
+          "complete": true,
           "title": "Artifact malware scan integration"
         },
         {
           "id": 47,
-          "complete": false,
+          "complete": true,
           "title": "Release attestation download verifier"
         },
         {
           "id": 48,
-          "complete": false,
+          "complete": true,
           "title": "Post-release smoke-test plan"
         },
         {
           "id": 49,
-          "complete": false,
+          "complete": true,
           "title": "Release health observation window"
         },
         {

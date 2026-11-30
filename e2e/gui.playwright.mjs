@@ -271,7 +271,7 @@ try {
   await page.waitForURL('**/roadmap');
   await page.locator('#roadmap-total').waitFor();
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
-  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 78);
+  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 84);
   await page.locator('#roadmap-search').fill('F0136');
   await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1 of 1'));
   await page.locator('[data-feature-id="F0136"]').waitFor();
