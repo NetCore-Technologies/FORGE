@@ -26,7 +26,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0005 —** SPDX SBOM and checksum artifact generation
 - [x] **F0006 —** Signed release-tag verification
 - [x] **F0007 —** Annotated tag policy enforcement
-- [ ] **F0008 —** Release-branch ancestry validation
+- [x] **F0008 —** Release-branch ancestry validation
 - [ ] **F0009 —** Version monotonicity checks
 - [ ] **F0010 —** Prerelease channel classification
 - [ ] **F0011 —** Stable versus prerelease policy
@@ -37,7 +37,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [ ] **F0016 —** Package size regression budget
 - [ ] **F0017 —** Archive reproducibility comparison
 - [ ] **F0018 —** Artifact digest manifest format
-- [ ] **F0019 —** Detached checksum signature generation
+- [x] **F0019 —** Detached checksum signature generation
 - [ ] **F0020 —** Build provenance statement validation
 - [ ] **F0021 —** SLSA provenance policy evaluation
 - [ ] **F0022 —** Release artifact retention policy

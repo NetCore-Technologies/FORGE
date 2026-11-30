@@ -97,7 +97,7 @@ npm run sign:artifacts -- dist
 FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
 ```
 
-Do not tag a version until the npm scope and trusted publisher match the workflow. Every publishing workflow pins `refs/remotes/origin/main` and uses `git merge-base --is-ancestor` before continuing. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
+Version monotonicity follows Semantic Versioning precedence, including prerelease identifiers (for example, `0.1.0-rc.10` is later than `0.1.0-rc.2`, and final `0.1.0` is later than any `0.1.0-*` prerelease). Build metadata does not change precedence. The check considers tags merged into `main`, excludes the candidate tag itself, and fails closed if tag history cannot be read. Do not tag a version until the npm scope and trusted publisher match the workflow. Every publishing workflow pins `refs/remotes/origin/main` and uses `git merge-base --is-ancestor` before continuing. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
 
 ## PyPI
 

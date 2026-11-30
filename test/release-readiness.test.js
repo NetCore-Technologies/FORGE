@@ -110,6 +110,12 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const missingBase = npmPublish.replace('FORGE_RELEASE_BASE_REF: refs/remotes/origin/main', 'FORGE_RELEASE_BASE_REF: refs/remotes/origin/development');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: missingBase, releaseAssets, containerPublish })
     .some((message) => message.includes('must fetch main and pin it as the release ancestry base.')));
+  const shallowNpm = npmPublish.replace('fetch-depth: 0', 'fetch-depth: 1');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: shallowNpm, releaseAssets, containerPublish })
+    .some((message) => message.includes('complete history and all tags')));
+  const noTagFetch = releaseAssets.replace('git fetch --tags origin', 'echo no tag fetch');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: noTagFetch, containerPublish })
+    .some((message) => message.includes('complete history and all tags')));
   const unsigned = npmPublish.replace('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets, containerPublish })
     .some((message) => message.includes('must verify an annotated signed release tag')));

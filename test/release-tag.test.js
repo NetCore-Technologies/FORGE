@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectSignedTagEvidence, verifyReleaseTag } from '../scripts/verify-release-tag.js';
+import { compareSemanticVersions, inspectSignedTagEvidence, inspectVersionMonotonicity, verifyReleaseTag } from '../scripts/verify-release-tag.js';
 
 const fingerprint = 'A'.repeat(40);
 
@@ -48,14 +48,17 @@ test('tag verification requires ancestry to the pinned stable base without invok
       if (args[0] === 'rev-parse' && args[2] === 'refs/tags/v0.1.0^{commit}') return { status: 0, stdout: 'a'.repeat(40) + '\n', stderr: '' };
       if (args[0] === 'rev-parse' && args[2] === 'refs/remotes/origin/main^{commit}') return { status: 0, stdout: 'b'.repeat(40) + '\n', stderr: '' };
       if (args[0] === 'merge-base') return { status: 0, stdout: '', stderr: '' };
+      if (args[0] === 'tag') return { status: 0, stdout: ['v0.1.0-rc.1'].join(String.fromCharCode(10)), stderr: '' };
       throw new Error('Unexpected git invocation: ' + args.join(' '));
     },
   });
   assert.equal(result.ok, true);
   assert.equal(result.ancestryVerified, true);
   assert.equal(result.baseRef, 'refs/remotes/origin/main');
-  assert.deepEqual(calls.map((call) => call.args[0]), ['cat-file', 'verify-tag', 'rev-parse', 'rev-parse', 'merge-base']);
-  assert.deepEqual(calls.at(-1).args, ['merge-base', '--is-ancestor', 'a'.repeat(40), 'b'.repeat(40)]);
+  assert.equal(result.latestPreviousTag, 'v0.1.0-rc.1');
+  assert.equal(result.versionMonotonicityPassed, true);
+  assert.deepEqual(calls.map((call) => call.args[0]), ['cat-file', 'verify-tag', 'rev-parse', 'rev-parse', 'merge-base', 'tag']);
+  assert.deepEqual(calls.at(-2).args, ['merge-base', '--is-ancestor', 'a'.repeat(40), 'b'.repeat(40)]);
   assert.ok(calls.every((call) => call.command === 'git' && call.options.shell === false));
 });
 
@@ -124,4 +127,52 @@ test('tag verifier rejects lightweight refs before signature verification', () =
   assert.equal(result.ok, false);
   assert.deepEqual(calls, ['cat-file']);
   assert.ok(result.errors.some((error) => /annotated/.test(error)));
+});
+
+
+test('semantic version comparison handles numeric cores and prerelease precedence', () => {
+  assert.equal(compareSemanticVersions('0.10.0', '0.9.99'), 1);
+  assert.equal(compareSemanticVersions('0.1.0', '0.1.0-rc.2'), 1);
+  assert.equal(compareSemanticVersions('0.1.0-rc.2', '0.1.0-rc.10'), -1);
+  assert.equal(compareSemanticVersions('0.1.0-beta.2', '0.1.0-beta.1'), 1);
+  assert.equal(compareSemanticVersions('0.1.0+build.2', '0.1.0+build.1'), 0);
+  assert.throws(() => compareSemanticVersions('v1.0', '1.0.0'), /valid semantic versions/);
+});
+
+test('release version monotonicity requires a version newer than all tags merged into main', () => {
+  const accepted = inspectVersionMonotonicity({
+    tagName: 'v0.2.0',
+    previousTags: ['v0.1.0', 'v0.1.1-rc.2', 'not-a-version', 'v0.2.0'],
+  });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.latestPreviousTag, 'v0.1.1-rc.2');
+  const same = inspectVersionMonotonicity({ tagName: 'v0.1.0', previousTags: ['v0.1.0', 'v0.1.1'] });
+  assert.equal(same.ok, false);
+  assert.ok(same.errors.some((error) => /strictly newer/.test(error)));
+  const lower = inspectVersionMonotonicity({ tagName: 'v0.1.0-beta.1', previousTags: ['v0.1.0-rc.2'] });
+  assert.equal(lower.ok, false);
+});
+
+test('tag verification rejects a release version that is not newer than main release tags', () => {
+  const calls = [];
+  const result = verifyReleaseTag({
+    tagName: 'v0.1.0',
+    packageVersion: '0.1.0',
+    expectedFingerprint: fingerprint,
+    baseRef: 'refs/remotes/origin/main',
+    run: (_command, args) => {
+      calls.push(args);
+      if (args[0] === 'cat-file') return { status: 0, stdout: 'tag\n', stderr: '' };
+      if (args[0] === 'verify-tag') return { status: 0, stdout: '', stderr: '[GNUPG:] VALIDSIG ' + fingerprint + ' 1234567890 0 4 0 1 10 00\n' };
+      if (args[0] === 'rev-parse') return { status: 0, stdout: 'a'.repeat(40) + '\n', stderr: '' };
+      if (args[0] === 'merge-base') return { status: 0, stdout: '', stderr: '' };
+      if (args[0] === 'tag') return { status: 0, stdout: ['v0.1.0', 'v0.1.1', 'v0.0.9'].join(String.fromCharCode(10)), stderr: '' };
+      throw new Error('Unexpected git command');
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.ancestryVerified, true);
+  assert.equal(result.latestPreviousTag, 'v0.1.1');
+  assert.ok(result.errors.some((error) => /strictly newer/.test(error)));
+  assert.equal(calls.at(-1)[0], 'tag');
 });

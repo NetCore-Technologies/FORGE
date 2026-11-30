@@ -19,6 +19,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Verification results include correlation identifiers, check statuses, attempt counts and retry metadata.
 
 ### Security
+- Formal release tags must be strictly newer than every prior semantic version tag merged into stable `main`.
 - Signed release tags are rejected unless their target commit is already merged into the stable `main` branch.
 - Tag-based npm and GitHub Release publishing are disabled unless the explicit repository variable FORGE_RELEASE_ENABLED is set to true.
 - Package archive preflight rejects traversal paths, development-only files and common secret-file extensions.
