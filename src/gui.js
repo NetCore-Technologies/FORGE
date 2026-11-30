@@ -256,6 +256,11 @@ export function createGuiServer(projectRoot) {
           throw new Error('timeout must be an integer between 1 and 1800 seconds');
         }
         const timeoutSeconds = Number(timeoutText);
+        const retriesText = requestUrl.searchParams.get('retries') || '0';
+        if (!/^[0-9]+$/.test(retriesText) || Number(retriesText) > 3) {
+          throw new Error('retries must be an integer between 0 and 3');
+        }
+        const retries = Number(retriesText);
         const plan = createVerificationPlan(root, { profile });
         let steps = plan.steps;
         let selectedChecks = null;
@@ -272,6 +277,7 @@ export function createGuiServer(projectRoot) {
         }
         const executeArgs = ['forge', 'verify', '.', '--profile', profile];
         if (timeoutSeconds !== 120) executeArgs.push('--timeout', String(timeoutSeconds));
+        if (retries > 0) executeArgs.push('--retries', String(retries));
         if (selectedChecks) executeArgs.push('--only', selectedChecks.join(','));
         const payload = {
           project: root,
@@ -279,11 +285,12 @@ export function createGuiServer(projectRoot) {
           dryRun: true,
           timeoutSeconds,
           timeoutMs: timeoutSeconds * 1000,
+          retries,
           selectedChecks,
           selectionMode: selectedChecks ? 'manual' : null,
           executeCommand: executeArgs.join(' '),
           checks: steps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({
-            adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000,
+            adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000, retryBudget: retries,
           })),
         };
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(payload));

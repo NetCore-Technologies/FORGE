@@ -81,6 +81,7 @@ npm install --global @netcore-technologies/forge
 forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
 forge verify . --failed-only --dry-run
 forge verify . --failed-only
+forge verify . --stream-json
 forge trace list --limit 10
 ```
 

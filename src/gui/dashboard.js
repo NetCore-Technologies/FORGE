@@ -221,7 +221,7 @@
     latestPlan = data.checks || [];
     const count = latestPlan.length;
     el('plan-summary').textContent = count + ' planned check(s) · ' + data.profile + ' profile · no commands executed · '
-      + (data.timeoutSeconds || 120) + 's/step' + (data.selectedChecks ? ' · selected checks' : '');
+      + (data.timeoutSeconds || 120) + 's/step · ' + (data.retries || 0) + ' retries' + (data.selectedChecks ? ' · selected checks' : '');
     el('plan-check-count').textContent = String(count).padStart(2, '0');
     el('plan-execute-command').textContent = data.executeCommand || 'forge verify . --profile ' + data.profile;
     el('copy-plan').disabled = count === 0;
@@ -251,8 +251,9 @@
     try {
       const profile = el('plan-profile').value;
       const timeout = el('plan-timeout').value;
+      const retries = el('plan-retries').value;
       const only = el('plan-only').value.trim();
-      const query = new window.URLSearchParams({ profile, timeout });
+      const query = new window.URLSearchParams({ profile, timeout, retries });
       if (only) query.set('only', only);
       const response = await fetch('/api/plan?' + query.toString(), {
         cache: 'no-store',
@@ -341,6 +342,7 @@
   el('preview-plan').addEventListener('click', previewPlan);
   el('plan-profile').addEventListener('change', previewPlan);
   el('plan-timeout').addEventListener('change', previewPlan);
+  el('plan-retries').addEventListener('change', previewPlan);
   el('plan-only').addEventListener('change', previewPlan);
   el('plan-only').addEventListener('keydown', (event) => {
     if (event.key === 'Enter') previewPlan();

@@ -44,3 +44,6 @@ The default port is 4820. Port 0 asks the operating system for an available port
 - `src/gui/dashboard.css`: responsive FORGE ember/teal visual system and reduced-motion support.
 - `src/gui/dashboard.js`: same-origin refresh, text-only DOM rendering, live section navigation, searchable/filterable evidence, copyable policy rules, read-only policy evaluation, verification plan preview, clipboard helpers and visibility-aware refresh.
 - `e2e/gui.playwright.mjs`: Chromium coverage for project state, planner profile switching, activity filtering and responsive navigation.
+
+
+The verification planner exposes bounded timeout and retry settings as well as optional named-check selection; its generated command mirrors each selected option without running it in the browser.

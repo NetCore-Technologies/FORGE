@@ -66,6 +66,7 @@ try {
   await page.locator('#plan-steps').getByText('node:audit').waitFor();
   assert.match(await page.locator('#plan-summary').textContent(), /release profile · no commands executed/);
   await page.locator('#plan-timeout').fill('300');
+  await page.locator('#plan-retries').fill('2');
   await page.locator('#plan-only').fill('node:test,node:audit');
   await page.locator('#preview-plan').click();
   await page.locator('#plan-summary').getByText('2 planned check(s)').waitFor();
@@ -73,7 +74,7 @@ try {
   assert.match(selectedPlanText, /node:test/);
   assert.match(selectedPlanText, /node:audit/);
   assert.doesNotMatch(selectedPlanText, /node:lint/);
-  assert.match(await page.locator('#plan-execute-command').textContent(), /--timeout 300 --only node:test,node:audit/);
+  assert.match(await page.locator('#plan-execute-command').textContent(), /--timeout 300 --retries 2 --only node:test,node:audit/);
   assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 recent events');
   await page.locator('#activity-filter').selectOption('guard-decision');
   assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 recent events');

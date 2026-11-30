@@ -171,6 +171,33 @@ test('failed-only verification rejects missing history and conflicting selection
 });
 
 
+
+test('verify streams structured JSON Lines without leaking child output', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    f.out.value = '';
+    f.err.value = '';
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'stream-json-fixture',
+      scripts: { test: 'node -e "process.stdout.write(\'do-not-leak\')"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--stream-json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.ok(f.out.value.trim(), 'stream output missing: ' + f.err.value);
+    const events = f.out.value.trim().split(String.fromCharCode(10)).map((line) => JSON.parse(line));
+    assert.deepEqual(events.map((event) => event.type), [
+      'verification.check.started',
+      'verification.check.completed',
+      'verification.completed',
+    ]);
+    assert.ok(events.every((event) => event.correlationId));
+    assert.doesNotMatch(f.out.value, /do-not-leak/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--stream-json', '--json'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /cannot be combined with --json/);
+  } finally { f.cleanup(); }
+});
+
 test('verify exposes a bounded retry budget in dry-run plans', async () => {
   const f = fixture();
   try {
@@ -592,6 +619,15 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     assert.deepEqual(selectedPlan.checks.map((check) => check.name), ['node:test']);
     assert.equal(selectedPlan.checks[0].timeoutMs, 60000);
     assert.match(selectedPlan.executeCommand, /--timeout 60 --only node:test/);
+    const retryPlanResponse = await fetch(baseUrl + '/api/plan?profile=quick&retries=2');
+    assert.equal(retryPlanResponse.status, 200);
+    const retryPlan = await retryPlanResponse.json();
+    assert.equal(retryPlan.retries, 2);
+    assert.equal(retryPlan.checks[0].retryBudget, 2);
+    assert.match(retryPlan.executeCommand, /--retries 2/);
+    const invalidRetryPlan = await fetch(baseUrl + '/api/plan?retries=4');
+    assert.equal(invalidRetryPlan.status, 400);
+    assert.match((await invalidRetryPlan.json()).error, /retries must be an integer/);
     const invalidTimeoutPlan = await fetch(baseUrl + '/api/plan?timeout=0');
     assert.equal(invalidTimeoutPlan.status, 400);
     assert.match((await invalidTimeoutPlan.json()).error, /timeout must be an integer/);

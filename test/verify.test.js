@@ -149,3 +149,37 @@ test('verification retry policy validates bounded retry options', () => {
     assert.throws(() => runVerificationPlan([], f.root, { retryDelayMs: 6000 }), /between 0 and 5000/);
   } finally { f.cleanup(); }
 });
+
+test('verification emits ordered structured events for checks and transient retries', () => {
+  const f = fixture();
+  try {
+    let calls = 0;
+    const events = [];
+    const result = runVerificationPlan([{
+      name: 'node:test', command: process.execPath, args: ['-e', 'process.exit(0)'],
+    }], f.root, {
+      retries: 1,
+      retryDelayMs: 0,
+      correlationId: 'verification-test-123',
+      onEvent: (event) => events.push(event),
+      spawn: () => {
+        calls += 1;
+        if (calls === 1) {
+          const error = new Error('temporary process creation failure');
+          error.code = 'EAGAIN';
+          return { error, status: null, signal: null, stdout: '', stderr: '' };
+        }
+        return { error: undefined, status: 0, signal: null, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result[0].status, 'passed');
+    assert.deepEqual(events.map((event) => event.type), [
+      'verification.check.started',
+      'verification.check.retrying',
+      'verification.check.completed',
+    ]);
+    assert.ok(events.every((event) => event.correlationId === 'verification-test-123'));
+    assert.equal(events[1].reason, 'EAGAIN');
+    assert.equal(events[2].retryCount, 1);
+  } finally { f.cleanup(); }
+});

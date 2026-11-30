@@ -107,7 +107,7 @@ button,a,input,select{font:inherit}
 .check-good{color:var(--teal)}
 .check-bad{color:#f0a36b}
 .planner{grid-column:1/-1}
-.planner-controls{grid-template-columns:minmax(150px,.65fr) minmax(125px,.45fr) minmax(190px,1fr) auto}
+.planner-controls{grid-template-columns:minmax(135px,.6fr) minmax(115px,.4fr) minmax(105px,.35fr) minmax(170px,.9fr) auto}
 .planner-actions{display:flex;gap:8px}
 .planner .activity-tools button{min-height:37px;white-space:nowrap}
 .planner .activity-tools .subtle-button{border-color:var(--line);background:transparent;color:#bac9bb}

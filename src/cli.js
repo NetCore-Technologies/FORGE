@@ -43,7 +43,7 @@ Core commands:
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--junit FILE] [--json]
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
@@ -70,6 +70,7 @@ Options:
   --json                       Print machine-readable JSON
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
   --retries N                  Retry transient process-start errors (default: 0; maximum: 3)
+  --stream-json                Emit structured verification events as JSON Lines
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
   --failed-only                Rerun only failed/error checks from the latest verification
   --limit N                    Limit trace output (default: 20, maximum: 500)
@@ -84,6 +85,7 @@ Examples:
   forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
   forge verify . --failed-only --dry-run
   forge verify . --retries 2
+  forge verify . --stream-json
   forge guard check --tool filesystem.read
   forge guard allow filesystem.read
   forge trace list --limit 10
@@ -477,6 +479,9 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     }
     timeoutMs = seconds * 1000;
   }
+  if (flags['stream-json'] !== undefined && flags['stream-json'] !== true) throw new Error('--stream-json does not accept a value');
+  if (flags['stream-json'] && flags.json) throw new Error('--stream-json cannot be combined with --json');
+  if (flags['stream-json'] && flags['dry-run']) throw new Error('--stream-json cannot be combined with --dry-run');
   if (flags.junit !== undefined && (typeof flags.junit !== 'string' || !flags.junit.trim())) {
     throw new Error('--junit requires a report file path');
   }
@@ -544,7 +549,11 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   }
   const correlationId = randomUUID();
   const started = Date.now();
-  const checks = runVerificationPlan(selectedSteps, projectRoot, { capture: Boolean(flags.json || flags.junit), env, timeoutMs, retries });
+  const onEvent = flags['stream-json'] ? (event) => io.stdout.write(JSON.stringify(event) + String.fromCharCode(10)) : undefined;
+  const checks = runVerificationPlan(selectedSteps, projectRoot, {
+    capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs, retries,
+    onEvent, correlationId,
+  });
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
@@ -562,7 +571,13 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     writeTextAtomic(reportFile, renderJUnitReport(checks, plan.profile, started));
     result.junitReport = path.relative(projectRoot, reportFile) || path.basename(reportFile);
   }
-  if (flags.json) writeJson(io, result);
+  if (flags['stream-json']) {
+    io.stdout.write(JSON.stringify({
+      type: 'verification.completed', correlationId, status: result.status,
+      durationMs: result.durationMs, profile: result.profile, checks: result.checks,
+      junitReport: result.junitReport || null,
+    }) + String.fromCharCode(10));
+  } else if (flags.json) writeJson(io, result);
   else {
     io.stdout.write('\n' + (passed ? '✓' : '✗') + ' Verification ' + result.status + ' · '
       + checks.filter((check) => check.status === 'passed').length + '/' + checks.length
