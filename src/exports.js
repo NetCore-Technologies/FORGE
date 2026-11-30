@@ -1,0 +1,115 @@
+import { summarizeExecutionTrace } from './trace-analysis.js';
+
+const FORMATS = new Set(['json', 'csv', 'junit']);
+
+function safeText(value, maximum = 512) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, maximum);
+}
+
+function csv(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+
+function xml(value) {
+  const replacements = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+  return String(value ?? '').replace(/[&<>"']/g, (character) => replacements[character]);
+}
+
+function traceChecks(trace) {
+  const summary = summarizeExecutionTrace(trace);
+  return { summary, checks: summary.checks };
+}
+
+export function serializeExecutionPlan(plan) {
+  if (!plan || typeof plan !== 'object' || !Array.isArray(plan.checks)
+    || plan.checks.length > 500 || !Array.isArray(plan.stages)) {
+    throw new TypeError('A valid inferred execution plan is required.');
+  }
+  const payload = {
+    schemaVersion: 1,
+    type: 'forge.execution-plan',
+    exportedAt: new Date().toISOString(),
+    engine: safeText(plan.engine, 120),
+    mode: safeText(plan.mode, 40),
+    profile: safeText(plan.profile, 64),
+    timeoutSeconds: Number.isSafeInteger(plan.timeoutSeconds) ? plan.timeoutSeconds : null,
+    retries: Number.isSafeInteger(plan.retries) ? plan.retries : null,
+    concurrency: Number.isSafeInteger(plan.concurrency) ? plan.concurrency : 1,
+    resourceBudget: plan.resourceBudget && typeof plan.resourceBudget === 'object' ? plan.resourceBudget : {},
+    stages: plan.stages.map((stage) => ({
+      id: safeText(stage?.id, 48),
+      label: safeText(stage?.label, 120),
+      mode: safeText(stage?.mode, 48),
+    })),
+    checks: plan.checks.map((check) => ({
+      name: safeText(check?.name, 128),
+      adapter: safeText(check?.adapter, 64),
+      command: safeText(check?.command, 2048),
+      args: Array.isArray(check?.args) ? check.args.slice(0, 100).map((arg) => safeText(String(arg), 2048)) : [],
+      timeoutMs: Number.isSafeInteger(check?.timeoutMs) ? check.timeoutMs : null,
+      retryBudget: Number.isSafeInteger(check?.retryBudget) ? check.retryBudget : null,
+    })),
+  };
+  return JSON.stringify(payload, null, 2) + '\n';
+}
+
+export function serializeExecutionTrace(trace, format = 'json') {
+  if (!FORMATS.has(format)) throw new TypeError('Trace export format must be json, csv or junit.');
+  const { summary, checks } = traceChecks(trace);
+  if (format === 'json') {
+    return JSON.stringify({
+      schemaVersion: 1,
+      type: 'forge.execution-result',
+      exportedAt: new Date().toISOString(),
+      traceId: summary.traceId,
+      status: summary.status,
+      score: summary.score,
+      headline: summary.headline,
+      counts: summary.counts,
+      durationMs: summary.durationMs,
+      startedAt: trace.startedAt,
+      completedAt: trace.completedAt,
+      diagnosticsCaptured: summary.diagnosticsCaptured,
+      checks,
+      failedChecks: summary.failedChecks,
+      recommendations: summary.recommendations,
+    }, null, 2) + '\n';
+  }
+  if (format === 'csv') {
+    const headers = ['traceId', 'check', 'status', 'durationMs', 'attempts', 'retryCount', 'exitCode', 'errorCode'];
+    const rows = checks.map((check) => [
+      summary.traceId, check.name, check.status, check.durationMs,
+      check.attempts, check.retryCount, check.exitCode, check.errorCode,
+    ].map(csv).join(','));
+    return [headers.join(','), ...rows, ''].join('\n');
+  }
+  const failures = checks.filter((check) => check.status === 'failed').length;
+  const errors = checks.filter((check) => check.status === 'error').length;
+  const skipped = checks.filter((check) => ['skipped', 'cancelled'].includes(check.status)).length;
+  const cases = checks.map((check) => {
+    const identity = 'classname="FORGE" name="' + xml(check.name) + '" time="'
+      + (check.durationMs / 1000).toFixed(3) + '"';
+    if (check.status === 'failed') {
+      return '  <testcase ' + identity + '><failure message="Verification check failed" type="verification-failure"/></testcase>';
+    }
+    if (check.status === 'error') {
+      return '  <testcase ' + identity + '><error message="' + xml(check.errorCode || 'Execution error')
+        + '" type="verification-error"/></testcase>';
+    }
+    if (['skipped', 'cancelled'].includes(check.status)) {
+      return '  <testcase ' + identity + '><skipped message="' + xml(check.status) + '"/></testcase>';
+    }
+    return '  <testcase ' + identity + '/>';
+  }).join('\n');
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuite name="FORGE execution" id="' + xml(summary.traceId) + '" tests="' + checks.length
+      + '" failures="' + failures + '" errors="' + errors + '" skipped="' + skipped
+      + '" time="' + (summary.durationMs / 1000).toFixed(3) + '">',
+    cases,
+    '</testsuite>',
+    '',
+  ].join('\n');
+}

@@ -95,6 +95,39 @@
     return payload;
   }
 
+
+  function downloadTextFile(filename, content, contentType = 'application/json') {
+    const blob = new Blob([content], { type: contentType + '; charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.hidden = true;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function exportTrace(id, format = 'json') {
+    const result = await api('/api/export/traces/' + encodeURIComponent(id) + '?format=' + encodeURIComponent(format));
+    downloadTextFile(result.filename, result.content, result.contentType);
+    notify('Execution trace exported as ' + format.toUpperCase() + '.');
+  }
+
+  async function exportCurrentPlan() {
+    const options = state.planner || { profile: 'standard', timeout: 120, retries: 0, concurrency: 1 };
+    const query = new URLSearchParams({
+      profile: options.profile || 'standard',
+      timeout: String(options.timeout || 120),
+      retries: String(options.retries || 0),
+      concurrency: String(options.concurrency || 1),
+    });
+    const result = await api('/api/export/plan?' + query.toString());
+    downloadTextFile(result.filename, result.content, result.contentType);
+    notify('Inferred execution plan exported.');
+  }
+
   function formatDate(value) {
     if (!value) return 'Not recorded';
     const date = new Date(value);
@@ -615,7 +648,7 @@
     pageContent.innerHTML = pageHeader('02 / VERIFICATION', 'Plan before you run.', 'FORGE infers checks from project manifests and local toolchains. Review the commands, select the checks and then start a real local execution.')
       + draftBanner
       + '<section class="content-grid"><div class="stack">'
-      + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label><label>PARALLEL WORKERS<input name="concurrency" type="number" min="1" max="8" value="' + (params.concurrency || 1) + '"><small>Maximum checks running together</small></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button></div></form></section>'
+      + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label><label>PARALLEL WORKERS<input name="concurrency" type="number" min="1" max="8" value="' + (params.concurrency || 1) + '"><small>Maximum checks running together</small></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button><button type="button" class="button button-quiet" data-action="export-plan">EXPORT PLAN ↓</button></div></form></section>'
       + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" ' + (!state.aiPlanDraft || draftedNames.has(check.name) ? 'checked' : '') + '><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
       + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
       + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>PARALLEL WORKERS</small><strong>' + (params.concurrency || 1) + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
@@ -937,6 +970,7 @@
       detail.innerHTML = '<div class="trace-meta">' + badge(trace.status, trace.status.toUpperCase())
         + '<strong>' + escapeHtml(trace.traceId) + '</strong><small>Started ' + escapeHtml(formatDate(trace.startedAt)) + '</small></div>'
         + (trace.evaluation ? '<div class="score-inline"><strong>' + trace.evaluation.score + '/100</strong><span>' + escapeHtml(trace.evaluation.verdict) + '</span></div>' : '')
+        + '<div class="form-actions"><button type="button" class="button button-secondary button-small" data-action="export-trace" data-id="' + escapeHtml(trace.traceId) + '" data-format="json">EXPORT JSON</button><button type="button" class="button button-secondary button-small" data-action="export-trace" data-id="' + escapeHtml(trace.traceId) + '" data-format="csv">EXPORT CSV</button><button type="button" class="button button-secondary button-small" data-action="export-trace" data-id="' + escapeHtml(trace.traceId) + '" data-format="junit">EXPORT JUNIT</button></div>'
         + '<div class="event-stream">' + trace.events.map((event) => '<div class="event-row"><time>' + escapeHtml(new Date(event.timestamp).toLocaleTimeString()) + '</time><div><strong>' + escapeHtml(event.type) + '</strong><small>' + escapeHtml(JSON.stringify(event.data || {})) + '</small></div></div>').join('') + '</div>';
       detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } catch (error) { notify(error.message, 'error'); }
@@ -1840,6 +1874,10 @@
         await openTrace(actionElement.dataset.id);
       } else if (action === 'compare-traces') {
         await compareTraceRuns();
+      } else if (action === 'export-trace') {
+        await exportTrace(actionElement.dataset.id, actionElement.dataset.format || 'json');
+      } else if (action === 'export-plan') {
+        await exportCurrentPlan();
       } else if (action === 'select-run') {
         state.activeRunId = actionElement.dataset.id;
         await renderExecution();

@@ -254,6 +254,22 @@ test('execution engine enforces project-specific worker, timeout and output budg
       }),
       /maxOutputBytes must be between/,
     );
+    assert.throws(
+      () => runExecutionEngine({
+        projectRoot: f.root,
+        concurrency: 1,
+        steps: [{ name: 'fixture:long-timeout', command: process.execPath, args: [], timeoutMs: 31_000 }],
+      }),
+      /positive integer within this project's resource budget/,
+    );
+    assert.throws(
+      () => runExecutionEngine({
+        projectRoot: f.root,
+        concurrency: 1,
+        steps: [{ name: 'fixture:zero-timeout', command: process.execPath, args: [], timeoutMs: 0 }],
+      }),
+      /positive integer within this project's resource budget/,
+    );
   } finally {
     f.cleanup();
   }
