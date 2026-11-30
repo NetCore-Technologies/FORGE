@@ -405,7 +405,7 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
     const response = await fetch(baseUrl + '/api/overview');
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).project.name, path.basename(f.cwd));
+    assert.equal((await response.json()).project.name, 'gui-plan-fixture');
     const planResponse = await fetch(baseUrl + '/api/plan?profile=release');
     assert.equal(planResponse.status, 200);
     const plan = await planResponse.json();

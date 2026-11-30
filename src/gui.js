@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createVerificationPlan } from './verify.js';
-import { normalizePolicy } from './policy.js';
+import { createDefaultPolicy, evaluateToolPolicy, normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gui');
 const FILES = new Map([
@@ -222,6 +222,28 @@ export function createGuiServer(projectRoot) {
       return;
     }
     const pathname = requestUrl.pathname;
+    if (pathname === '/api/policy/evaluate') {
+      try {
+        const tool = requestUrl.searchParams.get('tool') || '';
+        if (tool.length > 128) throw new Error('tool identifier must be no longer than 128 characters');
+        const policyFile = path.join(root, '.forge', 'policy.json');
+        let policy = createDefaultPolicy();
+        try {
+          policy = normalizePolicy(JSON.parse(readBoundedFile(policyFile, 64 * 1024)));
+        } catch (cause) {
+          if (!cause || cause.code !== 'ENOENT') throw cause;
+        }
+        const decision = evaluateToolPolicy(policy, tool);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          tool, ...decision, readOnly: true,
+        }));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
     if (pathname === '/api/overview') {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
       return;
