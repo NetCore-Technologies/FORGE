@@ -299,8 +299,12 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
   };
   const metadata = stepBlock(publish, 'Generate image metadata');
   const build = stepBlock(publish, 'Build, attest and publish');
+  const signing = stepBlock(publish, 'Sign immutable OCI digest with GitHub Actions OIDC');
+  const signatureVerification = stepBlock(publish, 'Verify signature against the exact workflow identity');
   const promotion = stepBlock(publish, 'Promote immutable build digest to verified release tags');
   const buildIndex = publish.indexOf('      - name: Build, attest and publish');
+  const signingIndex = publish.indexOf('      - name: Sign immutable OCI digest with GitHub Actions OIDC');
+  const verificationIndex = publish.indexOf('      - name: Verify signature against the exact workflow identity');
   const promotionIndex = publish.indexOf('      - name: Promote immutable build digest to verified release tags');
   const dollar = String.fromCharCode(36);
   const directChannelTag = 'type=raw,value=' + dollar + '{{ steps.verify-tag.outputs.container_tag }}';
@@ -315,6 +319,15 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
   if (!build.includes('id: build') || !build.includes('push: true')
     || !build.includes('platforms: linux/amd64,linux/arm64')) {
     errors.push('OCI image build must expose its pushed multi-architecture manifest digest.');
+  }
+  if (buildIndex < 0 || signingIndex <= buildIndex || verificationIndex <= signingIndex
+    || promotionIndex <= verificationIndex
+    || !workflow.includes('id-token: write')
+    || !signing.includes(digestOutput)
+    || !signing.includes('cosign sign --yes')
+    || !signatureVerification.includes(digestOutput)
+    || !signatureVerification.includes('node scripts/verify-container-signature.js')) {
+    errors.push('Container signature steps must sign and verify the exact digest from the immutable build output with the pinned GitHub OIDC workflow before alias promotion.');
   }
   if (buildIndex < 0 || promotionIndex <= buildIndex
     || !promotion.includes("if: github.ref_type == 'tag'")

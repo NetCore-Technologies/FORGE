@@ -8,14 +8,14 @@ const reference = image + '@' + digest;
 const identity = 'https://github.com/NetCore-Technologies/FORGE/.github/workflows/container-publish.yml@refs/heads/latest/development';
 const releaseIdentity = 'https://github.com/NetCore-Technologies/FORGE/.github/workflows/container-publish.yml@refs/tags/v0.2.0-beta.3';
 
-function verifiedPayload(targetDigest = digest) {
+function verifiedPayload(targetDigest = digest, type = 'cosign container image signature') {
   return [{
-    critical: {
-      identity: { 'docker-reference': image },
-      image: { 'docker-manifest-digest': targetDigest },
-      type: 'cosign container image signature',
+    Critical: {
+      Identity: { 'docker-reference': '' },
+      Image: { 'Docker-manifest-digest': targetDigest },
+      Type: type,
     },
-    optional: {},
+    Optional: {},
   }];
 }
 
@@ -104,12 +104,23 @@ test('fails closed for Cosign errors, absent signatures, malformed JSON and dige
   assert.match(mismatch.error, /exact digest/);
 });
 
-test('fails closed when Cosign returns a payload for another repository', () => {
-  const payload = verifiedPayload();
-  payload[0].critical.identity['docker-reference'] = 'ghcr.io/attacker/forge';
-  const report = verifyContainerSignature({ reference, identity, run: () => ({ status: 0, stdout: JSON.stringify(payload) }) });
-  assert.equal(report.ok, false);
-  assert.match(report.error, /exact digest/);
+test('supports current Cosign payloads whose advisory docker-reference claim is empty', () => {
+  const report = verifyContainerSignature({
+    reference,
+    identity,
+    run: () => ({ status: 0, stdout: JSON.stringify(verifiedPayload()) }),
+  });
+  assert.equal(report.ok, true);
+  assert.equal(report.digest, digest);
+});
+
+test('accepts the current Sigstore image-signature payload type', () => {
+  const report = verifyContainerSignature({
+    reference,
+    identity,
+    run: () => ({ status: 0, stdout: JSON.stringify(verifiedPayload(digest, 'https://sigstore.dev/cosign/sign/v1')) }),
+  });
+  assert.equal(report.ok, true);
 });
 
 test('validates that the injected command runner is callable', () => {

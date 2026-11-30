@@ -832,12 +832,12 @@ test('container verify CLI checks the immutable digest and records a successful 
     const reference = image + '@' + digest;
     const identity = 'https://github.com/NetCore-Technologies/FORGE/.github/workflows/container-publish.yml@refs/heads/latest/development';
     const payload = [{
-      critical: {
-        identity: { 'docker-reference': image },
-        image: { 'docker-manifest-digest': digest },
-        type: 'cosign container image signature',
+      Critical: {
+        Identity: { 'docker-reference': '' },
+        Image: { 'Docker-manifest-digest': digest },
+        Type: 'cosign container image signature',
       },
-      optional: {},
+      Optional: {},
     }];
     const runner = (command, args, options) => {
       assert.equal(command, 'cosign');

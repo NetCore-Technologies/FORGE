@@ -75,12 +75,17 @@ export function verifyContainerSignature({ reference, identity, run = spawnSync 
   }
 
   const digest = match[1];
-  const payloadsMatch = signatures.every((entry) => (
-    entry?.critical?.identity?.['docker-reference'] === IMAGE_NAME
-    && entry?.critical?.image?.['docker-manifest-digest'] === digest
-  ));
+  const payloadsMatch = signatures.every((entry) => {
+    const critical = entry?.critical || entry?.Critical;
+    const image = critical?.image || critical?.Image;
+    const payloadType = critical?.type || critical?.Type;
+    const payloadDigest = image?.['docker-manifest-digest'] || image?.['Docker-manifest-digest'];
+    return (payloadType === 'cosign container image signature'
+      || payloadType === 'https://sigstore.dev/cosign/sign/v1')
+      && payloadDigest === digest;
+  });
   if (!payloadsMatch) {
-    return failed(reference, identity, 'Verified signature payloads do not all identify the requested FORGE image and exact digest.');
+    return failed(reference, identity, 'Verified Cosign payloads do not bind the exact digest from the requested immutable manifest with a supported image-signature type.');
   }
 
   return {
