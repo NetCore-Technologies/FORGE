@@ -12,6 +12,8 @@
   const commandPaletteResults = $('#command-palette-results');
   const commandPaletteToggle = $('#command-palette-toggle');
   const commandPaletteClose = $('#command-palette-close');
+  const keyboardShortcuts = $('#keyboard-shortcuts');
+  const keyboardShortcutsClose = $('#keyboard-shortcuts-close');
   const state = {
     user: null,
     settings: null,
@@ -150,6 +152,14 @@
       keywords: 'reload update sync retry',
       action: 'refresh',
     }),
+    Object.freeze({
+      id: 'shortcuts',
+      title: 'Show keyboard shortcuts',
+      description: 'Review navigation and command-palette keyboard controls',
+      category: 'HELP',
+      keywords: 'keyboard hotkeys shortcut key bindings help',
+      action: 'shortcuts',
+    }),
   ]);
 
   function escapeHtml(value) {
@@ -189,6 +199,7 @@
   }
 
   function openCommandPalette() {
+    if (keyboardShortcuts.open) keyboardShortcuts.close();
     if (appShell.hidden || !state.user || commandPalette.open || $('#dialog-root').firstChild) return;
     state.commandIndex = 0;
     commandPaletteSearch.value = '';
@@ -201,6 +212,17 @@
     if (commandPalette.open) commandPalette.close();
   }
 
+  function openKeyboardShortcuts() {
+    if (appShell.hidden || !state.user || keyboardShortcuts.open || $('#dialog-root').firstChild) return;
+    closeCommandPalette();
+    keyboardShortcuts.showModal();
+    keyboardShortcutsClose.focus();
+  }
+
+  function closeKeyboardShortcuts() {
+    if (keyboardShortcuts.open) keyboardShortcuts.close();
+  }
+
   function executePaletteCommand(commandId) {
     const command = commandCatalog.find((item) => item.id === commandId);
     if (!command) return;
@@ -208,6 +230,8 @@
     if (command.route) navigate(command.route);
     else if (command.action === 'refresh') {
       refreshPage().catch((error) => notify(error.message, 'error'));
+    } else if (command.action === 'shortcuts') {
+      openKeyboardShortcuts();
     }
   }
 
@@ -2548,6 +2572,14 @@
       }
       return;
     }
+    const target = event.target;
+    const editingText = target instanceof HTMLElement
+      && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+    if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !editingText) {
+      event.preventDefault();
+      openKeyboardShortcuts();
+      return;
+    }
     if (event.key === 'Escape' && $('#dialog-root').firstChild) closeWorkspaceBrowser();
     if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
   });
@@ -2604,6 +2636,10 @@
   });
   commandPalette.addEventListener('click', (event) => {
     if (event.target === commandPalette) closeCommandPalette();
+  });
+  keyboardShortcutsClose.addEventListener('click', closeKeyboardShortcuts);
+  keyboardShortcuts.addEventListener('click', (event) => {
+    if (event.target === keyboardShortcuts) closeKeyboardShortcuts();
   });
   $('#theme-toggle').addEventListener('click', async () => {
     if (!state.settings) return;

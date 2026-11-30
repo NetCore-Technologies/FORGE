@@ -192,6 +192,20 @@ try {
   await page.keyboard.press('Enter');
   await page.waitForURL('**/evaluation');
 
+  // The shortcut guide is reachable from the keyboard and the command palette.
+  await page.keyboard.press('Shift+/');
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'visible' });
+  await page.locator('#keyboard-shortcuts-title').getByText('Keyboard shortcuts').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'hidden' });
+  await page.keyboard.press('Control+k');
+  await page.locator('#command-palette').waitFor({ state: 'visible' });
+  await page.locator('#command-palette-search').fill('keyboard shortcuts');
+  await page.keyboard.press('Enter');
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'visible' });
+  await page.locator('#keyboard-shortcuts-close').click();
+  await page.locator('#keyboard-shortcuts').waitFor({ state: 'hidden' });
+
   // Each product area is a distinct browser route, not an anchor lower on one page.
   const routes = [
     ['/readiness', 'Readiness overview'],
