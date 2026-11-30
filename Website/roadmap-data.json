@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 84,
+  "completedFeatures": 90,
   "domains": [
     {
       "number": 1,
@@ -265,27 +265,27 @@
       "features": [
         {
           "id": 51,
-          "complete": false,
+          "complete": true,
           "title": "Manifest-driven check discovery"
         },
         {
           "id": 52,
-          "complete": false,
+          "complete": true,
           "title": "Serializable verification plans"
         },
         {
           "id": 53,
-          "complete": false,
+          "complete": true,
           "title": "Dependency-aware step ordering"
         },
         {
           "id": 54,
-          "complete": false,
+          "complete": true,
           "title": "Conditional check execution"
         },
         {
           "id": 55,
-          "complete": false,
+          "complete": true,
           "title": "Profile-specific command allowlists"
         },
         {
@@ -500,7 +500,7 @@
         },
         {
           "id": 98,
-          "complete": false,
+          "complete": true,
           "title": "Manual approval checkpoints"
         },
         {

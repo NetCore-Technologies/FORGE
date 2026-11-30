@@ -74,11 +74,11 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 
 Deterministic plans, dependency graphs, scheduling and execution safety
 
-- [ ] **F0051 —** Manifest-driven check discovery
-- [ ] **F0052 —** Serializable verification plans
-- [ ] **F0053 —** Dependency-aware step ordering
-- [ ] **F0054 —** Conditional check execution
-- [ ] **F0055 —** Profile-specific command allowlists
+- [x] **F0051 —** Manifest-driven check discovery
+- [x] **F0052 —** Serializable verification plans
+- [x] **F0053 —** Dependency-aware step ordering
+- [x] **F0054 —** Conditional check execution
+- [x] **F0055 —** Profile-specific command allowlists
 - [x] **F0056 —** Per-step execution timeouts
 - [x] **F0057 —** Cancellation propagation across child processes
 - [x] **F0058 —** Bounded process output capture
@@ -121,7 +121,7 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [x] **F0095 —** Reusable verification check packs
 - [x] **F0096 —** Pre-verification hooks
 - [x] **F0097 —** Post-verification hooks
-- [ ] **F0098 —** Manual approval checkpoints
+- [x] **F0098 —** Manual approval checkpoints
 - [ ] **F0099 —** Verification run attestations
 - [x] **F0100 —** Plan and result export
 
