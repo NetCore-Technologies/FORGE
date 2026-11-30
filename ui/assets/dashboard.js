@@ -17,6 +17,8 @@
     activeRunId: null,
     runTimer: null,
     traces: [],
+    profileList: [],
+    profileEditName: null,
     traceComparison: null,
     ai: null,
     aiPlanDraft: null,
@@ -626,14 +628,15 @@
       loadPlan('standard', 120, 0),
     ]);
     const profiles = saved.profiles || [];
+    state.profileList = profiles;
     pageContent.innerHTML = pageHeader(
       '03 / REUSABLE WORKFLOWS',
       'Save the way your team verifies.',
       'Create named, repeatable check packs from checks FORGE actually discovered in this workspace. Profiles are stored locally and shared by the GUI, CLI and Python SDK.'
     ) + '<section class="content-grid"><div class="stack">'
-      + '<section class="panel"><div class="eyebrow">PROFILE BUILDER · ' + plan.total + ' AVAILABLE CHECKS</div><h2>Create a reusable profile</h2>'
+      + '<section class="panel"><div class="eyebrow">PROFILE BUILDER · ' + plan.total + ' AVAILABLE CHECKS</div><h2>' + (state.profileEditName ? 'Edit a reusable profile' : 'Create a reusable profile') + '</h2>'
       + '<form id="execution-profile-form" class="settings-form"><div class="form-grid">'
-      + '<label>PROFILE NAME<input name="name" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,47}" placeholder="pre-merge"></label>'
+      + '<label>PROFILE NAME<input name="name" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,47}" placeholder="pre-merge" ' + (state.profileEditName ? 'readonly' : '') + '></label>'
       + '<label>BASE CHECK PACK<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label>'
       + '<label>TIMEOUT (SECONDS)<input name="timeoutSeconds" type="number" min="1" max="1800" value="120" required></label>'
       + '<label>RETRIES<input name="retries" type="number" min="0" max="3" value="0" required></label>'
@@ -642,11 +645,45 @@
       + '<div class="form-actions"><strong class="eyebrow">CHECK SELECTION</strong><span class="muted">' + plan.total + ' discovered check(s)</span>'
       + '<button class="button button-quiet" type="button" data-action="profile-select-all">SELECT ALL</button></div>'
       + '<div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="profile-check" value="' + escapeHtml(check.name) + '" checked><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>'
-      + '<div class="form-actions"><span class="muted">Profiles are local to this workspace · maximum ' + saved.maximumProfiles + '</span><button class="button button-primary" type="submit">SAVE EXECUTION PROFILE ↗</button></div></form></section>'
+      + '<div class="form-actions"><span class="muted">Profiles are local to this workspace · maximum ' + saved.maximumProfiles + '</span><button class="button button-quiet" type="button" data-action="cancel-profile-edit" ' + (state.profileEditName ? '' : 'hidden') + '>CANCEL EDIT</button><button class="button button-primary" type="submit">' + (state.profileEditName ? 'UPDATE PROFILE ↗' : 'SAVE EXECUTION PROFILE ↗') + '</button></div></form></section>'
       + '</div><div class="stack">' + panel('Saved workflows', 'LOCAL PROFILE LIBRARY', profiles.length
-        ? '<div class="row-list">' + profiles.map((profile) => '<article class="trace-row profile-row"><div class="trace-row-main"><strong>' + escapeHtml(profile.name) + '</strong><small>' + escapeHtml(profile.description || 'No description') + '</small><small>' + escapeHtml(profile.profile.toUpperCase()) + ' · ' + profile.only.length + ' checks · ' + profile.timeoutSeconds + 's timeout · ' + profile.retries + ' retries · ' + (profile.concurrency || 1) + ' worker(s)</small><small>Updated ' + escapeHtml(formatDate(profile.updatedAt)) + '</small></div><div class="profile-actions"><button class="button button-primary" type="button" data-action="run-profile" data-name="' + escapeHtml(profile.name) + '">RUN ↗</button><button class="button button-quiet" type="button" data-action="delete-profile" data-name="' + escapeHtml(profile.name) + '">DELETE</button></div></article>').join('') + '</div>'
+        ? '<div class="row-list">' + profiles.map((profile) => '<article class="trace-row profile-row"><div class="trace-row-main"><strong>' + escapeHtml(profile.name) + '</strong><small>' + escapeHtml(profile.description || 'No description') + '</small><small>' + escapeHtml(profile.profile.toUpperCase()) + ' · ' + profile.only.length + ' checks · ' + profile.timeoutSeconds + 's timeout · ' + profile.retries + ' retries · ' + (profile.concurrency || 1) + ' worker(s)</small><small>Updated ' + escapeHtml(formatDate(profile.updatedAt)) + '</small></div><div class="profile-actions"><button class="button button-primary" type="button" data-action="edit-profile" data-name="' + escapeHtml(profile.name) + '">EDIT</button><button class="button button-primary" type="button" data-action="run-profile" data-name="' + escapeHtml(profile.name) + '">RUN ↗</button><button class="button button-quiet" type="button" data-action="delete-profile" data-name="' + escapeHtml(profile.name) + '">DELETE</button></div></article>').join('') + '</div>'
         : emptyState('No saved profiles yet', 'Create a named check pack on the left. You can then run it consistently from this page, the forge CLI or Python SDK.'))
       + panel('Shared control surface', 'ONE PROFILE · THREE INTERFACES', '<div class="info-table"><div><small>CONTROL CENTER</small><strong>Save, edit and run</strong></div><div><small>NODE CLI</small><strong>forge profiles list / run</strong></div><div><small>PYTHON SDK</small><strong>save_execution_profile()</strong></div><div><small>STORAGE</small><strong>.forge/profiles.json</strong></div></div><p class="muted">A profile contains only selected discovered check identifiers and bounded execution settings. Commands are always regenerated by FORGE; saved profiles cannot inject shell commands.</p>') + '</div></section>';
+  }
+
+
+  function editSavedProfile(name) {
+    const profile = state.profileList.find((item) => item.name === name);
+    if (!profile) throw new Error('Saved profile not found. Refresh the page and try again.');
+    const form = $('#execution-profile-form');
+    if (!form) throw new Error('Execution profile form is unavailable.');
+    const available = new Set($('input[name="profile-check"]', form).map((input) => input.value));
+    const missing = profile.only.filter((check) => !available.has(check));
+    if (missing.length) {
+      notify('This profile contains checks no longer discovered in the current workspace: ' + missing.join(', ') + '. Update its selection before running it.', 'error');
+    }
+    form.elements.name.value = profile.name;
+    form.elements.name.readOnly = true;
+    form.elements.description.value = profile.description || '';
+    form.elements.profile.value = profile.profile;
+    form.elements.timeoutSeconds.value = String(profile.timeoutSeconds);
+    form.elements.retries.value = String(profile.retries);
+    form.elements.concurrency.value = String(profile.concurrency || 1);
+    $('input[name="profile-check"]', form).forEach((input) => {
+      input.checked = profile.only.includes(input.value);
+    });
+    state.profileEditName = profile.name;
+    form.closest('.panel').querySelector('h2').textContent = 'Edit ' + profile.name;
+    form.querySelector('[type="submit"]').textContent = 'UPDATE PROFILE ↗';
+    $('[data-action="cancel-profile-edit"]', form).hidden = false;
+    form.elements.name.focus();
+  }
+
+  async function cancelProfileEdit() {
+    state.profileEditName = null;
+    await renderProfiles();
+    notify('Profile edit cancelled.');
   }
 
   async function saveExecutionProfile(event) {
@@ -656,10 +693,14 @@
     const data = new FormData(form);
     const only = $('input[name="profile-check"]:checked', form).map((input) => input.value);
     if (!only.length) throw new Error('Select at least one discovered check.');
+    const name = String(data.get('name') || '');
+    const exists = state.profileList.some((profile) => profile.name === name);
+    if (exists && state.profileEditName !== name
+      && !window.confirm('A profile named "' + name + '" already exists. Replace its settings?')) return;
     const result = await api('/api/profiles', {
       method: 'POST',
       body: {
-        name: String(data.get('name') || ''),
+        name,
         description: String(data.get('description') || ''),
         profile: String(data.get('profile') || 'standard'),
         timeoutSeconds: Number(data.get('timeoutSeconds')),
@@ -668,6 +709,7 @@
         only,
       },
     });
+    state.profileEditName = null;
     notify('Execution profile "' + result.profile.name + '" saved.');
     await renderProfiles();
   }
@@ -1715,6 +1757,10 @@
       } else if (action === 'profile-select-all') {
         const form = $('#execution-profile-form');
         if (form) $('input[name="profile-check"]', form).forEach((input) => { input.checked = true; });
+      } else if (action === 'edit-profile') {
+        editSavedProfile(actionElement.dataset.name);
+      } else if (action === 'cancel-profile-edit') {
+        await cancelProfileEdit();
       } else if (action === 'run-profile') {
         await runSavedProfile(actionElement.dataset.name);
       } else if (action === 'delete-profile') {

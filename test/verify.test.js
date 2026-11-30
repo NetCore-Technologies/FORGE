@@ -430,7 +430,7 @@ test('async verification scheduler enforces its worker cap and preserves discove
   const f = fixture();
   let active = 0;
   let maximumActive = 0;
-  const spawn = (_command, args) => {
+  const spawn = () => {
     const child = new EventEmitter();
     child.pid = undefined;
     child.kill = () => true;
@@ -489,6 +489,81 @@ test('async verification validates concurrency before spawning and retains seque
     ], f.root, { spawn });
     assert.equal(calls, 2);
     assert.deepEqual(sequential.map((item) => item.status), ['passed', 'passed']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('transient spawn retries use deterministic exponential backoff with bounded jitter', async () => {
+  const f = fixture();
+  let calls = 0;
+  const delays = [];
+  const spawn = () => {
+    calls += 1;
+    const child = new EventEmitter();
+    child.pid = undefined;
+    child.kill = () => true;
+    child.stdout = null;
+    child.stderr = null;
+    process.nextTick(() => {
+      if (calls <= 3) {
+        const error = new Error('temporary process table pressure');
+        error.code = 'EAGAIN';
+        child.emit('error', error);
+        child.emit('close', null, null);
+      } else {
+        child.emit('close', 0, null);
+      }
+    });
+    return child;
+  };
+  try {
+    const results = await runVerificationPlanAsync([{
+      name: 'fixture:backoff',
+      command: 'fake',
+      args: [],
+      retryBudget: 3,
+    }], f.root, {
+      spawn,
+      retryDelayMs: 20,
+      random: () => 0,
+      sleep: async (milliseconds) => { delays.push(milliseconds); },
+    });
+    assert.equal(results[0].status, 'passed');
+    assert.equal(results[0].attempts, 4);
+    assert.equal(results[0].retryCount, 3);
+    assert.deepEqual(delays, [20, 40, 80]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('retry backoff rejects invalid injected randomness', async () => {
+  const f = fixture();
+  const spawn = () => {
+    const child = new EventEmitter();
+    child.pid = undefined;
+    child.kill = () => true;
+    child.stdout = null;
+    child.stderr = null;
+    process.nextTick(() => {
+      const error = new Error('temporary process table pressure');
+      error.code = 'EAGAIN';
+      child.emit('error', error);
+      child.emit('close', null, null);
+    });
+    return child;
+  };
+  try {
+    await assert.rejects(runVerificationPlanAsync([{
+      name: 'fixture:invalid-random', command: 'fake', args: [],
+    }], f.root, {
+      spawn,
+      retries: 1,
+      retryDelayMs: 1,
+      random: () => 1,
+      sleep: async () => {},
+    }), /random must return a number/);
   } finally {
     f.cleanup();
   }

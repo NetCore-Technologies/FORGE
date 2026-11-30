@@ -86,8 +86,8 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [x] **F0060 —** Normalized exit-code classification
 - [x] **F0061 —** Transient-failure retry policy
 - [x] **F0062 —** Per-step retry budgets
-- [ ] **F0063 —** Exponential backoff with jitter
-- [ ] **F0064 —** Global concurrency limits
+- [x] **F0063 —** Exponential backoff with jitter
+- [x] **F0064 —** Global concurrency limits
 - [ ] **F0065 —** Per-project resource budgets
 - [ ] **F0066 —** Deterministic environment snapshots
 - [ ] **F0067 —** Secret-aware environment redaction

@@ -181,7 +181,7 @@ test('Control Center exposes the same authenticated, searchable 1,000-feature ro
       assert.equal(response.status, 200);
       const result = await response.json();
       assert.equal(result.totalFeatures, 1000);
-      assert.equal(result.completedFeatures, 62);
+      assert.equal(result.completedFeatures, 64);
       assert.equal(result.matchedFeatures, 1);
       assert.equal(result.domains.length, 1);
       assert.equal(result.domains[0].number, 3);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 62,
+  "completedFeatures": 64,
   "domains": [
     {
       "number": 1,
@@ -325,12 +325,12 @@
         },
         {
           "id": 63,
-          "complete": false,
+          "complete": true,
           "title": "Exponential backoff with jitter"
         },
         {
           "id": 64,
-          "complete": false,
+          "complete": true,
           "title": "Global concurrency limits"
         },
         {

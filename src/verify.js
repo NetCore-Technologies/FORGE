@@ -100,6 +100,8 @@ export function runVerificationPlan(steps, projectRoot, {
   if (!Number.isSafeInteger(retryDelayMs) || retryDelayMs < 0 || retryDelayMs > 5000) {
     throw new RangeError('retryDelayMs must be an integer between 0 and 5000');
   }
+  if (typeof sleep !== 'function') throw new TypeError('sleep must be a function');
+  if (typeof random !== 'function') throw new TypeError('random must be a function');
   if (typeof spawn !== 'function') throw new TypeError('spawn must be a function');
   if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
   const emit = (event) => {
@@ -300,6 +302,8 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
   timeoutMs,
   retries = 0,
   retryDelayMs = 100,
+  sleep = sleepTimer,
+  random = Math.random,
   onEvent,
   correlationId,
   signal,
@@ -393,9 +397,13 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       if (!transient || attempts > retryBudget || signal?.aborted) break;
       emit({ type: 'verification.check.retrying', name: step.name, attempt: attempts, reason: result.errorCode });
       const delay = Math.min(1000, retryDelayMs * (2 ** (attempts - 1)));
-      const jitter = delay > 0 ? Math.floor(Math.random() * Math.max(1, delay / 2)) : 0;
+      const randomValue = random();
+      if (typeof randomValue !== 'number' || !Number.isFinite(randomValue) || randomValue < 0 || randomValue >= 1) {
+        throw new RangeError('random must return a number in the range [0, 1)');
+      }
+      const jitter = delay > 0 ? Math.floor(randomValue * Math.max(1, delay / 2)) : 0;
       if (delay + jitter > 0) {
-        try { await sleepTimer(delay + jitter, undefined, { signal }); }
+        try { await sleep(delay + jitter, undefined, { signal }); }
         catch { /* the next loop observes the aborted signal and marks the step cancelled */ }
       }
     }
