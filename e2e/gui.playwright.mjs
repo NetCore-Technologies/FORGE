@@ -320,7 +320,17 @@ try {
 
   // Settings persist and apply. Theme button cycles morning, afternoon and evening palettes.
   await page.locator('#settings-form [name="theme"]').selectOption('evening');
+  const settingsSaveResponse = page.waitForResponse((response) => (
+    new URL(response.url()).pathname === '/api/settings'
+    && response.request().method() === 'PUT'
+  ));
   await page.locator('#settings-form button[type="submit"]').click();
+  const settingsResponse = await settingsSaveResponse;
+  const settingsPayload = await settingsResponse.json();
+  assert.equal(settingsResponse.status(), 200,
+    'Settings save failed: ' + JSON.stringify(settingsPayload));
+  assert.equal(settingsPayload.settings?.theme, 'evening',
+    'Settings API did not persist the selected theme: ' + JSON.stringify(settingsPayload));
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'evening');
   await page.locator('#theme-toggle').click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'morning');
