@@ -19,7 +19,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge --help` | Show help |
 | `forge --version` | Show version |
 | `forge init [directory]` | Initialise local configuration and event history |
-| `forge doctor [--json]` | Inspect Node.js, Git and local FORGE configuration |
+| `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
@@ -46,6 +46,8 @@ forge doctor
 ## Local Control Center
 
 Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository checks, package/runtime metadata, local policy counts and recent event records. It serves only fixed GET/HEAD routes and does not execute scripts, mutate files or expose a remote control plane. Press Ctrl+C to stop it. See [GUI documentation](GUI.md).
+
+`forge doctor` also probes optional Python, Go, Rust and Docker toolchains. Missing optional runtimes are reported as `missing` but do not make a valid Node.js installation fail; use the JSON result to decide which adapters are available on the current machine.
 
 ## Repository inspection
 
