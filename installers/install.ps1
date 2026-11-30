@@ -53,7 +53,7 @@ try {
     }
     $env:Path = "$prefix;$env:Path"
     Write-Host ''
-    Write-Host "FORGE $(& node -p "require('$((Join-Path $prefix 'node_modules/@netcore-technologies/forge/package.json').Replace('\','/'))').version") installed."
+    Write-Host "FORGE installed from `$installRef."
     forge --version
     Write-Host 'Open the Control Center with: forge gui'
     Write-Host 'Open a new terminal if the forge command is not available in other sessions.'
