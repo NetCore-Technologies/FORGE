@@ -51,7 +51,22 @@ function traceChecks(trace) {
   if (summary.traceId !== trace.traceId || !Array.isArray(summary.checks)) {
     throw new TypeError('The execution trace summary is invalid.');
   }
-  return { summary, checks: summary.checks };
+  const approvalEvent = [...trace.events].reverse().find((event) => event?.type === 'engine.approval.granted');
+  const approvalData = approvalEvent?.data;
+  const approval = approvalData?.approved === true
+    && typeof approvalData.actor === 'string'
+    && ['control-center', 'cli-flag', 'python-sdk'].includes(approvalData.method)
+    && typeof approvalData.scope === 'string'
+    && typeof approvalData.approvedAt === 'string'
+    ? {
+      approved: true,
+      actor: safeText(approvalData.actor, 80),
+      method: approvalData.method,
+      scope: approvalData.scope,
+      approvedAt: approvalData.approvedAt,
+      ...(typeof approvalData.note === 'string' ? { note: safeText(approvalData.note, 240) } : {}),
+    } : null;
+  return { summary, checks: summary.checks, approval };
 }
 
 export function serializeExecutionPlan(plan) {
@@ -124,22 +139,32 @@ export function serializeExecutionTrace(trace, format = 'json') {
       startedAt: trace.startedAt,
       completedAt: trace.completedAt,
       diagnosticsCaptured: summary.diagnosticsCaptured,
+      ...(approval ? { approval } : {}),
       checks,
       failedChecks: summary.failedChecks,
       recommendations: summary.recommendations,
     }, null, 2) + '\n');
   }
   if (format === 'csv') {
-    const headers = ['traceId', 'check', 'status', 'durationMs', 'attempts', 'retryCount', 'exitCode', 'errorCode'];
+    const headers = ['traceId', 'check', 'status', 'durationMs', 'attempts', 'retryCount', 'exitCode', 'errorCode', 'approved', 'approver', 'approvalMethod', 'approvedAt'];
     const rows = checks.map((check) => [
       summary.traceId, check.name, check.status, check.durationMs,
       check.attempts, check.retryCount, check.exitCode, check.errorCode,
+      approval ? 'true' : 'false', approval?.actor || '', approval?.method || '', approval?.approvedAt || '',
     ].map(csv).join(','));
     return boundedExport([headers.join(','), ...rows, ''].join('\n'));
   }
   const failures = checks.filter((check) => check.status === 'failed').length;
   const errors = checks.filter((check) => check.status === 'error').length;
   const skipped = checks.filter((check) => ['skipped', 'cancelled'].includes(check.status)).length;
+  const approvalProperties = approval ? [
+    '<property name="approval.required" value="true"/>',
+    '<property name="approval.approved" value="true"/>',
+    '<property name="approval.actor" value="' + xml(approval.actor) + '"/>',
+    '<property name="approval.method" value="' + xml(approval.method) + '"/>',
+    '<property name="approval.scope" value="' + xml(approval.scope) + '"/>',
+    '<property name="approval.approvedAt" value="' + xml(approval.approvedAt) + '"/>',
+  ].join('') : '<property name="approval.required" value="false"/>';
   const cases = checks.map((check) => {
     const identity = 'classname="FORGE" name="' + xml(check.name) + '" time="'
       + (check.durationMs / 1000).toFixed(3) + '"';
@@ -160,6 +185,7 @@ export function serializeExecutionTrace(trace, format = 'json') {
     '<testsuite name="FORGE execution" id="' + xml(summary.traceId) + '" tests="' + checks.length
       + '" failures="' + failures + '" errors="' + errors + '" skipped="' + skipped
       + '" time="' + (summary.durationMs / 1000).toFixed(3) + '">',
+    '<properties>' + approvalProperties + '</properties>',
     cases,
     '</testsuite>',
     '',

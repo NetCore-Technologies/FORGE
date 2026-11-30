@@ -11,7 +11,25 @@ The engine is the shared local execution path behind `forge engine` and the Cont
 5. **Trace** — append ordered, timestamped events to `.forge/traces/<trace-id>.jsonl` and write one summary record to `.forge/events.jsonl`.
 6. **Deploy preflight** — inspect package metadata, verification evidence, worktree state, release workflow, APT pipeline, published signing pins and approval requirements.
 
-## Verification lifecycle hooks
+## Manual approval checkpoints
+
+A workspace may require an explicit owner decision before any verification check or lifecycle hook starts. Set the policy in `package.json`:
+
+```json
+{
+  "forge": {
+    "verification": {
+      "requireApproval": true
+    }
+  }
+}
+```
+
+When enabled, FORGE refuses to start verification without an approval receipt. `forge verify --dry-run` and `forge engine plan` remain available so the owner can inspect the exact plan first. Then use `forge verify --approve`, `forge engine run --approve` or `forge profiles run NAME --approve`. The Control Center prompts the signed-in local owner after the plan has been reviewed. The Python SDK uses `run_verification(approved=True)` or `run_execution_profile(name, approved=True)` after the caller's own approval decision.
+
+Every accepted receipt records the local approver identifier, approval method, scope and timestamp in the execution trace and evidence record. JSON, CSV and JUnit trace exports retain that attribution. Approval is a human workflow checkpoint, not an operating-system security sandbox; approved scripts still execute with the current user's permissions.
+
+
 
 A workspace may declare pre- and post-verification hooks in `package.json`. Hooks reference existing package-script names only; they do not accept shell commands, executable paths or argument arrays from the configuration:
 

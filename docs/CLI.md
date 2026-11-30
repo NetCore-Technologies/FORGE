@@ -134,7 +134,20 @@ forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID \
 
 The comparison reports quality-score and runtime deltas, per-check regressions and improvements, and checks added or removed from the plan. The default budget allows no check regressions or score drop and permits up to a 100% runtime increase. The three threshold flags let a project explicitly change those limits. Invalid values are rejected; a non-zero exit code means at least one configured budget was exceeded.
 
-## Verification lifecycle hooks
+## Manual approval checkpoints
+
+Set `forge.verification.requireApproval` to `true` in `package.json` to require an explicit sign-off for each verification run. Inspect the inferred plan first with `forge verify --dry-run` or `forge engine plan`, then pass `--approve` on the execution command:
+
+~~~bash
+forge verify --dry-run --profile release
+forge verify --profile release --approve
+forge engine run --profile release --approve
+forge profiles run release-checks --approve
+~~~
+
+Without `--approve`, protected runs fail before spawning hooks or project checks. The approval receipt records the local OS user, CLI method and timestamp in evidence. This is an auditable workflow guard, not a process sandbox.
+
+
 
 A project can declare pre- and post-verification hooks in `package.json` under `forge.hooks`. Each entry must reference an existing package-script name; arbitrary command strings are not accepted:
 

@@ -115,6 +115,28 @@ test('pre hooks run before discovered checks and post hooks run after them', asy
   }
 });
 
+
+test('workspace verification policy exposes manual approval requirements and validates the type', () => {
+  const required = fixture({
+    scripts: {},
+    forge: { verification: { requireApproval: true } },
+  });
+  try {
+    const discovered = discoverVerificationHooks(required.root);
+    assert.equal(discovered.requireApproval, true);
+    assert.equal(discovered.total, 0);
+  } finally {
+    required.cleanup();
+  }
+
+  const invalid = fixture({ forge: { verification: { requireApproval: 'yes' } } });
+  try {
+    assert.throws(() => discoverVerificationHooks(invalid.root), /must be a boolean/);
+  } finally {
+    invalid.cleanup();
+  }
+});
+
 test('a failed pre hook prevents checks but still runs cleanup hooks', async () => {
   const f = fixture({
     scripts: {

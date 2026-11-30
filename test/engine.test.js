@@ -95,7 +95,7 @@ test('workspace approval policy blocks execution until an explicit receipt is pr
     writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
       name: 'engine-approval-fixture',
       version: '1.0.0',
-      scripts: { test: 'node -e "require(\\'node:fs\\').writeFileSync(\\'should-not-run.marker\\',\\'ran\\')"' },
+      scripts: { test: `node -e "require('node:fs').writeFileSync('should-not-run.marker','ran')"` },
       forge: { verification: { requireApproval: true } },
     }));
     const plan = inferExecutionPlan(f.root, { profile: 'quick' });

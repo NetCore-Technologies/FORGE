@@ -87,6 +87,8 @@ Verification executes checks inferred by the existing adapters. Review the infer
 
 When `package.json` declares `forge.hooks.preVerification` or `forge.hooks.postVerification`, the Planner displays those package-script names and commands before execution. The engine runs pre-hooks sequentially, runs checks only when the pre-hooks pass, and runs post-hooks for cleanup unless the run is cancelled. Hook outcomes appear in the execution list, lifecycle stages, quality gate and trace. One-off package-script runs deliberately do not trigger verification hooks.
 
+When `forge.verification.requireApproval` is enabled in `package.json`, the Planner shows a manual approval checkpoint. Starting a run asks the signed-in local owner to confirm the reviewed checks and hooks. The server creates the receipt from the authenticated owner session—not from a browser-supplied username—and stores the actor, method and timestamp in the run trace and evidence.
+
 Named execution profiles are stored in `.forge/profiles.json` with owner-only file permissions. They contain a base profile, check identifiers discovered for the workspace, a timeout, retry budget and parallel worker limit—not arbitrary commands. FORGE re-discovers and validates the selected check names when a profile is saved and again each time it is run, so a stale profile fails rather than executing a command that is no longer part of the project plan. Up to 50 profiles can be stored per workspace.
 
 The local policy page evaluates policy rules; it is not an operating-system sandbox and does not intercept arbitrary third-party processes.
