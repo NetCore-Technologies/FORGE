@@ -123,6 +123,25 @@ jobs:
         run: npm run check
       - name: Build npm archive
         run: rm -rf -- dist && mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
+      - name: Build Debian package and portable installer assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf -- release-assets
+          mkdir -p release-assets
+          bash scripts/build-deb.sh release-assets
+          install -m 0755 scripts/install.sh release-assets/forge-install.sh
+          install -m 0644 scripts/install.ps1 release-assets/forge-install.ps1
+          install -m 0755 scripts/install-apt.sh release-assets/forge-install-apt.sh
+          install -m 0644 docs/INSTALLATION.md release-assets/INSTALLATION.md
+          install -m 0644 support/keys/forge-release-signing-public-key.asc release-assets/forge-release-signing-public-key.asc
+          actual_fingerprint="$(gpg --batch --show-keys --with-colons release-assets/forge-release-signing-public-key.asc | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+          expected_fingerprint="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+          test -n "$expected_fingerprint"
+          [[ "$actual_fingerprint" == "$expected_fingerprint" ]] || {
+            echo "::error::Archived public release key does not match the configured full signing fingerprint." >&2
+            exit 1
+          }
       - name: Generate SPDX SBOM
         run: npm sbom --sbom-format spdx > dist/forge.spdx.json
       - name: Generate and verify SHA-256 checksums
@@ -149,6 +168,41 @@ jobs:
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
           npm run sign:artifacts -- dist
           FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
+      - name: Sign and verify the Debian package and installer assets
+        env:
+          GNUPGHOME: ${{ runner.temp }}/forge-release-gnupg
+          FORGE_RELEASE_SIGNING_PASSPHRASE: ${{ secrets.FORGE_RELEASE_SIGNING_PASSPHRASE }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+          [[ "$expected" =~ ^([A-F0-9]{40}|[A-F0-9]{64})$ ]]
+          cd release-assets
+          files=(forge_*.deb forge-install.sh forge-install.ps1 forge-install-apt.sh INSTALLATION.md forge-release-signing-public-key.asc)
+          for file in "${files[@]}"; do
+            test -f "$file"
+          done
+          sha256sum "${files[@]}" > SHA256SUMS-extra
+          for file in "${files[@]}" SHA256SUMS-extra; do
+            printf '%s\\n' "$FORGE_RELEASE_SIGNING_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --local-user "$expected!" --armor --detach-sign --output "$file.asc" "$file"
+            status="$(gpg --batch --status-fd=1 --verify "$file.asc" "$file" 2>&1)"
+            grep -F "[GNUPG:] VALIDSIG $expected" <<< "$status"
+          done
+          sha256sum --check SHA256SUMS-extra
+      - name: Generate GitHub build provenance for Debian and installer assets
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: 'release-assets/*'
+      - name: Verify provenance for every Debian and installer asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for artifact in release-assets/*; do
+            gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-assets.yml" --source-ref "$GITHUB_REF" --predicate-type https://slsa.dev/provenance/v1 --cert-oidc-issuer https://token.actions.githubusercontent.com --deny-self-hosted-runners >/dev/null
+          done
       - name: Generate GitHub build provenance for release artifacts
         uses: actions/attest-build-provenance@v3
         with:
@@ -214,5 +268,6 @@ jobs:
             dist/*.spdx.json
             dist/SHA256SUMS
             dist/*.asc
+            release-assets/*
             release-rollback-manifest.json
             release-rollback-manifest.json.asc
