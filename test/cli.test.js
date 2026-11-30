@@ -90,6 +90,104 @@ test('configuration settings validate values and control the default verificatio
   } finally { f.cleanup(); }
 });
 
+
+
+test('verify can select named planned checks without executing unrelated checks', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'selected-check-fixture',
+      scripts: { lint: 'node -e "process.exit(9)"', test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--only', 'node:test', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.deepEqual(plan.selectedChecks, ['node:test']);
+    assert.deepEqual(plan.checks.map((check) => check.name), ['node:test']);
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--only', 'node:test'], { cwd: f.cwd, ...f.io }), 0);
+    assert.match(f.out.value, /1\/1 checks passed/);
+    assert.equal(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8').includes('"name":"node:lint"'), false);
+  } finally { f.cleanup(); }
+});
+
+test('verify rejects unknown and empty selected check names', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'selected-check-invalid-fixture', scripts: { test: 'node --test' },
+    }));
+    assert.equal(await main(['verify', '.', '--only', 'python:tests'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /no longer in this project plan/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--only', ','], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /empty check name/);
+  } finally { f.cleanup(); }
+});
+
+
+test('verify can preview and rerun only failed checks from the latest verification', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    const manifest = {
+      name: 'failed-rerun-fixture',
+      scripts: { lint: 'node -e "process.exit(8)"', test: 'node -e "process.exit(0)"' },
+    };
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify(manifest));
+    assert.equal(await main(['verify', '.', '--profile', 'quick'], { cwd: f.cwd, ...f.io }), 1);
+    manifest.scripts.lint = 'node -e "process.exit(0)"';
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify(manifest));
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--failed-only', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.equal(plan.selectionMode, 'failed-only');
+    assert.deepEqual(plan.selectedChecks, ['node:lint']);
+    assert.deepEqual(plan.checks.map((check) => check.name), ['node:lint']);
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--failed-only', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.status, 'passed');
+    assert.equal(result.selectionMode, 'failed-only');
+    assert.deepEqual(result.selectedChecks, ['node:lint']);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--failed-only'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /latest verification to have failed/);
+  } finally { f.cleanup(); }
+});
+
+test('failed-only verification rejects missing history and conflicting selection flags', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'failed-only-empty-fixture', scripts: { test: 'node --test' },
+    }));
+    assert.equal(await main(['verify', '.', '--failed-only'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /latest verification to have failed/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--only', 'node:test', '--failed-only'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /cannot be combined with --only/);
+  } finally { f.cleanup(); }
+});
+
+test('verify timeout limits are range-checked and shown in dry-run plans', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'timeout-plan-fixture', scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--timeout', '2', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.equal(plan.checks[0].timeoutMs, 2000);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--timeout', '0', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 1 and 1800 seconds/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--timeout', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 1 and 1800 seconds/);
+  } finally { f.cleanup(); }
+});
+
 test('verify dry-run prints a plan without executing scripts or recording a verification event', async () => {
   const f = fixture();
   try {

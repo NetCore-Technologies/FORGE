@@ -59,7 +59,7 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
   }
   const steps = [];
   const add = (adapter, check, command, args, shell = false) => {
-    steps.push({ adapter, name: `${adapter}:${check}`, command, args, shell });
+    steps.push({ adapter, name: `${adapter}:${check}`, command, args, shell, timeoutMs: 120_000 });
   };
 
   const packageFile = path.join(projectRoot, 'package.json');
@@ -105,13 +105,14 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
   return { profile, steps };
 }
 
-export function runVerificationPlan(steps, projectRoot, { capture = false, env = process.env } = {}) {
+export function runVerificationPlan(steps, projectRoot, { capture = false, env = process.env, timeoutMs } = {}) {
   return steps.map((step) => {
     const started = Date.now();
     const result = spawnSync(step.command, step.args, {
       cwd: projectRoot, env, encoding: 'utf8',
       stdio: capture ? 'pipe' : 'inherit',
-      timeout: 120_000, maxBuffer: 2 * 1024 * 1024, shell: step.shell,
+      timeout: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : step.timeoutMs || 120_000,
+      maxBuffer: 2 * 1024 * 1024, shell: step.shell,
     });
     return {
       name: step.name,

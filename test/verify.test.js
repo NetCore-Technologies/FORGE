@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createVerificationPlan } from '../src/verify.js';
+import { createVerificationPlan, runVerificationPlan } from '../src/verify.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-plan-'));
@@ -50,5 +50,31 @@ test('invalid profiles and unsupported projects return actionable errors', () =>
   try {
     assert.throws(() => createVerificationPlan(f.root, { profile: 'everything' }), /quick, standard, release/);
     assert.throws(() => createVerificationPlan(f.root), /no supported project checks found/);
+  } finally { f.cleanup(); }
+});
+
+test('verification steps have a bounded default timeout and allow a caller override', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.equal(plan.steps[0].timeoutMs, 120_000);
+    const result = runVerificationPlan(plan.steps, f.root, { timeoutMs: 5000 });
+    assert.equal(result[0].status, 'passed');
+    assert.equal(result[0].name, 'node:test');
+  } finally { f.cleanup(); }
+});
+
+test('verification execution reports timed-out processes as errors instead of hanging', () => {
+  const f = fixture();
+  try {
+    const result = runVerificationPlan([{
+      adapter: 'node', name: 'node:slow', command: process.execPath,
+      args: ['-e', 'setTimeout(() => {}, 5000)'], timeoutMs: 100,
+    }], f.root);
+    assert.equal(result[0].status, 'error');
+    assert.match(result[0].error, /timed out|ETIMEDOUT/i);
   } finally { f.cleanup(); }
 });
