@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan } from './engine/index.js';
-import { createDefaultPolicy, evaluateToolPolicy, normalizePolicy } from './policy.js';
+import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -18,6 +18,11 @@ const FILES = new Map([
   ['/assets/dashboard.css', ['assets/dashboard.css', 'text/css; charset=utf-8']],
   ['/assets/dashboard.js', ['assets/dashboard.js', 'text/javascript; charset=utf-8']],
   ['/assets/forge-mark.svg', ['assets/forge-mark.svg', 'image/svg+xml']],
+]);
+const APP_ROUTES = new Set([
+  '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
+  '/guardrails', '/activity', '/scripts', '/cli', '/python', '/assistant',
+  '/installations', '/settings',
 ]);
 
 function readBoundedFile(file, maxBytes) {
@@ -266,6 +271,34 @@ async function readJsonRequest(request) {
   }
 }
 
+function writeLocalJson(projectRoot, relativePath, value) {
+  const directory = path.dirname(path.join(projectRoot, relativePath));
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const directoryInfo = lstatSync(directory);
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new Error('FORGE state directory must be a real directory.');
+  }
+  const target = path.join(projectRoot, relativePath);
+  try {
+    const before = lstatSync(target);
+    if (before.isSymbolicLink() || !before.isFile()) {
+      throw new Error('FORGE state file must be a regular file.');
+    }
+  } catch (cause) {
+    if (cause?.code !== 'ENOENT') throw cause;
+  }
+  const temporary = target + '.' + process.pid + '.' + randomUUID() + '.tmp';
+  try {
+    writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n', {
+      encoding: 'utf8', mode: 0o600, flag: 'wx',
+    });
+    renameSync(temporary, target);
+  } catch (cause) {
+    try { unlinkSync(temporary); } catch { /* Preserve the original write error. */ }
+    throw cause;
+  }
+}
+
 function createGuiPlan(projectRoot, options = {}) {
   const profile = options.profile === undefined ? 'standard' : options.profile;
   const timeoutSeconds = options.timeoutSeconds === undefined ? 120 : options.timeoutSeconds;
@@ -454,7 +487,7 @@ export function createGuiServer(projectRoot, options = {}) {
 
   return createServer(async (request, response) => {
     const method = request.method || 'GET';
-    if (!['GET', 'HEAD', 'POST'].includes(method)) {
+    if (!['GET', 'HEAD', 'POST', 'PUT'].includes(method)) {
       response.setHeader('Allow', 'GET, HEAD, POST');
       send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
@@ -466,15 +499,6 @@ export function createGuiServer(projectRoot, options = {}) {
       return;
     }
     const requestPath = (request.url || '/').split('?', 1)[0];
-    const requestSegments = requestPath.split('/');
-    const isRunCollection = requestSegments.length === 3
-      && requestSegments[1] === 'api'
-      && requestSegments[2] === 'verification-runs';
-    const isRunCancellation = requestSegments.length === 5
-      && requestSegments[1] === 'api'
-      && requestSegments[2] === 'verification-runs'
-      && /^[0-9a-f-]{36}$/i.test(requestSegments[3])
-      && requestSegments[4] === 'cancel';
     const isApiMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
       && requestPath.startsWith('/api/');
     if (isApiMutation && request.headers.origin !== expectedOrigin) {
@@ -523,7 +547,16 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/auth/setup' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
+        if (body.settings && typeof body.settings.workspacePath === 'string') {
+          const selectedPath = path.resolve(body.settings.workspacePath);
+          const selectedInfo = lstatSync(selectedPath);
+          if (selectedInfo.isSymbolicLink() || !selectedInfo.isDirectory()) {
+            throw requestError(400, 'Workspace path must be an existing real directory, not a symbolic link.');
+          }
+          body.settings.workspacePath = realpathSync(selectedPath);
+        }
         const user = auth.setup(body);
+        root = auth.getSettings().workspacePath;
         const session = auth.login({
           username: body.username,
           password: body.password,
@@ -600,7 +633,7 @@ export function createGuiServer(projectRoot, options = {}) {
         if (unexpected.length) throw requestError(400, 'Unsupported setting(s): ' + unexpected.join(', '));
         const current = auth.getSettings();
         const nextPath = body.workspacePath === undefined ? root : String(body.workspacePath);
-        const pathInfo = (await import('node:fs')).lstatSync(nextPath);
+        const pathInfo = lstatSync(nextPath);
         if (pathInfo.isSymbolicLink() || !pathInfo.isDirectory()) {
           throw requestError(400, 'Workspace path must be an existing real directory, not a symbolic link.');
         }
@@ -635,6 +668,194 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/policy/rules' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        if (!['allow', 'deny'].includes(body.effect)) throw requestError(400, 'Effect must be allow or deny.');
+        if (!['add', 'remove'].includes(body.operation)) throw requestError(400, 'Operation must be add or remove.');
+        if (!isToolPattern(body.pattern)) throw requestError(400, 'Rule must be a valid tool name or wildcard pattern.');
+        const policyFile = path.join(root, '.forge', 'policy.json');
+        let policy = createDefaultPolicy();
+        try {
+          policy = normalizePolicy(JSON.parse(readBoundedFile(policyFile, 64 * 1024)));
+        } catch (cause) {
+          if (cause?.code !== 'ENOENT') throw cause;
+        }
+        const rules = new Set(policy[body.effect]);
+        if (body.operation === 'add') rules.add(body.pattern);
+        else rules.delete(body.pattern);
+        const otherEffect = body.effect === 'allow' ? 'deny' : 'allow';
+        policy = normalizePolicy({
+          ...policy,
+          [body.effect]: [...rules],
+          [otherEffect]: policy[otherEffect],
+        });
+        writeLocalJson(root, path.join('.forge', 'policy.json'), policy);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          policy: {
+            default: policy.default,
+            allow: policy.allow,
+            deny: policy.deny,
+          },
+        }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/tasks' && (method === 'GET' || method === 'HEAD')) {
+      const manifest = readPackage(root);
+      const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts)
+        ? Object.entries(manifest.scripts)
+          .filter(([name, command]) => /^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(name)
+            && typeof command === 'string' && command.trim().length > 0)
+          .map(([name, command]) => ({ name, command, requiresConfirmation: true }))
+        : [];
+      const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : '';
+      const manager = ['npm', 'pnpm', 'yarn', 'bun'].includes(declared) ? declared
+        : existsSync(path.join(root, 'pnpm-lock.yaml')) ? 'pnpm'
+          : existsSync(path.join(root, 'yarn.lock')) ? 'yarn'
+            : existsSync(path.join(root, 'bun.lock')) || existsSync(path.join(root, 'bun.lockb')) ? 'bun' : 'npm';
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        packageManager: manager,
+        scripts,
+        project: root,
+      }));
+      return;
+    }
+    if (pathname === '/api/tasks/run' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        if (body.confirmed !== true) throw requestError(400, 'Explicit confirmation is required before running a project script.');
+        if (typeof body.name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(body.name)) {
+          throw requestError(400, 'A valid package script name is required.');
+        }
+        const manifest = readPackage(root);
+        const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
+        if (typeof scripts[body.name] !== 'string' || !scripts[body.name].trim()) {
+          throw requestError(404, 'That script is not declared in this project package.json.');
+        }
+        const timeoutSeconds = body.timeoutSeconds === undefined ? 600 : body.timeoutSeconds;
+        const retries = body.retries === undefined ? 0 : body.retries;
+        if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800
+          || !Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
+          throw requestError(400, 'Timeout must be 1–1800 seconds and retries must be 0–3.');
+        }
+        const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : '';
+        const manager = ['npm', 'pnpm', 'yarn', 'bun'].includes(declared) ? declared
+          : existsSync(path.join(root, 'pnpm-lock.yaml')) ? 'pnpm'
+            : existsSync(path.join(root, 'yarn.lock')) ? 'yarn'
+              : existsSync(path.join(root, 'bun.lock')) || existsSync(path.join(root, 'bun.lockb')) ? 'bun' : 'npm';
+        const step = {
+          adapter: 'node',
+          name: 'script:' + body.name,
+          command: process.platform === 'win32' ? manager + '.cmd' : manager,
+          args: ['run', body.name],
+          shell: process.platform === 'win32',
+          timeoutMs: timeoutSeconds * 1000,
+          retryBudget: retries,
+        };
+        const run = queueExecution({
+          profile: 'script:' + body.name,
+          steps: [step],
+          timeoutMs: timeoutSeconds * 1000,
+          retries,
+          kind: 'script',
+          scriptName: body.name,
+          source: 'gui-task',
+        });
+        send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/ai/status' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 1600);
+        try {
+          const result = await fetch('http://127.0.0.1:11434/api/tags', {
+            method: 'GET',
+            signal: controller.signal,
+            headers: { Accept: 'application/json' },
+          });
+          if (!result.ok) throw new Error('Local Ollama returned HTTP ' + result.status);
+          const payload = await result.json();
+          const models = Array.isArray(payload.models) ? payload.models
+            .filter((item) => item && typeof item.name === 'string')
+            .map((item) => ({ name: item.name, size: Number.isFinite(item.size) ? item.size : null }))
+            .slice(0, 100) : [];
+          send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+            provider: 'ollama',
+            endpoint: 'http://127.0.0.1:11434',
+            status: 'online',
+            models,
+          }));
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch (cause) {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          provider: 'ollama',
+          endpoint: 'http://127.0.0.1:11434',
+          status: 'offline',
+          models: [],
+          detail: cause instanceof Error ? cause.message : 'Local Ollama could not be reached.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/ai/explain' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length > 8000) {
+          throw requestError(400, 'Prompt must be between 1 and 8000 characters.');
+        }
+        const model = typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)
+          ? body.model : '';
+        if (!model) throw requestError(400, 'Select a model reported by the local Ollama service.');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 60_000);
+        try {
+          const result = await fetch('http://127.0.0.1:11434/api/generate', {
+            method: 'POST',
+            signal: controller.signal,
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model,
+              prompt: body.prompt,
+              stream: false,
+            }),
+          });
+          if (!result.ok) throw requestError(502, 'Local Ollama returned HTTP ' + result.status);
+          const payload = await result.json();
+          send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+            response: typeof payload.response === 'string' ? payload.response : '',
+            model,
+            provider: 'ollama',
+            localOnly: true,
+          }));
+        } finally {
+          clearTimeout(timeout);
+        }
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Local AI request failed.',
         }));
       }
       return;
@@ -877,7 +1098,7 @@ export function createGuiServer(projectRoot, options = {}) {
       send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
     }
-    const file = FILES.get(pathname);
+    const file = FILES.get(pathname) || (APP_ROUTES.has(pathname) ? FILES.get('/') : null);
     if (!file) {
       send(response, method, 404, 'text/plain; charset=utf-8', 'Not found');
       return;
