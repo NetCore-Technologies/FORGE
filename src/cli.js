@@ -43,7 +43,7 @@ Core commands:
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--junit FILE] [--stream-json] [--json]
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
@@ -69,7 +69,8 @@ Options:
   --project DIR                Select a project directory
   --json                       Print machine-readable JSON
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
-  --retries N                  Retry transient process-start errors (default: 0; maximum: 3)
+  --retries N                  Default transient process-start retry budget (0–3)
+  --retry-budget CHECK=N,...   Override retry count for named checks (0–3 each)
   --stream-json                Emit structured verification events as JSON Lines
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
   --failed-only                Rerun only failed/error checks from the latest verification
@@ -85,6 +86,7 @@ Examples:
   forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
   forge verify . --failed-only --dry-run
   forge verify . --retries 2
+  forge verify . --retry-budget node:lint=2,node:test=1
   forge verify . --stream-json
   forge guard check --tool filesystem.read
   forge guard allow filesystem.read
@@ -267,6 +269,7 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
     { name: 'Python', commands: process.platform === 'win32' ? ['python', 'py'] : ['python3', 'python'], args: ['--version'] },
     { name: 'Go', commands: ['go'], args: ['version'] },
     { name: 'Rust', commands: ['cargo'], args: ['--version'] },
+    { name: 'Java JDK', commands: ['javac'], args: ['--version'] },
     { name: 'Docker', commands: ['docker'], args: ['--version'] },
   ];
   for (const probe of probes) {
@@ -291,7 +294,9 @@ function runDoctor(projectRoot, flags, io, env = process.env, nodeVersion = proc
   const projectTypes = [];
   for (const [file, label] of [
     ['package.json', 'Node.js'], ['pyproject.toml', 'Python'], ['go.mod', 'Go'],
-    ['Cargo.toml', 'Rust'], ['pom.xml', 'Java/Maven'], ['Gemfile', 'Ruby'],
+    ['Cargo.toml', 'Rust'], ['pom.xml', 'Java/Maven'],
+    ['build.gradle', 'Java/Gradle'], ['build.gradle.kts', 'Java/Gradle'],
+    ['Gemfile', 'Ruby'], ['tsconfig.json', 'TypeScript'],
   ]) {
     if (existsSync(path.join(projectRoot, file))) projectTypes.push(label);
   }
@@ -523,6 +528,20 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     }
     selectionMode = 'manual';
   }
+  const retryBudgets = new Map();
+  if (flags['retry-budget'] !== undefined) {
+    if (typeof flags['retry-budget'] !== 'string' || !flags['retry-budget'].trim()) {
+      throw new Error('--retry-budget requires CHECK=N entries');
+    }
+    for (const entry of flags['retry-budget'].split(',')) {
+      const match = entry.trim().match(/^([^=]+)=([0-3])$/);
+      if (!match) throw new Error('--retry-budget entries must use CHECK=0..3 syntax');
+      const name = match[1].trim();
+      if (!name) throw new Error('--retry-budget contains an empty check name');
+      if (retryBudgets.has(name)) throw new Error('--retry-budget contains duplicate check: ' + name);
+      retryBudgets.set(name, Number(match[2]));
+    }
+  }
   if (selectedNames) {
     const available = new Set(plan.steps.map((step) => step.name));
     const unknown = selectedNames.filter((name) => !available.has(name));
@@ -532,10 +551,19 @@ function runVerify(projectRoot, flags, io, env = process.env) {
     const selection = new Set(selectedNames);
     selectedSteps = plan.steps.filter((step) => selection.has(step.name));
   }
+  const knownSteps = new Set(plan.steps.map((step) => step.name));
+  const unknownRetryBudgets = [...retryBudgets.keys()].filter((name) => !knownSteps.has(name));
+  if (unknownRetryBudgets.length) {
+    throw new Error('--retry-budget references unknown check(s): ' + unknownRetryBudgets.join(', ') + '. Available: ' + [...knownSteps].join(', '));
+  }
+  selectedSteps = selectedSteps.map((step) => ({
+    ...step,
+    retryBudget: retryBudgets.has(step.name) ? retryBudgets.get(step.name) : retries,
+  }));
   if (flags['dry-run']) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
-      checks: selectedSteps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000, retryBudget: retries })),
+      checks: selectedSteps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({ adapter, name, command, args, timeoutMs: timeoutMs || stepTimeout || 120_000, retryBudget: step.retryBudget })),
       selectedChecks: selectedNames,
       selectionMode,
     };

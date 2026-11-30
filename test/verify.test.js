@@ -183,3 +183,85 @@ test('verification emits ordered structured events for checks and transient retr
     assert.equal(events[2].retryCount, 1);
   } finally { f.cleanup(); }
 });
+
+test('verification honours per-step retry budgets over the global default', () => {
+  const f = fixture();
+  try {
+    const calls = { one: 0, two: 0 };
+    const result = runVerificationPlan([
+      { name: 'node:one', command: process.execPath, args: ['one'], retryBudget: 2 },
+      { name: 'node:two', command: process.execPath, args: ['two'], retryBudget: 0 },
+    ], f.root, {
+      retries: 1,
+      retryDelayMs: 0,
+      spawn: (_command, args) => {
+        const key = args[0];
+        calls[key] += 1;
+        if ((key === 'one' && calls[key] <= 2) || key === 'two') {
+          const error = new Error('temporary process resource pressure');
+          error.code = 'EAGAIN';
+          return { error, status: null, signal: null, stdout: '', stderr: '' };
+        }
+        return { error: undefined, status: 0, signal: null, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(result.length, 2);
+    assert.equal(result[0].status, 'passed');
+    assert.equal(result[0].attempts, 3);
+    assert.equal(result[0].retryCount, 2);
+    assert.equal(result[1].status, 'error');
+    assert.equal(result[1].attempts, 1);
+    assert.equal(result[1].retryCount, 0);
+  } finally { f.cleanup(); }
+});
+
+test('verification rejects invalid per-step retry budgets', () => {
+  const f = fixture();
+  try {
+    assert.throws(() => runVerificationPlan([{ name: 'bad', retryBudget: 6 }], f.root), /step retryBudget/);
+  } finally { f.cleanup(); }
+});
+
+
+test('TypeScript projects use the local compiler without downloading tools', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true } }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    writeFileSync(path.join(f.root, 'node_modules', '.bin', 'tsc'), '#!/bin/sh\\nexit 0\\n');
+    const plan = createVerificationPlan(f.root);
+    assert.deepEqual(plan.steps.map((step) => step.name), ['typescript:typecheck']);
+    assert.deepEqual(plan.steps[0].args, ['--noEmit']);
+    assert.equal(plan.steps[0].command, path.join(f.root, 'node_modules', '.bin', 'tsc'));
+  } finally { f.cleanup(); }
+});
+
+test('Java Maven and Gradle projects use local wrappers when present', () => {
+  const maven = fixture(), gradle = fixture();
+  try {
+    writeFileSync(path.join(maven.root, 'pom.xml'), '<project/>');
+    writeFileSync(path.join(maven.root, 'mvnw'), '#!/bin/sh\\nexit 0\\n');
+    const mavenPlan = createVerificationPlan(maven.root);
+    assert.deepEqual(mavenPlan.steps.map((step) => step.name), ['java:maven']);
+    assert.equal(mavenPlan.steps[0].command, path.join(maven.root, 'mvnw'));
+    assert.deepEqual(mavenPlan.steps[0].args, ['-B', 'verify']);
+
+    writeFileSync(path.join(gradle.root, 'build.gradle.kts'), 'plugins {}');
+    writeFileSync(path.join(gradle.root, 'gradlew'), '#!/bin/sh\\nexit 0\\n');
+    const gradlePlan = createVerificationPlan(gradle.root);
+    assert.deepEqual(gradlePlan.steps.map((step) => step.name), ['java:gradle']);
+    assert.equal(gradlePlan.steps[0].command, path.join(gradle.root, 'gradlew'));
+    assert.deepEqual(gradlePlan.steps[0].args, ['check']);
+  } finally { maven.cleanup(); gradle.cleanup(); }
+});
+
+test('CSS, HTML and shell quality checks run only when explicitly declared', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      scripts: { 'lint:css': 'stylelint **/*.css', 'lint:html': 'html-validate **/*.html', 'lint:shell': 'shellcheck **/*.sh' },
+    }));
+    const plan = createVerificationPlan(f.root);
+    assert.deepEqual(plan.steps.map((step) => step.name), ['css:lint', 'html:lint', 'shell:lint']);
+  } finally { f.cleanup(); }
+});

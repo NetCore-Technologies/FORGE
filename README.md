@@ -161,3 +161,5 @@ FORGE welcomes focused bug reports, feature proposals, documentation improvement
 ## License
 
 FORGE is released under the [MIT License](LICENSE).
+
+Use `forge verify --retry-budget node:lint=2,node:test=1` for per-check transient spawn retry budgets.
