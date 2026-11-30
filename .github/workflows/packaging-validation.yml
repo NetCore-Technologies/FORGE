@@ -56,17 +56,17 @@ jobs:
           lists="$RUNNER_TEMP/forge-ci-apt-lists"
           gpg --batch --export "$FORGE_APT_SIGNING_KEY_ID" > "$keyring"
           chmod 0644 "$keyring"
-          printf 'deb [arch=amd64 signed-by=%s] file:%s stable main\\n' "$keyring" "$GITHUB_WORKSPACE/dist/apt" > "$sources"
+          printf 'deb [arch=amd64 signed-by=%s] file:%s stable main\n' "$keyring" "$GITHUB_WORKSPACE/dist/apt" > "$sources"
           sudo mkdir -p "$lists/partial"
           sudo chmod 0755 "$lists" "$lists/partial"
-          sudo apt-get \\
-            -o Dir::Etc::sourcelist="$sources" \\
-            -o Dir::Etc::sourceparts="-" \\
-            -o Dir::State::lists="$lists" \\
+          sudo apt-get \
+            -o Dir::Etc::sourcelist="$sources" \
+            -o Dir::Etc::sourceparts="-" \
+            -o Dir::State::lists="$lists" \
             -o APT::Get::List-Cleanup="0" update
-          apt-cache \\
-            -o Dir::Etc::sourcelist="$sources" \\
-            -o Dir::Etc::sourceparts="-" \\
+          apt-cache \
+            -o Dir::Etc::sourcelist="$sources" \
+            -o Dir::Etc::sourceparts="-" \
             -o Dir::State::lists="$lists" show forge
       - name: Confirm APT installer fails closed without published trust pins
         shell: bash

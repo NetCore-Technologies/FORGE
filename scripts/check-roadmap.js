@@ -12,14 +12,17 @@ export function inspectRoadmap(source) {
     const heading = line.match(/^### (\d{2}) · (.+)$/);
     if (heading) {
       currentSection = sections.length;
-      sections.push({ number: Number(heading[1]), title: heading[2], count: 0 });
+      sections.push({ number: Number(heading[1]), title: heading[2], count: 0, completed: 0, features: [] });
       continue;
     }
     const feature = line.match(/^- \[([ x])\] \*\*F(\d{4}) —\*\* (.+)$/);
     if (feature) {
       if (currentSection === -1) errors.push('A feature appears outside a numbered roadmap section.');
       else sections[currentSection].count += 1;
-      features.push({ id: Number(feature[2]), complete: feature[1] === 'x', title: feature[3] });
+      const record = { id: Number(feature[2]), complete: feature[1] === 'x', title: feature[3] };
+      features.push(record);
+      sections[currentSection].features.push(record);
+      if (record.complete) sections[currentSection].completed += 1;
     }
   }
 
@@ -37,7 +40,7 @@ export function inspectRoadmap(source) {
     if (feature.id !== index + 1) errors.push('Expected feature ID F' + String(index + 1).padStart(4, '0') + ' at position ' + (index + 1) + '; found F' + padded + '.');
     if (!feature.title.trim()) errors.push('Feature F' + padded + ' has no description.');
   });
-  return { ok: errors.length === 0, featureCount: features.length, sectionCount: sections.length, errors };
+  return { ok: errors.length === 0, featureCount: features.length, completedCount: features.filter((feature) => feature.complete).length, sectionCount: sections.length, sections, errors };
 }
 
 function run() {
@@ -46,9 +49,29 @@ function run() {
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
     process.exitCode = 1;
-  } else {
-    process.stdout.write('Roadmap integrity passed: ' + report.sectionCount + ' domains, ' + report.featureCount + ' unique feature IDs.\n');
+    return;
   }
+  const roadmapDataPath = path.resolve(process.cwd(), 'Website/roadmap-data.json');
+  const expectedData = {
+    schemaVersion: 1,
+    totalFeatures: report.featureCount,
+    completedFeatures: report.completedCount,
+    domains: report.sections.map(({ number, title, features }) => ({ number, title, features })),
+  };
+  try {
+    const actualData = readFileSync(roadmapDataPath, 'utf8');
+    if (actualData !== JSON.stringify(expectedData, null, 2) + '\n') {
+      report.errors.push('Website roadmap feature map is stale; run node scripts/build-roadmap-data.js.');
+    }
+  } catch (cause) {
+    report.errors.push('Website roadmap feature map is unavailable: ' + cause.message);
+  }
+  if (report.errors.length) {
+    process.stderr.write(report.errors.join('\n') + '\n');
+    process.exitCode = 1;
+    return;
+  }
+  process.stdout.write('Roadmap integrity passed: ' + report.sectionCount + ' domains, '
+    + report.featureCount + ' features, ' + report.completedCount + ' completed.\n');
 }
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) run();
