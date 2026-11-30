@@ -872,7 +872,7 @@
     const timeoutSeconds = form ? Number(form.elements.timeout.value) : 120;
     const retries = form ? Number(form.elements.retries.value) : 0;
     const concurrency = form ? Number(form.elements.concurrency.value) : 1;
-    const selected = $('input[name="selected-check"]:checked').map((input) => input.value);
+    const selected = $$('input[name="selected-check"]:checked').map((input) => input.value);
     const approvalRequired = state.plan?.approvalRequired === true;
     if (!selected.length) {
       notify('Select at least one check before executing.', 'error');
