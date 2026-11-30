@@ -10,7 +10,7 @@ const REQUIRED_FILES = [
   'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
 ];
 const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-const FORBIDDEN_PATH = /(?:^|\/)(?:\.forge|\.github|tests?|e2e|coverage|dist|node_modules)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|(?:^|\/)\.npmrc$|\.(?:pem|key|p12|pfx)$/i;
+const FORBIDDEN_PATH = /(?:^|\/)(?:\.forge|\.github|tests?|e2e|coverage|dist(?!\/ui(?:\/|$))|node_modules)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|(?:^|\/)\.npmrc$|\.(?:pem|key|p12|pfx)$/i;
 
 export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = '', releaseTag = '' }) {
   const errors = [];
@@ -25,7 +25,7 @@ export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = 
   if (manifest.publishConfig?.access !== 'public') errors.push('The npm package must explicitly declare public access.');
   if (manifest.bin?.forge !== './bin/forge.js') errors.push('The forge executable must resolve to ./bin/forge.js.');
   const declaredFiles = new Set(Array.isArray(manifest.files) ? manifest.files : []);
-  for (const item of ['bin/', 'src/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md']) {
+  for (const item of ['bin/', 'src/', 'dist/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md']) {
     if (!declaredFiles.has(item)) errors.push('The npm files allowlist must include ' + item + '.');
   }
   if (typeof manifest.scripts?.prepack !== 'string' || !manifest.scripts.prepack.includes('npm run check')) {

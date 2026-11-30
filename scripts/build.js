@@ -73,7 +73,7 @@ export function buildGui({ projectRoot = process.cwd() } = {}) {
   if (!pathExists(outputRoot)) mkdirSync(outputRoot, { recursive: true, mode: 0o755 });
   assertRealDirectory(outputRoot, 'Build output directory');
 
-  const files = collectSourceFiles(sourceRoot);
+  const files = collectSourceFiles(sourceRoot).filter((file) => file.path !== 'dev.js');
   const byPath = new Map(files.map((file) => [file.path, file]));
   for (const required of REQUIRED_ASSETS) {
     if (!byPath.has(required)) throw new Error('Required GUI asset is missing: ' + required);

@@ -112,7 +112,6 @@ jobs:
       - uses: actions/setup-python@v6.0.0
         with:
           python-version: ${{ matrix.python }}
-          cache: false
       - run: python -m pip install --disable-pip-version-check pytest
       - run: python e2e/python_adapter_test.py
       - name: Test the FORGE Python SDK

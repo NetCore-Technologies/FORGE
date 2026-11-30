@@ -12,7 +12,7 @@ function manifest() {
     engines: { node: '>=22.14.0' },
     publishConfig: { access: 'public' },
     bin: { forge: './bin/forge.js' },
-    files: ['bin/', 'src/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md'],
+    files: ['bin/', 'src/', 'dist/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md'],
     scripts: { prepack: 'npm run check' },
   };
 }
@@ -24,6 +24,8 @@ function packageFiles() {
     'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
     'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
     'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
+    'dist/ui/asset-manifest.json', 'dist/ui/index.html',
+    'dist/ui/assets/dashboard.css', 'dist/ui/assets/dashboard.js', 'dist/ui/assets/forge-mark.svg',
   ].map((file) => ({ path: file, size: 100 }));
 }
 
@@ -65,6 +67,18 @@ test('release preflight rejects an unexpected candidate version or tag', () => {
   });
   assert.ok(errors.some((message) => message.includes('candidate version does not match')));
   assert.ok(errors.some((message) => message.includes('release tag does not match')));
+});
+
+test('package inspection permits production GUI assets but continues to reject other build output', () => {
+  const accepted = inspectPackageFiles(packageFiles());
+  assert.deepEqual(accepted, []);
+  const rejected = inspectPackageFiles([
+    ...packageFiles(),
+    { path: 'dist/debug/private.json' },
+    { path: 'dist/ui/.env.production' },
+  ]);
+  assert.ok(rejected.some((message) => message.includes('dist/debug/private.json')));
+  assert.ok(rejected.some((message) => message.includes('dist/ui/.env.production')));
 });
 
 test('package inspection rejects traversal, secrets and development-only files', () => {
