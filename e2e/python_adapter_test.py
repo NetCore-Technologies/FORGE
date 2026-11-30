@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +33,16 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
             )
             env = dict(os.environ)
             env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+            lint = subprocess.run(
+                [sys.executable, "-m", "ruff", "check", "."],
+                cwd=root,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+            self.assertEqual(lint.returncode, 0, msg=lint.stdout + lint.stderr)
             result = subprocess.run(
                 ["node", str(CLI), "verify", str(root), "--profile", "release", "--json"],
                 cwd=root,
@@ -43,7 +54,7 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, msg=result.stderr + result.stdout)
             report = json.loads(result.stdout)
-            self.assertEqual(report["profile"], "standard")
+            self.assertEqual(report["profile"], "release")
             self.assertEqual(report["status"], "passed")
             self.assertEqual(
                 [step["name"] for step in report["checks"]],
