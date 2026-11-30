@@ -7,6 +7,7 @@ import { setTimeout as scheduleTimer, clearTimeout as clearScheduledTimer } from
 import { setTimeout as sleepTimer } from 'node:timers/promises';
 import { createLanguageVerificationChecks } from './adapters/index.js';
 import { extendVerificationSteps } from './verification-manifest.js';
+import { inspectProjectNpmLockfile } from './lockfile-integrity.js';
 
 const PROFILES = {
   quick: ['lint', 'typecheck', 'test'],
@@ -34,6 +35,10 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
   const packageFile = path.join(projectRoot, 'package.json');
   let packageManifest = null;
   let packageCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  let lockfilePreflight = {
+    status: 'not-applicable',
+    detail: 'No npm package manifest was detected.',
+  };
   if (existsSync(packageFile)) {
     let manifest;
     try { manifest = JSON.parse(readFileSync(packageFile, 'utf8')); }
@@ -41,6 +46,15 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     packageManifest = manifest;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
     const manager = packageManager(projectRoot, manifest);
+    lockfilePreflight = manager === 'npm'
+      ? inspectProjectNpmLockfile(projectRoot, manifest)
+      : {
+        status: 'not-applicable',
+        detail: 'The ' + manager + ' lockfile is managed by its package-manager-specific frozen install mode.',
+      };
+    if (!lockfilePreflight.ok && lockfilePreflight.status !== 'not-present') {
+      throw new Error('Lockfile integrity preflight failed: ' + lockfilePreflight.errors.join(' '));
+    }
     const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
     packageCommand = command;
     for (const check of PROFILES[profile]) {
@@ -81,7 +95,7 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
   if (!plannedSteps.length) {
     throw new Error('no supported project checks found; add package.json, pyproject.toml, setup.py, go.mod, Cargo.toml, pom.xml or build.gradle');
   }
-  return { profile, steps: plannedSteps };
+  return { profile, lockfilePreflight, steps: plannedSteps };
 }
 
 const TRANSIENT_SPAWN_ERRORS = new Set(['EAGAIN', 'EMFILE', 'ENFILE', 'ENOMEM', 'EINTR']);

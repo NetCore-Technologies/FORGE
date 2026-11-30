@@ -15,6 +15,7 @@ import { getProjectResourceBudget } from '../resource-budget.js';
 import { applyVerificationManifest } from './manifest.js';
 import { selectVerificationSteps } from '../verification-manifest.js';
 import { createEnvironmentSnapshot } from '../environment-snapshot.js';
+import { inspectProjectNpmLockfile } from '../lockfile-integrity.js';
 import { createVerificationEnvironment } from '../execution-environment.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -807,12 +808,19 @@ export function createDeploymentPlan(projectRoot) {
       'A bounded HTTPS observer reports release endpoint availability and P95 latency over a configurable window.'
     ),
   ];
+  const lockfilePreflight = inspectProjectNpmLockfile(root, manifest, { required: true });
   const checks = [
     {
       id: 'manifest',
       label: 'Versioned package manifest',
       status: versionValid && manifest?.bin?.forge ? 'ready' : 'blocked',
       detail: versionValid && manifest?.bin?.forge ? ('FORGE ' + manifest.version) : (manifestError || 'A valid semantic version and forge bin entry are required.'),
+    },
+    {
+      id: 'lockfile',
+      label: 'Dependency lockfile integrity',
+      status: lockfilePreflight.ok ? 'ready' : 'blocked',
+      detail: lockfilePreflight.detail,
     },
     {
       id: 'runtime',
@@ -867,25 +875,25 @@ export function createDeploymentPlan(projectRoot) {
       id: 'npm',
       name: 'npm package registry',
       description: 'Versioned npm archive, SBOM, vulnerability and licence review, malware scan and provenance.',
-      gates: ['manifest', 'runtime', 'release-pipeline', 'verification', 'git', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'approval'],
+      gates: ['manifest', 'lockfile', 'runtime', 'release-pipeline', 'verification', 'git', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'approval'],
     },
     {
       id: 'debian',
       name: 'Debian package',
       description: 'Local Debian package build followed by the same source, verification and artifact-security gates.',
-      gates: ['manifest', 'runtime', 'release-pipeline', 'verification', 'git', 'artifact-malware', 'approval'],
+      gates: ['manifest', 'lockfile', 'runtime', 'release-pipeline', 'verification', 'git', 'artifact-malware', 'approval'],
     },
     {
       id: 'oci',
       name: 'OCI container registry',
       description: 'Immutable multi-architecture image digest with SBOM, provenance and protected publication approval.',
-      gates: ['manifest', 'runtime', 'verification', 'git', 'multi-architecture', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'approval'],
+      gates: ['manifest', 'lockfile', 'runtime', 'verification', 'git', 'multi-architecture', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'approval'],
     },
     {
       id: 'apt',
       name: 'Signed APT repository',
       description: 'Debian repository metadata and detached InRelease signature under protected Pages approval.',
-      gates: ['manifest', 'runtime', 'apt-pipeline', 'verification', 'git', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'apt-key', 'approval'],
+      gates: ['manifest', 'lockfile', 'runtime', 'apt-pipeline', 'verification', 'git', 'sbom-vulnerability', 'sbom-license', 'artifact-malware', 'downloaded-provenance', 'apt-key', 'approval'],
     },
   ];
   const targets = targetDefinitions.map((definition) => {
