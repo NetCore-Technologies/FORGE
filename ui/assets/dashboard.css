@@ -469,9 +469,12 @@ textarea{min-height:110px;resize:vertical;font:11px/1.7 var(--mono)}
 
 /* Run-to-run execution trace comparison */
 .trace-compare-controls{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px;margin:4px 0 14px}
-.trace-compare-controls label{display:grid;gap:6px;min-width:0;color:var(--muted-2);font:8px var(--mono);letter-spacing:.08em}
-.trace-compare-controls select{width:100%;min-width:0;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-alt);color:var(--ink);font:9px var(--mono)}
+.trace-compare-controls label,.trace-threshold-controls label{display:grid;gap:6px;min-width:0;color:var(--muted-2);font:8px var(--mono);letter-spacing:.08em}
+.trace-compare-controls select,.trace-threshold-controls input{width:100%;min-width:0;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-alt);color:var(--ink);font:9px var(--mono)}
 .trace-compare-controls .button{white-space:nowrap}
+.trace-threshold-controls{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.trace-threshold-controls input{box-sizing:border-box;appearance:textfield}
+.trace-threshold-controls input::-webkit-inner-spin-button,.trace-threshold-controls input::-webkit-outer-spin-button{appearance:none;margin:0}
 .comparison-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
 .comparison-summary>div{display:grid;gap:5px;padding:11px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel-alt);min-width:0}
 .comparison-summary small{color:var(--muted-2);font:7px var(--mono);letter-spacing:.08em}
@@ -497,5 +500,5 @@ textarea{min-height:110px;resize:vertical;font:11px/1.7 var(--mono)}
 .comparison-check.added>span{color:var(--blue,var(--teal))}
 .comparison-check.removed>span{color:var(--amber)}
 .comparison-empty{padding:8px 9px;color:var(--muted-2);font:8px var(--mono)}
-@media(max-width:850px){.trace-compare-controls{grid-template-columns:1fr 1fr}.trace-compare-controls .button{grid-column:1/-1;justify-self:start}}
-@media(max-width:520px){.trace-compare-controls{grid-template-columns:1fr}.comparison-summary{grid-template-columns:1fr}.comparison-check{grid-template-columns:58px minmax(0,1fr)}}
+@media(max-width:850px){.trace-compare-controls{grid-template-columns:1fr 1fr}.trace-threshold-controls{grid-template-columns:1fr 1fr}.trace-compare-controls .button{grid-column:1/-1;justify-self:start}}
+@media(max-width:520px){.trace-compare-controls,.trace-threshold-controls{grid-template-columns:1fr}.comparison-summary{grid-template-columns:1fr}.comparison-check{grid-template-columns:58px minmax(0,1fr)}}

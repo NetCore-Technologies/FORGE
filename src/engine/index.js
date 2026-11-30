@@ -336,9 +336,23 @@ export function readExecutionTrace(projectRoot, traceId) {
   }
 }
 
-export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTraceId) {
+export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTraceId, {
+  maxRegressions = 0,
+  maxScoreDrop = 0,
+  maxRuntimeIncreasePercent = 100,
+} = {}) {
   if (baselineTraceId === candidateTraceId) {
     throw new TypeError('Baseline and candidate trace IDs must be different.');
+  }
+  if (!Number.isSafeInteger(maxRegressions) || maxRegressions < 0 || maxRegressions > 1000) {
+    throw new RangeError('maxRegressions must be an integer between 0 and 1000.');
+  }
+  if (!Number.isSafeInteger(maxScoreDrop) || maxScoreDrop < 0 || maxScoreDrop > 100) {
+    throw new RangeError('maxScoreDrop must be an integer between 0 and 100.');
+  }
+  if (!Number.isSafeInteger(maxRuntimeIncreasePercent)
+    || maxRuntimeIncreasePercent < 0 || maxRuntimeIncreasePercent > 10000) {
+    throw new RangeError('maxRuntimeIncreasePercent must be an integer between 0 and 10000.');
   }
   const baseline = readExecutionTrace(projectRoot, baselineTraceId);
   const candidate = readExecutionTrace(projectRoot, candidateTraceId);
@@ -409,6 +423,43 @@ export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTr
   const candidateDuration = candidate.events.find((event) => event.type === 'engine.run.completed')?.data?.durationMs ?? null;
   const baselineGate = baseline.evaluation?.qualityGate === true;
   const candidateGate = candidate.evaluation?.qualityGate === true;
+  const scoreDrop = baselineScore !== null && candidateScore !== null
+    ? Math.max(0, baselineScore - candidateScore) : null;
+  const durationDeltaMs = Number.isFinite(baselineDuration) && Number.isFinite(candidateDuration)
+    ? candidateDuration - baselineDuration : null;
+  const runtimeIncreasePercent = Number.isFinite(baselineDuration) && baselineDuration > 0
+    && Number.isFinite(candidateDuration)
+    ? Math.max(0, (candidateDuration - baselineDuration) / baselineDuration * 100)
+    : null;
+  const thresholds = { maxRegressions, maxScoreDrop, maxRuntimeIncreasePercent };
+  const thresholdViolations = [];
+  if (regressions.length > maxRegressions) {
+    thresholdViolations.push({
+      id: 'regression-count',
+      actual: regressions.length,
+      maximum: maxRegressions,
+      detail: regressions.length + ' regression(s) exceed the allowed ' + maxRegressions + '.',
+    });
+  }
+  if (scoreDrop !== null && scoreDrop > maxScoreDrop) {
+    thresholdViolations.push({
+      id: 'score-drop',
+      actual: scoreDrop,
+      maximum: maxScoreDrop,
+      detail: 'Quality score dropped by ' + scoreDrop + ' point(s); the allowed drop is ' + maxScoreDrop + '.',
+    });
+  }
+  if (runtimeIncreasePercent !== null && runtimeIncreasePercent > maxRuntimeIncreasePercent) {
+    thresholdViolations.push({
+      id: 'runtime-increase',
+      actual: Number(runtimeIncreasePercent.toFixed(2)),
+      maximum: maxRuntimeIncreasePercent,
+      detail: 'Runtime increased by ' + runtimeIncreasePercent.toFixed(2)
+        + '%; the allowed increase is ' + maxRuntimeIncreasePercent + '%.',
+    });
+  }
+  const qualityGateRegressed = baselineGate && !candidateGate;
+  const gatePassed = thresholdViolations.length === 0;
 
   return {
     schemaVersion: 1,
@@ -432,10 +483,14 @@ export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTr
       durationMs: Number.isFinite(candidateDuration) ? candidateDuration : null,
       checkCount: candidateChecks.size,
     },
+    thresholds,
     scoreDelta: baselineScore !== null && candidateScore !== null ? candidateScore - baselineScore : null,
-    durationDeltaMs: Number.isFinite(baselineDuration) && Number.isFinite(candidateDuration)
-      ? candidateDuration - baselineDuration : null,
-    qualityGateRegressed: baselineGate && !candidateGate,
+    scoreDrop,
+    durationDeltaMs,
+    runtimeIncreasePercent,
+    qualityGateRegressed,
+    gatePassed,
+    thresholdViolations,
     statusChanged: baseline.status !== candidate.status,
     summary: {
       regressions: regressions.length,
@@ -443,6 +498,7 @@ export function compareExecutionTraces(projectRoot, baselineTraceId, candidateTr
       unchanged: unchanged.length,
       added: added.length,
       removed: removed.length,
+      thresholdViolations: thresholdViolations.length,
     },
     regressions,
     improvements,

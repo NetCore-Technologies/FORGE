@@ -149,6 +149,8 @@ try {
   await page.locator('#credential-unlock-form').waitFor();
 
   // Local profile and settings update the running session.
+  await page.locator('a[data-route="/settings"]').click();
+  await page.waitForURL('**/settings');
   await page.locator('#profile-form [name="displayName"]').fill('FORGE Browser Maintainer');
   await page.locator('#profile-form button[type="submit"]').click();
   await page.waitForFunction(() => document.querySelector('#sidebar-user')?.textContent === 'FORGE BROWSER MAINTAINER');
@@ -193,7 +195,7 @@ try {
   assert.match(await page.locator('.run-overview').innerText(), /Project script: test/);
 
   // Planner execution uses native project checks and persists an inspectable trace.
-  await page.locator('a[data-route="/planner"]').click();
+  await page.locator('a[data-route="/planner"]').first().click();
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
@@ -208,6 +210,18 @@ try {
     'passed',
     'the actual local verification run must pass'
   );
+
+  // Generate a second genuine engine run so the baseline/candidate comparison
+  // is exercised with two persisted traces, not fabricated fixture data.
+  await page.locator('a[data-route="/planner"]').first().click();
+  await page.locator('#planner-form [name="profile"]').selectOption('quick');
+  await page.locator('#planner-form button[type="submit"]').click();
+  await page.locator('input[name="selected-check"]').first().waitFor();
+  await page.locator('[data-action="run-plan"]').click();
+  await page.waitForURL('**/execution');
+  await page.waitForFunction(() => (
+    document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase() === 'passed'
+  ), null, { timeout: 20000 });
 
   await page.locator('a[data-route="/traces"]').click();
   await page.locator('.trace-row').first().waitFor();

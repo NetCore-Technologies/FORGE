@@ -237,13 +237,31 @@ class ForgeClient:
     def trace(self, trace_id: str) -> dict[str, Any]:
         return self._request("/api/traces/" + urllib.parse.quote(trace_id, safe="-"))["trace"]
 
-    def compare_traces(self, baseline_trace_id: str, candidate_trace_id: str) -> dict[str, Any]:
-        """Compare two persisted execution traces and identify per-check regressions."""
+    def compare_traces(
+        self,
+        baseline_trace_id: str,
+        candidate_trace_id: str,
+        *,
+        max_regressions: int = 0,
+        max_score_drop: int = 0,
+        max_runtime_increase_percent: int = 100,
+    ) -> dict[str, Any]:
+        """Compare two traces with explicit per-check, score and runtime budgets."""
         if not baseline_trace_id or not candidate_trace_id:
             raise ValueError("Both baseline and candidate trace IDs are required.")
+        if isinstance(max_regressions, bool) or not 0 <= max_regressions <= 1000:
+            raise ValueError("max_regressions must be between 0 and 1000.")
+        if isinstance(max_score_drop, bool) or not 0 <= max_score_drop <= 100:
+            raise ValueError("max_score_drop must be between 0 and 100.")
+        if (isinstance(max_runtime_increase_percent, bool)
+                or not 0 <= max_runtime_increase_percent <= 10000):
+            raise ValueError("max_runtime_increase_percent must be between 0 and 10000.")
         query = urllib.parse.urlencode({
             "baseline": baseline_trace_id,
             "candidate": candidate_trace_id,
+            "maxRegressions": max_regressions,
+            "maxScoreDrop": max_score_drop,
+            "maxRuntimeIncreasePercent": max_runtime_increase_percent,
         })
         return self._request("/api/traces/compare?" + query)["comparison"]
 

@@ -521,8 +521,14 @@
       + '<div><small>RUNTIME DELTA</small><strong>' + metric(comparison.durationDeltaMs, ' ms') + '</strong><span>Candidate − baseline</span></div>'
       + '<div><small>CHECK REGRESSIONS</small><strong>' + comparison.summary.regressions + '</strong><span>' + comparison.summary.improvements + ' improvements</span></div>'
       + '</div>'
-      + (comparison.qualityGateRegressed ? '<div class="comparison-alert">QUALITY GATE REGRESSION · Candidate run no longer passes.</div>'
-        : '<div class="comparison-stable">Quality gate did not regress between these runs.</div>')
+      + '<div class="' + (comparison.gatePassed ? 'comparison-stable' : 'comparison-alert') + '">'
+      + (comparison.gatePassed ? 'REGRESSION BUDGETS PASSED' : 'REGRESSION BUDGET EXCEEDED')
+      + ' · Allowed regressions: ' + comparison.thresholds.maxRegressions
+      + ' · score drop: ' + comparison.thresholds.maxScoreDrop + ' pts'
+      + ' · runtime increase: ' + comparison.thresholds.maxRuntimeIncreasePercent + '%</div>'
+      + (comparison.thresholdViolations.length ? '<div class="comparison-threshold-violations">'
+        + comparison.thresholdViolations.map((item) => '<div class="comparison-check regression"><span>EXCEEDED</span><strong>' + escapeHtml(item.id) + '</strong><small>' + escapeHtml(item.detail) + '</small></div>').join('')
+        + '</div>' : '')
       + '<div class="comparison-check-groups">'
       + '<section><h3>Regressions</h3>' + rows(comparison.regressions, 'REGRESSED', 'regression') + '</section>'
       + '<section><h3>Improvements</h3>' + rows(comparison.improvements, 'IMPROVED', 'improvement') + '</section>'
@@ -545,7 +551,21 @@
     const button = $('[data-action="compare-traces"]');
     if (button) { button.disabled = true; button.textContent = 'COMPARING…'; }
     try {
-      const query = new URLSearchParams({ baseline, candidate });
+      const readBudget = (selector, fallback, maximum, label) => {
+        const raw = $(selector)?.value;
+        const value = raw === '' || raw === undefined ? fallback : Number(raw);
+        if (!Number.isSafeInteger(value) || value < 0 || value > maximum) {
+          throw new Error(label + ' must be a whole number from 0 to ' + maximum + '.');
+        }
+        return value;
+      };
+      const query = new URLSearchParams({
+        baseline,
+        candidate,
+        maxRegressions: String(readBudget('#trace-max-regressions', 0, 1000, 'Maximum regressions')),
+        maxScoreDrop: String(readBudget('#trace-max-score-drop', 0, 100, 'Maximum score drop')),
+        maxRuntimeIncreasePercent: String(readBudget('#trace-max-runtime-increase', 100, 10000, 'Maximum runtime increase')),
+      });
       const result = await api('/api/traces/compare?' + query.toString());
       state.traceComparison = result.comparison;
       const output = $('#trace-comparison-result');
@@ -569,7 +589,7 @@
     const candidateDefault = state.traces[0]?.traceId || '';
     pageContent.innerHTML = pageHeader('04 / OBSERVABILITY', 'Trace explorer', 'Inspect correlated events, execution timing and quality-gate evaluations. Traces are stored locally under the selected workspace.')
       + '<section class="content-grid"><div class="stack">' + panel('Execution traces', 'LOCAL JSONL HISTORY', '<div class="toolbar"><input id="trace-filter" type="search" placeholder="Filter by trace ID or status…" aria-label="Filter traces"><button class="button button-secondary button-small" data-action="refresh-page">REFRESH ↻</button></div><div id="trace-list" class="row-list">' + (state.traces.length ? state.traces.map((trace) => traceRow(trace)).join('') : '') + '</div>' + (state.traces.length ? '' : emptyState('No traces yet', 'Run the engine to write the first trace.')))
-      + panel('Run comparison', 'BASELINE → CANDIDATE', '<div class="trace-compare-controls"><label>BASELINE<select id="trace-baseline">' + traceOptions(baselineDefault) + '</select></label><label>CANDIDATE<select id="trace-candidate">' + traceOptions(candidateDefault) + '</select></label><button type="button" class="button button-primary button-small" data-action="compare-traces" ' + (state.traces.length < 2 ? 'disabled' : '') + '>COMPARE RUNS ↗</button></div><div id="trace-comparison-result">' + traceComparisonMarkup(state.traceComparison) + '</div>')
+      + panel('Run comparison', 'BASELINE → CANDIDATE', '<div class="trace-compare-controls"><label>BASELINE<select id="trace-baseline">' + traceOptions(baselineDefault) + '</select></label><label>CANDIDATE<select id="trace-candidate">' + traceOptions(candidateDefault) + '</select></label><div class="trace-threshold-controls"><label>MAX REGRESSIONS<input id="trace-max-regressions" type="number" min="0" max="1000" step="1" value="0"></label><label>MAX SCORE DROP<input id="trace-max-score-drop" type="number" min="0" max="100" step="1" value="0"></label><label>MAX RUNTIME RISE %<input id="trace-max-runtime-increase" type="number" min="0" max="10000" step="1" value="100"></label></div><button type="button" class="button button-primary button-small" data-action="compare-traces" ' + (state.traces.length < 2 ? 'disabled' : '') + '>COMPARE RUNS ↗</button></div><div id="trace-comparison-result">' + traceComparisonMarkup(state.traceComparison) + '</div>')
       + '</div><div class="stack">' + panel('Trace detail', 'EVENT INSPECTOR', '<div id="trace-detail">' + emptyState('Choose a trace', 'Select a trace from the list to inspect its ordered events and evaluation.') + '</div>')
       + panel('Storage location', 'PROJECT EVIDENCE', '<code class="path-code">' + escapeHtml(state.settings.workspacePath) + '/.forge/traces/</code><p class="panel-copy">Trace files are append-only JSONL records, size-limited and correlated by a unique run ID.</p>') + '</div></section>';
   }

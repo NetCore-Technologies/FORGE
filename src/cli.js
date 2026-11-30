@@ -71,7 +71,10 @@ Core commands:
   engine package --confirm    Build a verified local unsigned release candidate
   engine candidates           List local candidate manifests and SHA-256 hashes
   engine verify-candidate ID  Re-hash and validate candidate artifacts, SBOM and provenance
-  engine compare BASELINE CANDIDATE Compare two persisted runs and identify regressions
+  engine compare BASELINE CANDIDATE Compare runs with configurable regression budgets
+    --max-regressions N       Allowed check regressions (default: 0)
+    --max-score-drop N        Allowed quality-score drop in points (default: 0)
+    --max-runtime-increase-percent N  Allowed runtime increase (default: 100%)
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -1431,18 +1434,28 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         if (positionals.length !== 2) {
           throw new Error('usage: forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID');
         }
-        const comparison = compareExecutionTraces(projectRoot, positionals[0], positionals[1]);
+        const comparison = compareExecutionTraces(projectRoot, positionals[0], positionals[1], {
+          maxRegressions: parseBoundedInteger('max-regressions', 0, 0, 1000),
+          maxScoreDrop: parseBoundedInteger('max-score-drop', 0, 0, 100),
+          maxRuntimeIncreasePercent: parseBoundedInteger('max-runtime-increase-percent', 100, 0, 10000),
+        });
         if (flags.json) writeJson(io, comparison);
         else {
           io.stdout.write('FORGE execution comparison · '
-            + (comparison.qualityGateRegressed ? 'QUALITY GATE REGRESSION' : 'QUALITY GATE STABLE') + '\n');
+            + (comparison.gatePassed ? 'THRESHOLDS PASSED' : 'THRESHOLD REGRESSION') + '\n');
           io.stdout.write('  Baseline: ' + comparison.baseline.traceId + ' · '
             + comparison.baseline.score + '/100 · ' + comparison.baseline.status + '\n');
           io.stdout.write('  Candidate: ' + comparison.candidate.traceId + ' · '
             + comparison.candidate.score + '/100 · ' + comparison.candidate.status + '\n');
           io.stdout.write('  Score delta: ' + (comparison.scoreDelta > 0 ? '+' : '') + comparison.scoreDelta + '\n');
           io.stdout.write('  Runtime delta: ' + (comparison.durationDeltaMs > 0 ? '+' : '')
-            + comparison.durationDeltaMs + ' ms\n');
+            + comparison.durationDeltaMs + ' ms · ' + (comparison.runtimeIncreasePercent === null ? '—' : comparison.runtimeIncreasePercent.toFixed(2) + '%') + '\n');
+          io.stdout.write('  Thresholds: regressions ≤ ' + comparison.thresholds.maxRegressions
+            + ' · score drop ≤ ' + comparison.thresholds.maxScoreDrop
+            + ' · runtime increase ≤ ' + comparison.thresholds.maxRuntimeIncreasePercent + '%\n');
+          for (const violation of comparison.thresholdViolations) {
+            io.stdout.write('  THRESHOLD  ' + violation.detail + '\n');
+          }
           io.stdout.write('  Regressions: ' + comparison.summary.regressions
             + ' · Improvements: ' + comparison.summary.improvements
             + ' · Added: ' + comparison.summary.added
@@ -1454,7 +1467,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
             io.stdout.write('  IMPROVEMENT ' + item.name + '  ' + item.previous.status + ' → ' + item.current.status + '\n');
           }
         }
-        return comparison.qualityGateRegressed || comparison.summary.regressions > 0 ? 1 : 0;
+        return comparison.gatePassed ? 0 : 1;
       }
       if (action === 'trace' || action === 'evaluate') {
         const traceId = positionals.shift();

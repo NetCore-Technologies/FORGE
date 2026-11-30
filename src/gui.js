@@ -1407,7 +1407,19 @@ export function createGuiServer(projectRoot, options = {}) {
         const baseline = requestUrl.searchParams.get('baseline') || '';
         const candidate = requestUrl.searchParams.get('candidate') || '';
         if (!baseline || !candidate) throw requestError(400, 'Both baseline and candidate trace IDs are required.');
-        const comparison = compareExecutionTraces(root, baseline, candidate);
+        const readThreshold = (name, fallback, maximum) => {
+          const value = requestUrl.searchParams.get(name);
+          if (value === null) return fallback;
+          if (!/^[0-9]+$/.test(value) || Number(value) > maximum) {
+            throw requestError(400, name + ' must be a whole number from 0 to ' + maximum + '.');
+          }
+          return Number(value);
+        };
+        const comparison = compareExecutionTraces(root, baseline, candidate, {
+          maxRegressions: readThreshold('maxRegressions', 0, 1000),
+          maxScoreDrop: readThreshold('maxScoreDrop', 0, 100),
+          maxRuntimeIncreasePercent: readThreshold('maxRuntimeIncreasePercent', 100, 10000),
+        });
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ comparison }));
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
