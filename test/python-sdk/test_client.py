@@ -82,6 +82,40 @@ class ForgeClientTests(unittest.TestCase):
         self.assertEqual(result["provider"], "ollama")
         self.assertTrue(all(url.startswith("http://127.0.0.1:4820/") for url in requested))
 
+    def test_credentials_sdk_reauthenticates_for_list_reveal_save_and_delete(self):
+        client = ForgeClient()
+        client._request = Mock(side_effect=[
+            {"credentials": [{"id": "cred-1", "label": "GitHub token"}]},
+            {"credential": {"id": "cred-1", "label": "GitHub token", "secretLength": 8}},
+            {"credential": {"id": "cred-1", "secret": "secret-1"}},
+            {"deleted": True, "id": "cred-1"},
+        ])
+        self.assertEqual(client.credentials("owner-password")[0]["id"], "cred-1")
+        saved = client.save_credential(
+            "owner-password", "GitHub token", "secret-1", username="forge-bot",
+        )
+        self.assertEqual(saved["id"], "cred-1")
+        self.assertEqual(client.reveal_credential("owner-password", "cred-1")["secret"], "secret-1")
+        self.assertTrue(client.delete_credential("owner-password", "cred-1")["deleted"])
+        calls = client._request.call_args_list
+        self.assertEqual(calls[0].args[0], "/api/credentials/list")
+        self.assertEqual(calls[1].args[0], "/api/credentials")
+        self.assertEqual(calls[1].kwargs["payload"]["secret"], "secret-1")
+        self.assertEqual(calls[2].args[0], "/api/credentials/reveal")
+        self.assertEqual(calls[3].args[0], "/api/credentials/delete")
+        self.assertTrue(all(call.kwargs["payload"]["currentPassword"] == "owner-password" for call in calls))
+
+    def test_credential_sdk_validates_entry_bounds_before_network_calls(self):
+        client = ForgeClient()
+        client._request = Mock()
+        with self.assertRaisesRegex(ValueError, "secret"):
+            client.save_credential("owner-password", "API token", "")
+        with self.assertRaisesRegex(ValueError, "label"):
+            client.save_credential("owner-password", " " * 81, "secret")
+        with self.assertRaisesRegex(ValueError, "username"):
+            client.save_credential("owner-password", "API token", "secret", username="u" * 161)
+        client._request.assert_not_called()
+
     def test_invalid_timeout_is_rejected(self):
         with self.assertRaises(ValueError):
             ForgeClient(timeout=0)

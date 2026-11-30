@@ -320,6 +320,61 @@ class ForgeClient:
             },
         )
 
+    def credentials(self, current_password: str) -> list[dict[str, Any]]:
+        """List encrypted vault metadata after owner-password re-authentication."""
+        return self._request(
+            "/api/credentials/list",
+            method="POST",
+            payload={"currentPassword": current_password},
+        ).get("credentials", [])
+
+    def save_credential(
+        self,
+        current_password: str,
+        label: str,
+        secret: str,
+        *,
+        username: str = "",
+        notes: str = "",
+        credential_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Create or update a credential; plaintext secret is never persisted by the SDK."""
+        if not isinstance(secret, str) or not secret or len(secret) > 4096:
+            raise ValueError("secret must contain 1–4096 characters.")
+        if len(label.strip()) == 0 or len(label) > 80:
+            raise ValueError("label must contain 1–80 characters.")
+        if len(username) > 160 or len(notes) > 500:
+            raise ValueError("username must be <=160 and notes <=500 characters.")
+        result = self._request(
+            "/api/credentials",
+            method="POST",
+            payload={
+                "currentPassword": current_password,
+                "label": label,
+                "username": username,
+                "secret": secret,
+                "notes": notes,
+                **({"id": credential_id} if credential_id else {}),
+            },
+        )
+        return result["credential"]
+
+    def reveal_credential(self, current_password: str, credential_id: str) -> dict[str, Any]:
+        """Reveal one secret only after owner-password re-authentication."""
+        return self._request(
+            "/api/credentials/reveal",
+            method="POST",
+            payload={"currentPassword": current_password, "id": credential_id},
+        )["credential"]
+
+    def delete_credential(self, current_password: str, credential_id: str) -> dict[str, Any]:
+        """Delete one encrypted credential after owner-password re-authentication."""
+        return self._request(
+            "/api/credentials/delete",
+            method="POST",
+            payload={"currentPassword": current_password, "id": credential_id},
+        )
+
     def ai_status(self) -> dict[str, Any]:
         return self._request("/api/ai/status")
 

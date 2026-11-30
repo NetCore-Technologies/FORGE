@@ -22,7 +22,7 @@ const FILES = new Map([
 const APP_ROUTES = new Set([
   '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
   '/guardrails', '/activity', '/files', '/scripts', '/cli', '/python', '/assistant',
-  '/installations', '/settings',
+  '/installations', '/credentials', '/settings',
 ]);
 
 function readBoundedFile(file, maxBytes) {
@@ -1074,6 +1074,84 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
         }));
+      }
+      return;
+    }
+    if (pathname === '/api/credentials/list' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const credentials = auth.listCredentials({ session, currentPassword: body.currentPassword });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          credentials,
+          encryptedAtRest: true,
+        }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
+          'application/json; charset=utf-8', JSON.stringify({
+            error: cause instanceof Error ? cause.message : String(cause),
+          }));
+      }
+      return;
+    }
+    if (pathname === '/api/credentials' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const credential = auth.saveCredential({
+          session,
+          currentPassword: body.currentPassword,
+          id: body.id,
+          label: body.label,
+          username: body.username,
+          secret: body.secret,
+          notes: body.notes,
+        });
+        send(response, method, 201, 'application/json; charset=utf-8', JSON.stringify({
+          credential,
+          encryptedAtRest: true,
+        }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
+          'application/json; charset=utf-8', JSON.stringify({
+            error: cause instanceof Error ? cause.message : String(cause),
+          }));
+      }
+      return;
+    }
+    if (pathname === '/api/credentials/reveal' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const credential = auth.revealCredential({
+          session,
+          currentPassword: body.currentPassword,
+          id: body.id,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ credential }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
+          'application/json; charset=utf-8', JSON.stringify({
+            error: cause instanceof Error ? cause.message : String(cause),
+          }));
+      }
+      return;
+    }
+    if (pathname === '/api/credentials/delete' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const result = auth.deleteCredential({
+          session,
+          currentPassword: body.currentPassword,
+          id: body.id,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
+      } catch (cause) {
+        request.resume();
+        send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
+          'application/json; charset=utf-8', JSON.stringify({
+            error: cause instanceof Error ? cause.message : String(cause),
+          }));
       }
       return;
     }

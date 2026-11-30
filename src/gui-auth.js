@@ -10,7 +10,7 @@ import {
   writeFileSync,
   readFileSync,
 } from 'node:fs';
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -18,6 +18,8 @@ const SESSION_COOKIE = 'forge_session';
 const PASSWORD_BYTES = 64;
 const MAX_ACCOUNT_BYTES = 32 * 1024;
 const MAX_SETTINGS_BYTES = 32 * 1024;
+const MAX_CREDENTIAL_BYTES = 1024 * 1024;
+const MAX_CREDENTIALS = 50;
 const DEFAULT_SESSION_MINUTES = 60;
 
 function defaultStateDirectory() {
@@ -148,6 +150,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
   ensureStateDirectory(directory);
   const accountFile = path.join(directory, 'account.json');
   const settingsFile = path.join(directory, 'settings.json');
+  const credentialsFile = path.join(directory, 'credentials.enc.json');
   const sessions = new Map();
   const failedLogins = new Map();
 
@@ -327,6 +330,132 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     return issueSession(account);
   };
 
+  const deriveVaultKey = (password, salt) => scryptSync(password, salt, 32, {
+    N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024,
+  });
+
+  const encryptCredentials = (entries, password) => {
+    const salt = randomBytes(16);
+    const iv = randomBytes(12);
+    const key = deriveVaultKey(password, salt);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const plaintext = Buffer.from(JSON.stringify({ schemaVersion: 1, entries }), 'utf8');
+    const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+    return {
+      schemaVersion: 1,
+      algorithm: 'aes-256-gcm',
+      kdf: 'scrypt',
+      salt: salt.toString('base64'),
+      iv: iv.toString('base64'),
+      authTag: cipher.getAuthTag().toString('base64'),
+      ciphertext: ciphertext.toString('base64'),
+      updatedAt: new Date().toISOString(),
+    };
+  };
+
+  const decryptCredentials = (password) => {
+    const envelope = readJson(credentialsFile, MAX_CREDENTIAL_BYTES);
+    if (!envelope) return [];
+    if (envelope.schemaVersion !== 1 || envelope.algorithm !== 'aes-256-gcm' || envelope.kdf !== 'scrypt'
+      || typeof envelope.salt !== 'string' || typeof envelope.iv !== 'string'
+      || typeof envelope.authTag !== 'string' || typeof envelope.ciphertext !== 'string') {
+      throw new Error('Credential vault has an unsupported or corrupt encrypted format.');
+    }
+    try {
+      const salt = Buffer.from(envelope.salt, 'base64');
+      const iv = Buffer.from(envelope.iv, 'base64');
+      const authTag = Buffer.from(envelope.authTag, 'base64');
+      const ciphertext = Buffer.from(envelope.ciphertext, 'base64');
+      if (salt.length !== 16 || iv.length !== 12 || authTag.length !== 16
+        || ciphertext.length > MAX_CREDENTIAL_BYTES) {
+        throw new Error('Invalid encrypted vault envelope.');
+      }
+      const key = deriveVaultKey(password, salt);
+      const decipher = createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(authTag);
+      const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+      const parsed = JSON.parse(plaintext.toString('utf8'));
+      if (parsed.schemaVersion !== 1 || !Array.isArray(parsed.entries)
+        || parsed.entries.length > MAX_CREDENTIALS) {
+        throw new Error('Invalid decrypted vault contents.');
+      }
+      return parsed.entries;
+    } catch {
+      throw new Error('Credential vault could not be unlocked. Check the owner password or restore the encrypted vault backup.');
+    }
+  };
+
+  const verifyVaultOwner = (session, password) => {
+    if (!session) throw new Error('Sign in is required.');
+    const account = authenticatePassword(session.username, password);
+    if (!account || account.id !== session.id) throw new Error('Owner password is incorrect.');
+    return account;
+  };
+
+  const credentialMetadata = (entry) => ({
+    id: entry.id,
+    label: entry.label,
+    username: entry.username || '',
+    notes: entry.notes || '',
+    secretLength: entry.secret.length,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+  });
+
+  const listCredentials = ({ session, currentPassword }) => {
+    verifyVaultOwner(session, currentPassword);
+    return decryptCredentials(currentPassword).map(credentialMetadata);
+  };
+
+  const revealCredential = ({ session, currentPassword, id }) => {
+    verifyVaultOwner(session, currentPassword);
+    const entry = decryptCredentials(currentPassword).find((item) => item.id === id);
+    if (!entry) throw new Error('Credential was not found in the local vault.');
+    return { ...credentialMetadata(entry), secret: entry.secret };
+  };
+
+  const saveCredential = ({ session, currentPassword, id, label, username = '', secret, notes = '' }) => {
+    verifyVaultOwner(session, currentPassword);
+    if (typeof label !== 'string' || !label.trim() || label.trim().length > 80) {
+      throw new Error('Credential label must be between 1 and 80 characters.');
+    }
+    if (typeof username !== 'string' || username.length > 160) throw new Error('Credential username must not exceed 160 characters.');
+    if (typeof secret !== 'string' || !secret.length || secret.length > 4096) {
+      throw new Error('Credential secret must contain 1–4096 characters.');
+    }
+    if (typeof notes !== 'string' || notes.length > 500) throw new Error('Credential notes must not exceed 500 characters.');
+    const entries = decryptCredentials(currentPassword);
+    const existing = id ? entries.find((item) => item.id === id) : null;
+    if (id && !existing) throw new Error('Credential was not found in the local vault.');
+    if (!existing && entries.length >= MAX_CREDENTIALS) {
+      throw new Error('The local credential vault is limited to 50 entries.');
+    }
+    const now = new Date().toISOString();
+    const next = {
+      id: existing?.id || randomUUID(),
+      label: label.trim(),
+      username,
+      secret,
+      notes,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    const output = existing
+      ? entries.map((item) => item.id === existing.id ? next : item)
+      : [...entries, next];
+    atomicJson(credentialsFile, encryptCredentials(output, currentPassword));
+    return credentialMetadata(next);
+  };
+
+  const deleteCredential = ({ session, currentPassword, id }) => {
+    verifyVaultOwner(session, currentPassword);
+    const entries = decryptCredentials(currentPassword);
+    const remaining = entries.filter((item) => item.id !== id);
+    if (remaining.length === entries.length) throw new Error('Credential was not found in the local vault.');
+    atomicJson(credentialsFile, encryptCredentials(remaining, currentPassword));
+    return { deleted: true, id };
+  };
+
   const updateProfile = ({ session, displayName }) => {
     if (!session) throw new Error('Sign in is required.');
     const account = readAccount();
@@ -352,12 +481,21 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     const salt = randomBytes(32);
     const hash = scryptSync(checkedPassword, salt, PASSWORD_BYTES,
       { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
-    atomicJson(accountFile, {
+    const nextAccount = {
       ...account,
       passwordSalt: salt.toString('base64'),
       passwordHash: hash.toString('base64'),
       passwordChangedAt: new Date().toISOString(),
-    });
+    };
+    const existingVault = readJson(credentialsFile, MAX_CREDENTIAL_BYTES);
+    const decryptedVault = existingVault ? decryptCredentials(currentPassword) : null;
+    atomicJson(accountFile, nextAccount);
+    try {
+      if (decryptedVault) atomicJson(credentialsFile, encryptCredentials(decryptedVault, checkedPassword));
+    } catch (cause) {
+      atomicJson(accountFile, account);
+      throw cause;
+    }
     sessions.clear();
     return safeAccount({ ...account, passwordSalt: '', passwordHash: '' });
   };
@@ -375,6 +513,10 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     setup,
     login,
     updateProfile,
+    listCredentials,
+    revealCredential,
+    saveCredential,
+    deleteCredential,
     changePassword,
     getUser: sessionForCookie,
     issueSession,
