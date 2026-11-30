@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { inspectNpmLockfileIntegrity } from '../src/lockfile-integrity.js';
 
 const PACKAGE_NAME = '@netcore-technologies/forge';
 const REQUIRED_FILES = [
   'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
-  'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
+  'src/verify.js', 'src/lockfile-integrity.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
   'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
   'build/ui/asset-manifest.json', 'build/ui/index.html',
   'build/ui/assets/dashboard.css', 'build/ui/assets/dashboard.js', 'build/ui/assets/forge-mark.svg',
@@ -23,6 +24,7 @@ export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = 
   if (lockfile.name !== manifest.name) errors.push('package-lock.json package name does not match package.json.');
   if (lockfile.version !== manifest.version) errors.push('package-lock.json version does not match package.json.');
   if (!Number.isSafeInteger(lockfile.lockfileVersion) || lockfile.lockfileVersion < 3) errors.push('package-lock.json must use lockfileVersion 3 or later.');
+  errors.push(...inspectNpmLockfileIntegrity({ manifest, lockfile }).errors);
   if (manifest.engines?.node !== '>=22.14.0') errors.push('The supported Node.js engine range must be declared as >=22.14.0.');
   if (manifest.publishConfig?.access !== 'public') errors.push('The npm package must explicitly declare public access.');
   if (manifest.bin?.forge !== './bin/forge.js') errors.push('The forge executable must resolve to ./bin/forge.js.');
