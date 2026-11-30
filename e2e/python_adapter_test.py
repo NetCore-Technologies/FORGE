@@ -27,7 +27,7 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "tests" / "test_unittest.py").write_text(
-                "import unittest\n\nclass PolicyTests(unittest.TestCase):\n"
+                "import unittest\n\n\nclass PolicyTests(unittest.TestCase):\n"
                 "    def test_policy(self):\n        self.assertEqual(2 + 2, 4)\n",
                 encoding="utf-8",
             )
