@@ -38,7 +38,8 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | `forge doctor` | Checks Node.js, Git, project manifests and FORGE config/policy validity. | Available in source |
 | `forge inspect .` | Audits open-source repository readiness without executing project scripts or making network calls. | Available in source |
 | `forge gui` | Starts the read-only local Control Center on loopback with project health, policy metadata and local activity. | Available in source |
-| `forge verify .` | Runs discovered `lint`, `typecheck`, `test` and `build` scripts in npm, pnpm, Yarn or Bun projects. | Available in source |
+| `forge verify . --profile standard` | Runs language-aware quality plans for Node.js, Python, Go and Rust projects. | Available in source |
+| `forge guard explain --tool NAME` | Explains the matching policy rule and decision without mutating policy. | Available in source |
 | `forge guard check --tool NAME` | Evaluates a tool name against explicit allow/deny lists; deny takes precedence. | Available in source |
 | `forge hooks verify FILE` | Verifies a raw webhook payload using HMAC-SHA256 and an environment-provided secret. | Available in source |
 | `forge trace list` | Displays recent local verification, guard and webhook events. | Available in source |
@@ -78,7 +79,7 @@ forge verify .
 forge trace list --limit 10
 ```
 
-`forge verify` discovers only the supported scripts that exist in `package.json`, in the order `lint`, `typecheck`, `test`, `build`. It does not install dependencies. **Review a project's package scripts before running verification:** those scripts are executable code and are run because you explicitly invoked the command.
+`forge verify` creates a deterministic plan from the detected project manifests. Node.js projects run declared profile scripts; Python projects receive a source syntax pass and, where tests exist, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, format checks and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. **Review every project command before running verification:** checks execute with the invoking user's privileges.
 
 ### Make tool access explicit
 
@@ -91,7 +92,7 @@ forge guard deny filesystem.read
 forge guard check --tool filesystem.read   # denied; explicit deny wins
 ```
 
-The guard command is a policy decision evaluator. It does not yet intercept agent tool calls, sandbox processes or enforce operating-system permissions. Do not use it as a standalone security boundary.
+Policy version 2 supports exact names and `*` / `?` wildcards. More specific matches are reported by `forge guard explain`; an explicit deny always overrides any allow. The guard remains a policy decision evaluator: it does not intercept agent tool calls, sandbox processes or enforce operating-system permissions. Do not use it as a standalone security boundary.
 
 ### Validate a webhook signature
 
@@ -103,6 +104,18 @@ forge hooks verify ./event.json \
 ```
 
 The verifier checks the exact bytes in the payload file. It limits payload size to 5 MiB, compares digests in constant time and never writes the payload or secret into the event log.
+
+## Container image
+
+The development branch and version tags are configured to publish multi-platform OCI images to GitHub Container Registry. After the publishing workflow completes, run the CLI against a mounted workspace:
+
+```bash
+docker pull ghcr.io/netcore-technologies/forge:latest-development
+docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/netcore-technologies/forge:latest-development inspect .
+docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/netcore-technologies/forge:latest-development verify . --profile standard
+```
+
+The container runs as the unprivileged `node` user. Project verification commands execute with the container user's permissions; do not mount Docker sockets, host credentials or sensitive paths into untrusted project containers.
 
 ## Local project data
 
@@ -129,7 +142,7 @@ The check suite validates JavaScript syntax, website page/link consistency and C
 
 ## Architecture and direction
 
-The local Control Center is available with `forge gui`. It currently provides a read-only view of repository readiness, local policy metadata and recorded activity. It does not run commands or change project files. Webhook listener/replay, enforceable agent execution boundaries, broader language adapters and team services remain planned work—not current features. See the [public roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html).
+The local Control Center is available with `forge gui`. It provides repository readiness, detected project toolchains, local Git branch/worktree metadata, policy status and searchable/filterable event history. It remains read-only: it does not run commands or change project files. Webhook listener/replay, enforceable agent execution boundaries, advanced adapters and team services remain planned work—not current features. See the [public roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html).
 
 ## Security
 

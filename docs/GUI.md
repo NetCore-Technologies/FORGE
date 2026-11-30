@@ -9,6 +9,9 @@ The first GUI release displays:
 - repository-readiness file checks;
 - local policy default and explicit allow/deny counts;
 - recent metadata from `.forge/events.jsonl`;
+- detected Node.js, Python, Go, Rust, Java and Ruby manifests;
+- local Git branch and working-tree state;
+- searchable activity history with event-type filtering;
 - copyable CLI examples.
 
 The GUI is read-only. It does not execute project scripts, edit project files, change policy, manage credentials, intercept tools or claim to sandbox processes.

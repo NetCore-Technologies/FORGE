@@ -151,46 +151,9 @@ function recordEvent(projectRoot, event) {
   appendFileSync(path.join(projectRoot, EVENT_FILE), `${JSON.stringify(record)}\n`, { mode: 0o600 });
 }
 
-function detectPackageManager(projectRoot, packageJson) {
-  const declared = typeof packageJson.packageManager === 'string'
-    ? packageJson.packageManager.split('@')[0]
-    : null;
-  if (declared && ['npm', 'pnpm', 'yarn', 'bun'].includes(declared)) return declared;
-  if (existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) return 'pnpm';
-  if (existsSync(path.join(projectRoot, 'yarn.lock'))) return 'yarn';
-  if (existsSync(path.join(projectRoot, 'bun.lock')) || existsSync(path.join(projectRoot, 'bun.lockb'))) return 'bun';
-  return 'npm';
-}
-
 function managerCommand(manager) {
   if (process.platform === 'win32') return `${manager}.cmd`;
   return manager;
-}
-
-function runScript(manager, script, projectRoot, capture) {
-  const args = manager === 'npm'
-    ? ['run', script]
-    : manager === 'yarn'
-      ? ['run', script]
-      : ['run', script];
-  const result = spawnSync(managerCommand(manager), args, {
-    cwd: projectRoot,
-    env: process.env,
-    encoding: 'utf8',
-    stdio: capture ? 'pipe' : 'inherit',
-    timeout: 120_000,
-    maxBuffer: 2 * 1024 * 1024,
-    shell: process.platform === 'win32',
-  });
-  return {
-    name: script,
-    status: result.error ? 'error' : result.status === 0 ? 'passed' : 'failed',
-    exitCode: typeof result.status === 'number' ? result.status : null,
-    signal: result.signal || null,
-    durationMs: Number(result.durationMs) || undefined,
-    error: result.error?.message,
-    output: capture ? `${result.stdout || ''}${result.stderr || ''}`.slice(-4000) : undefined,
-  };
 }
 
 function parseNodeVersion(value) {
