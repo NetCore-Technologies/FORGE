@@ -25,6 +25,7 @@ class SavedExecutionProfileTests(unittest.TestCase):
             profile="quick",
             timeout_seconds=45,
             retries=1,
+            concurrency=4,
             only=["node:test"],
         )
         self.assertEqual(saved["name"], "pre-merge")
@@ -41,6 +42,7 @@ class SavedExecutionProfileTests(unittest.TestCase):
             "profile": "quick",
             "timeoutSeconds": 45,
             "retries": 1,
+            "concurrency": 4,
             "only": ["node:test"],
         })
         self.assertEqual(calls[2].kwargs["payload"], {"profileName": "pre-merge"})
@@ -69,6 +71,8 @@ class SavedExecutionProfileTests(unittest.TestCase):
             {"name": "valid", "only": ["../secret"]},
             {"name": "valid", "timeout_seconds": 0},
             {"name": "valid", "retries": 4},
+            {"name": "valid", "concurrency": 0},
+            {"name": "valid", "concurrency": 9},
         ]
         for entry in invalid:
             with self.subTest(entry=entry):
@@ -90,10 +94,11 @@ class SavedExecutionProfileTests(unittest.TestCase):
 
         saved = parser.parse_args([
             "profiles", "save", "pre-merge", "--profile", "quick",
-            "--timeout", "45", "--retries", "1", "--only", "node:test",
+            "--timeout", "45", "--retries", "1", "--concurrency", "3", "--only", "node:test",
         ])
         self.assertEqual(saved.name, "pre-merge")
         self.assertEqual(saved.only, ["node:test"])
+        self.assertEqual(saved.concurrency, 3)
 
         run = parser.parse_args(["profiles", "run", "pre-merge", "--no-wait"])
         self.assertTrue(run.no_wait)

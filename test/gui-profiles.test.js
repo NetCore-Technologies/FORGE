@@ -71,12 +71,14 @@ test('Control Center creates, lists, executes and deletes saved profiles through
           profile: 'quick',
           timeoutSeconds: 30,
           retries: 0,
+          concurrency: 2,
           only: ['node:test'],
         }),
       });
       assert.equal(created.status, 201);
       const item = (await created.json()).profile;
       assert.equal(item.name, 'pre-merge');
+      assert.equal(item.concurrency, 2);
       assert.deepEqual(item.only, ['node:test']);
 
       const listed = await request(origin + '/api/profiles');
@@ -92,6 +94,7 @@ test('Control Center creates, lists, executes and deletes saved profiles through
       assert.equal(accepted.profile, 'saved:pre-merge');
       const finished = await waitForRun(request, origin, accepted.id);
       assert.equal(finished.status, 'passed');
+      assert.equal(finished.concurrency, 2);
       assert.equal(finished.checks[0].name, 'node:test');
 
       const deletion = await request(origin + '/api/profiles/pre-merge', {
