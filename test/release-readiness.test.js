@@ -47,7 +47,7 @@ function releaseNotes() {
 
 test('release preflight accepts matching package metadata and runtime files', () => {
   const report = inspectReleaseCandidate({
-    manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles(), size: 12000, unpackedSize: 1400 },
+    manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles(), size: 16000, unpackedSize: 1900 },
     candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: releaseNotes(),
   });
   assert.equal(report.ok, true);

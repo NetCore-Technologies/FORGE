@@ -8,6 +8,8 @@ const REQUIRED_FILES = [
   'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
   'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
   'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
+  'dist/ui/asset-manifest.json', 'dist/ui/index.html',
+  'dist/ui/assets/dashboard.css', 'dist/ui/assets/dashboard.js', 'dist/ui/assets/forge-mark.svg',
 ];
 const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const FORBIDDEN_PATH = /(?:^|\/)(?:\.forge|\.github|tests?|e2e|coverage|dist(?!\/ui(?:\/|$))|node_modules)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|(?:^|\/)\.npmrc$|\.(?:pem|key|p12|pfx)$/i;

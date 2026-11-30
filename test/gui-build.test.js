@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,7 @@ import { buildGui } from '../scripts/build.js';
 function createGuiFixture(root) {
   const assets = path.join(root, 'ui', 'assets');
   mkdirSync(assets, { recursive: true });
+  writeFileSync(path.join(root, 'ui', 'dev.js'), 'Development entry point; never ship.\\n');
   writeFileSync(
     path.join(root, 'ui', 'index.html'),
     '<link rel="stylesheet" href="/assets/dashboard.css">'
@@ -39,6 +40,8 @@ test('production GUI build emits deterministic SHA-256 manifests and copies ever
       'assets/forge-mark.svg',
       'index.html',
     ]);
+    assert.equal(first.files.some((file) => file.path === 'dev.js'), false);
+    assert.equal(existsSync(path.join(root, 'dist', 'ui', 'dev.js')), false);
     for (const asset of first.files) {
       assert.match(asset.sha256, /^[a-f0-9]{64}$/);
       assert.equal(
