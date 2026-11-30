@@ -74,7 +74,7 @@ test('execution profiles reject unsafe names, settings, duplicates and undiscove
       { only: [] },
       { only: ['node:test', 'node:test'] },
       { only: ['../../etc/passwd'] },
-      { only: ['python:tests'] },
+      { only: ['python:unknown'] },
     ]) {
       assert.throws(() => saveExecutionProfile(f.root, { ...valid, ...patch }, {
         availableChecks: discovered,

@@ -134,6 +134,12 @@ a{color:inherit}
 .trace-row strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:10px var(--mono);transition:color .2s}
 .trace-row small{display:block;margin-top:4px;color:var(--muted-2);font:8px var(--mono)}
 .trace-row>b{flex:none;color:var(--teal);font:9px var(--mono)}
+.profile-row{align-items:center;cursor:default}
+.profile-row:hover strong{color:var(--ink)}
+.profile-row .trace-row-main{min-width:0;flex:1}
+.profile-actions{display:flex;justify-content:flex-end;align-items:center;gap:7px;flex:none;flex-wrap:wrap}
+.profile-actions .button{white-space:nowrap}
+@media(max-width:760px){.profile-row{align-items:flex-start;flex-direction:column}.profile-actions{width:100%;justify-content:flex-start}}
 .deploy-summary{padding:4px 0}
 .deploy-summary strong{display:block;margin:12px 0 5px;font:600 18px var(--display)}
 .deploy-summary p{color:var(--muted);font-size:10px;line-height:1.7}
