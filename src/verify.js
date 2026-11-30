@@ -355,7 +355,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     throw new TypeError('steps must be an array containing no more than 500 checks');
   }
   const hasDependencies = steps.some((step) => (
-    (Array.isArray(step?.dependsOn) && step.dependsOn.length > 0) || step?.condition !== undefined
+    step?.dependsOn !== undefined || step?.runWhen !== undefined
   ));
   const nameToIndex = new Map();
   if (hasDependencies) {
@@ -377,8 +377,8 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
         throw new TypeError('Each dependsOn entry must reference up to 50 unique, other checks in this plan.');
       }
       dependencies.set(step.name, names);
-      if (step.condition !== undefined) {
-        const condition = step.condition;
+      if (step.runWhen !== undefined) {
+        const condition = step.runWhen;
         if (!condition || typeof condition !== 'object' || Array.isArray(condition)
           || Object.keys(condition).some((key) => !['check', 'status'].includes(key))
           || typeof condition.check !== 'string'
@@ -440,24 +440,24 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       skip(index, 'condition', step.skipReason);
       return;
     }
-    if (step.condition) {
-      const actual = results[nameToIndex.get(step.condition.check)]?.status;
-      if (actual !== step.condition.status) {
+    if (step.runWhen) {
+      const actual = results[nameToIndex.get(step.runWhen.check)]?.status;
+      if (actual !== step.runWhen.status) {
         skip(index, 'condition',
-          'Skipped because ' + step.condition.check + ' finished as ' + actual
-          + '; the condition requires ' + step.condition.status + '.');
-        return;
-      }
-    } else {
-      const failedDependency = (step.dependsOn || []).find((name) => (
-        results[nameToIndex.get(name)]?.status !== 'passed'
-      ));
-      if (failedDependency) {
-        skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
+          'Skipped because ' + step.runWhen.check + ' finished as ' + actual
+          + '; the condition requires ' + step.runWhen.status + '.');
         return;
       }
     }
-    if (failFast && hasFailed) {
+    const failedDependency = (step.dependsOn || []).find((name) => (
+      name !== step.runWhen?.check
+      && results[nameToIndex.get(name)]?.status !== 'passed'
+    ));
+    if (failedDependency) {
+      skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
+      return;
+    }
+    if (failFast && hasFailed && !step.runWhen) {
       skip(index, 'fail-fast');
       return;
     }

@@ -1519,7 +1519,7 @@
           + '<label>TEST CASES · JSON<textarea name="cases" rows="14" maxlength="64000" spellcheck="false" required>' + sampleCases + '</textarea></label>'
           + '<p class="panel-copy">Each case defines a unique id, prompt and expected response. Match modes: exact, contains or starts-with. Matching is case-insensitive unless caseSensitive is true.</p>'
           + '<button type="submit" class="button button-primary">RUN MODEL EVALUATION ↗</button></form>'
-          : '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama unavailable</strong><small>127.0.0.1:11434</small></div>' + badge('offline', 'OFFLINE') + '</div><p class="panel-copy">Start Ollama and install at least one local model to unlock the benchmark runner.</p>' + commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b'))
+          : '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama unavailable</strong><small>127.0.0.1:11434</small></div>' + badge('offline', 'OFFLINE') + '</div><p class="panel-copy">Start Ollama and install at least one local model to unlock the benchmark runner.</p>' + commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b')
       + '<div id="ai-evaluation-response" class="ai-response"' + (state.aiEvaluation ? '' : ' hidden') + '>'
       + (state.aiEvaluation ? modelEvaluationMarkup(state.aiEvaluation) : '') + '</div>')
       + '</div><div class="stack">'

@@ -119,8 +119,15 @@ export function serializeExecutionPlan(plan) {
       retryBudget: Number.isSafeInteger(check?.retryBudget) ? check.retryBudget : null,
       enabled: check?.enabled !== false,
       ...(typeof check?.skipReason === 'string' ? { skipReason: safeText(check.skipReason, 240) } : {}),
-      ...(Array.isArray(check?.dependsOn) ? { dependsOn: check.dependsOn.map((name) => safeText(name, 128)) } : {}),
-      ...(check?.condition && typeof check.condition === 'object' ? { condition: check.condition } : {}),
+      ...(Array.isArray(check?.dependsOn) ? { dependsOn: check.dependsOn.slice(0, 100).map((name) => safeText(name, 128)) } : {}),
+      ...(check?.condition && typeof check.condition === 'object' ? {
+        condition: {
+          ...(typeof check.condition.exists === 'string' ? { exists: safeText(check.condition.exists, 240) } : {}),
+          ...(Array.isArray(check.condition.allExists) ? { allExists: check.condition.allExists.slice(0, 20).map((item) => safeText(item, 240)) } : {}),
+          ...(Array.isArray(check.condition.anyExists) ? { anyExists: check.condition.anyExists.slice(0, 20).map((item) => safeText(item, 240)) } : {}),
+          ...(Array.isArray(check.condition.platforms) ? { platforms: check.condition.platforms.slice(0, 7).map((item) => safeText(item, 16)) } : {}),
+        },
+      } : {}),
     })),
   };
   return boundedExport(JSON.stringify(payload, null, 2) + '\n');

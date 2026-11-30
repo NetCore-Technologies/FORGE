@@ -13,6 +13,7 @@ import { sanitizeDiagnosticText } from '../trace-analysis.js';
 import { appendEvidence } from '../evidence.js';
 import { getProjectResourceBudget } from '../resource-budget.js';
 import { applyVerificationManifest } from './manifest.js';
+import { selectVerificationSteps } from '../verification-manifest.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TRACE_BYTES = 5 * 1024 * 1024;
@@ -150,10 +151,7 @@ export function inferExecutionPlan(projectRoot, {
     const selected = names.map((name) => String(name).trim());
     if (selected.some((name) => !name)) throw new Error('selected check names must not be empty');
     if (new Set(selected).size !== selected.length) throw new Error('selected check names must not contain duplicates');
-    const available = new Set(steps.map((step) => step.name));
-    const unknown = selected.filter((name) => !available.has(name));
-    if (unknown.length) throw new Error('selected checks are not in the inferred plan: ' + unknown.join(', '));
-    steps = steps.filter((step) => selected.includes(step.name));
+    steps = selectVerificationSteps(steps, selected);
   }
   if (steps.length + hooks.total > resourceBudget.maxChecksPerRun) {
     throw new RangeError('selected checks and hooks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' total steps.');
@@ -201,6 +199,7 @@ export function inferExecutionPlan(projectRoot, {
       enabled: step.enabled !== false,
       ...(step.skipReason ? { skipReason: step.skipReason } : {}),
       ...(step.condition ? { condition: step.condition } : {}),
+      ...(step.runWhen ? { runWhen: { ...step.runWhen } } : {}),
       ...(Array.isArray(step.dependsOn) && step.dependsOn.length
         ? { dependsOn: [...step.dependsOn] } : {}),
     })),
