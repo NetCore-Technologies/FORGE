@@ -71,10 +71,10 @@ function readWorkspaceConfig(projectRoot) {
       throw new Error('FORGE configuration must be a regular file no larger than 128 KiB.');
     }
     const config = JSON.parse(readFileSync(descriptor, 'utf8'));
-    if (!config || typeof config !== 'object' || Array.isArray(config) || config.version !== 2) {
-      throw new Error('FORGE resource budgets require a valid version 2 configuration.');
+    if (!config || typeof config !== 'object' || Array.isArray(config) || ![1, 2].includes(config.version)) {
+      throw new Error('FORGE resource budgets require a valid version 1 or 2 configuration.');
     }
-    if (!config.verification || typeof config.verification !== 'object' || Array.isArray(config.verification)) {
+    if (config.version === 2 && (!config.verification || typeof config.verification !== 'object' || Array.isArray(config.verification))) {
       throw new Error('FORGE verification configuration is invalid.');
     }
     return { root, directory, file, config };
@@ -85,7 +85,7 @@ function readWorkspaceConfig(projectRoot) {
 
 export function getProjectResourceBudget(projectRoot) {
   const { config } = readWorkspaceConfig(projectRoot);
-  const configured = config?.verification?.resourceBudget;
+  const configured = config?.version === 2 ? config.verification?.resourceBudget : undefined;
   if (configured === undefined) return { ...DEFAULTS };
   return { ...DEFAULTS, ...assertBudget(configured, { allowPartial: true }) };
 }
@@ -94,6 +94,9 @@ export function updateProjectResourceBudget(projectRoot, changes) {
   const workspace = readWorkspaceConfig(projectRoot);
   if (!workspace.config) {
     throw new Error('FORGE is not initialised in this workspace; run forge init first.');
+  }
+  if (workspace.config.version !== 2) {
+    throw new Error('Migrate the workspace configuration with forge config migrate before changing resource budgets.');
   }
   const patch = assertBudget(changes, { allowPartial: true });
   if (!Object.keys(patch).length) throw new Error('Provide at least one resource budget limit to update.');

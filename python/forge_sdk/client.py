@@ -269,6 +269,29 @@ class ForgeClient:
     def settings(self) -> dict[str, Any]:
         return self._request("/api/settings")["settings"]
 
+    def resource_budget(self) -> dict[str, int]:
+        """Return the current workspace execution resource limits."""
+        return self._request("/api/resource-budget")["resourceBudget"]
+
+    def update_resource_budget(self, **limits: int) -> dict[str, int]:
+        """Update one or more bounded workspace execution resource limits."""
+        bounds = {
+            "maxConcurrency": (1, 8),
+            "maxCheckTimeoutSeconds": (1, 1800),
+            "maxOutputBytes": (1024, 16 * 1024 * 1024),
+            "maxChecksPerRun": (1, 500),
+        }
+        if not limits:
+            raise ValueError("Provide at least one resource budget limit.")
+        unexpected = set(limits) - set(bounds)
+        if unexpected:
+            raise ValueError("Unsupported resource budget field(s): " + ", ".join(sorted(unexpected)))
+        for key, value in limits.items():
+            minimum, maximum = bounds[key]
+            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+                raise ValueError(f"{key} must be an integer between {minimum} and {maximum}.")
+        return self._request("/api/resource-budget", method="PUT", payload=limits)["resourceBudget"]
+
     def update_settings(self, **settings: Any) -> dict[str, Any]:
         return self._request("/api/settings", method="PUT", payload=settings)["settings"]
 

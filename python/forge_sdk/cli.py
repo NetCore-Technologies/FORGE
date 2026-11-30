@@ -113,6 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
     ai_plan.add_argument("--model", required=True)
     ai_plan.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
     ai_plan.add_argument("--goal", help="Planning goal text (defaults to stdin)")
+    budget = commands.add_parser("resource-budget", help="Show or update this workspace's execution limits")
+    budget.add_argument("--max-concurrency", type=int, choices=range(1, 9))
+    budget.add_argument("--max-check-timeout-seconds", type=int)
+    budget.add_argument("--max-output-bytes", type=int)
+    budget.add_argument("--max-checks-per-run", type=int, choices=range(1, 501))
     commands.add_parser("ai-status", help="Inspect the local Ollama provider")
     ai_explain = commands.add_parser("ai-explain", help="Ask a local Ollama model for an explanation")
     ai_explain.add_argument("--model", required=True)
@@ -170,6 +175,15 @@ def main(argv: list[str] | None = None) -> int:
             output(client.traces(args.limit))
         elif args.command == "trace":
             output(client.trace(args.trace_id))
+        elif args.command == "resource-budget":
+            limits = {
+                "maxConcurrency": args.max_concurrency,
+                "maxCheckTimeoutSeconds": args.max_check_timeout_seconds,
+                "maxOutputBytes": args.max_output_bytes,
+                "maxChecksPerRun": args.max_checks_per_run,
+            }
+            changes = {key: value for key, value in limits.items() if value is not None}
+            output(client.update_resource_budget(**changes) if changes else client.resource_budget())
         elif args.command == "deploy":
             output(client.deployment_plan())
         elif args.command == "scripts":

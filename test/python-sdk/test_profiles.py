@@ -79,6 +79,11 @@ class SavedExecutionProfileTests(unittest.TestCase):
                 options = {key: value for key, value in entry.items() if key not in ("name",)}
                 with self.assertRaises(ValueError):
                     client.save_execution_profile(entry.get("name", "valid"), **options)
+        with self.assertRaisesRegex(ValueError, "at most 100"):
+            client.save_execution_profile(
+                "too-many-checks",
+                only=[f"safe-check-{index}" for index in range(101)],
+            )
         for operation in (
             lambda: client.run_execution_profile("../secret"),
             lambda: client.delete_execution_profile("../secret"),
