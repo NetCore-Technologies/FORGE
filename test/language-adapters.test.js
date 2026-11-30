@@ -59,7 +59,7 @@ test('Python backend detects source tests and release-configured static analysis
 test('Python backend detects unittest.TestCase suites separately from pytest tests', () => {
   const f = fixture();
   try {
-    writeFileSync(path.join(f.root, 'pyproject.toml'), '[project]\\nname="forge-python-unittest"\\n');
+    writeFileSync(path.join(f.root, 'pyproject.toml'), '[project]\nname="forge-python-unittest"\n');
     mkdirSync(path.join(f.root, 'tests'));
     writeFileSync(path.join(f.root, 'tests', 'test_case.py'), [
       'import unittest',
@@ -68,7 +68,7 @@ test('Python backend detects unittest.TestCase suites separately from pytest tes
       '    def test_valid(self):',
       '        self.assertTrue(True)',
       '',
-    ].join('\\n'));
+    ].join('\n'));
     const standard = createLanguageVerificationChecks(f.root, {
       profile: 'standard',
       pythonCommand: process.execPath,
