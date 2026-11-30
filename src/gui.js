@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -51,13 +51,52 @@ function detectToolchains(projectRoot) {
   const manifests = [
     ['package.json', 'Node.js'], ['pyproject.toml', 'Python'], ['setup.py', 'Python'],
     ['go.mod', 'Go'], ['Cargo.toml', 'Rust'], ['pom.xml', 'Java / Maven'],
-    ['build.gradle', 'Java / Gradle'], ['Gemfile', 'Ruby'],
+    ['build.gradle', 'Java / Gradle'], ['build.gradle.kts', 'Java / Gradle'],
+    ['settings.gradle', 'Java / Gradle'], ['settings.gradle.kts', 'Java / Gradle'],
+    ['tsconfig.json', 'TypeScript'], ['Gemfile', 'Ruby'], ['composer.json', 'PHP'],
   ];
   const result = new Set();
   for (const [file, label] of manifests) {
     try { if (statSync(path.join(projectRoot, file)).isFile()) result.add(label); } catch { /* Expected when a manifest is absent. */ }
   }
-  return [...result];
+
+  const languageByExtension = new Map([
+    ['.ts', 'TypeScript'], ['.tsx', 'TypeScript'], ['.mts', 'TypeScript'], ['.cts', 'TypeScript'],
+    ['.js', 'JavaScript'], ['.jsx', 'JavaScript'], ['.mjs', 'JavaScript'], ['.cjs', 'JavaScript'],
+    ['.css', 'CSS'], ['.html', 'HTML'], ['.htm', 'HTML'],
+    ['.sh', 'Shell'], ['.bash', 'Shell'], ['.zsh', 'Shell'], ['.fish', 'Shell'],
+    ['.ps1', 'Shell'], ['.psm1', 'Shell'], ['.bat', 'Shell'], ['.cmd', 'Shell'],
+    ['.py', 'Python'], ['.java', 'Java'], ['.rs', 'Rust'], ['.go', 'Go'],
+    ['.c', 'C'], ['.h', 'C'], ['.cc', 'C++'], ['.cpp', 'C++'], ['.cxx', 'C++'],
+    ['.hpp', 'C++'], ['.hxx', 'C++'], ['.cs', 'C# / .NET'], ['.php', 'PHP'],
+    ['.rb', 'Ruby'], ['.swift', 'Swift'], ['.kt', 'Kotlin'], ['.kts', 'Kotlin'],
+    ['.scala', 'Scala'], ['.sql', 'SQL'],
+  ]);
+  const otherSourceExtensions = new Set(['.dart', '.ex', '.exs', '.elm', '.lua', '.pl', '.r', '.jl', '.m', '.mm', '.vue', '.svelte']);
+  const ignored = new Set([
+    '.git', '.forge', 'node_modules', 'vendor', '.venv', 'venv', '__pycache__',
+    'dist', 'build', 'coverage', 'target', '.next', '.cache', 'out',
+  ]);
+  const pending = [{ directory: projectRoot, depth: 0 }];
+  let inspected = 0;
+  while (pending.length && inspected < 3000) {
+    const current = pending.pop();
+    let entries = [];
+    try { entries = readdirSync(current.directory, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      inspected += 1;
+      if (inspected > 3000) break;
+      if (entry.isDirectory() && current.depth < 5 && !ignored.has(entry.name)) {
+        pending.push({ directory: path.join(current.directory, entry.name), depth: current.depth + 1 });
+      } else if (entry.isFile()) {
+        const extension = path.extname(entry.name).toLowerCase();
+        const language = languageByExtension.get(extension);
+        if (language) result.add(language);
+        else if (otherSourceExtensions.has(extension)) result.add('Other');
+      }
+    }
+  }
+  return [...result].sort((left, right) => left.localeCompare(right));
 }
 
 function readGitContext(projectRoot) {
