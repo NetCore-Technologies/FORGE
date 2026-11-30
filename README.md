@@ -15,7 +15,7 @@
 
 [![Status](https://img.shields.io/badge/status-early--development-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/NetCore-Technologies/FORGE)
 [![Version](https://img.shields.io/badge/version-no--release-f59e0b?style=flat-square&labelColor=0f172a)](https://github.com/NetCore-Technologies/FORGE/releases)
-[![License](https://img.shields.io/badge/license-MIT-7c3aed?style=flat-square&labelColor=0f172a)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-7c3aed?style=flat-square&labelColor=0f172a)](docs/LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.14%2B-339933?style=flat-square&labelColor=0f172a&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Local first](https://img.shields.io/badge/local--first-yes-22c55e?style=flat-square&labelColor=0f172a)](#security-model)
 
@@ -100,15 +100,15 @@ The repository's compatibility record and release history are the source of trut
 | [CLI reference](docs/CLI.md) | Command surface and supported operations |
 | [Control Center](docs/GUI.md) | Local interface and access model |
 | [Installation and compatibility](docs/INSTALLATION.md) · [Compatibility](docs/COMPATIBILITY.md) · [Language backends](docs/BACKENDS.md) | Supported runtimes, platforms, distribution status and adapter architecture |
-| [Security model](docs/SECURITY_MODEL.md) · [Security policy](SECURITY.md) | Trust boundaries and vulnerability reporting |
+| [Security model](docs/SECURITY_MODEL.md) · [Security policy](docs/SECURITY.md) | Trust boundaries and vulnerability reporting |
 | [Release process](docs/RELEASES.md) · [Rollback model](docs/ROLLBACK.md) | Release authorization, signing and recovery |
-| [Roadmap](ROADMAP.md) | Product scope and implementation status |
-| [Contributing](CONTRIBUTING.md) | Project contribution policy |
+| [Roadmap](docs/ROADMAP.md) | Product scope and implementation status |
+| [Contributing](docs/CONTRIBUTING.md) | Project contribution policy |
 
 ## Project
 
-FORGE is an open-source project maintained by **NetCore Technologies** and distributed under the [MIT License](LICENSE).
+FORGE is an open-source project maintained by **NetCore Technologies** and distributed under the [MIT License](docs/LICENSE).
 
 - Website: [netcore-technologies.github.io/FORGE](https://netcore-technologies.github.io/FORGE/)
 - Source: [github.com/NetCore-Technologies/FORGE](https://github.com/NetCore-Technologies/FORGE)
-- Security reports: [SECURITY.md](SECURITY.md)
+- Security reports: [SECURITY.md](docs/SECURITY.md)

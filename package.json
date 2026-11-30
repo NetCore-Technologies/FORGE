@@ -12,7 +12,7 @@
     "ui/",
     "installers/",
     "README.md",
-    "LICENSE",
+    "docs/LICENSE",
     "CHANGELOG.md",
     "python/"
   ],

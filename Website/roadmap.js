@@ -121,6 +121,6 @@
     .catch((cause) => {
       error.textContent = 'Feature map unavailable: ' + cause.message;
       error.hidden = false;
-      count.textContent = 'The master roadmap remains available in ROADMAP.md on GitHub.';
+      count.textContent = 'The master roadmap remains available in docs/ROADMAP.md on GitHub.';
     });
 })();

@@ -7,29 +7,45 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 const project = await mkdtemp(path.join(os.tmpdir(), 'forge-browser-e2e-'));
-async function existingTraceIds(page) {
+async function existingRunIds(page) {
   return page.evaluate(async () => {
-    const response = await fetch('/api/traces?limit=100', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Unable to inspect persisted execution traces.');
+    const response = await fetch('/api/verification-runs', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Unable to inspect active FORGE runs.');
     const payload = await response.json();
-    return (payload.traces || []).map((trace) => trace.traceId);
+    return (payload.runs || []).map((run) => run.id);
   });
 }
 
-async function waitForAdditionalPassedTrace(page, previousIds) {
-  const traceHandle = await page.waitForFunction(async (knownIds) => {
-    const response = await fetch('/api/traces?limit=100', { cache: 'no-store' });
-    if (!response.ok) return false;
-    const payload = await response.json();
-    const completed = (payload.traces || []).find((trace) => (
-      !knownIds.includes(trace.traceId)
-      && trace.status === 'passed'
-      && typeof trace.completedAt === 'string'
-      && Number.isFinite(trace.score)
-    ));
-    return completed?.traceId || false;
-  }, previousIds, { timeout: 30000 });
-  return traceHandle.jsonValue();
+async function waitForAdditionalTerminalRun(page, previousIds) {
+  const deadline = Date.now() + 30000;
+  let lastObserved = [];
+  while (Date.now() < deadline) {
+    const snapshot = await page.evaluate(async (knownIds) => {
+      const response = await fetch('/api/verification-runs', { cache: 'no-store' });
+      if (!response.ok) return { error: 'HTTP ' + response.status, runs: [] };
+      const payload = await response.json();
+      const runs = Array.isArray(payload.runs) ? payload.runs : [];
+      const completed = runs.find((run) => (
+        !knownIds.includes(run.id)
+        && ['passed', 'failed', 'cancelled', 'error'].includes(run.status)
+        && typeof run.traceId === 'string'
+      ));
+      return {
+        completed: completed || null,
+        runs: runs.slice(0, 5).map((run) => ({
+          id: run.id,
+          status: run.status,
+          traceId: run.traceId || null,
+          completedAt: run.completedAt || null,
+        })),
+      };
+    }, previousIds);
+    lastObserved = snapshot.runs || [];
+    if (snapshot.completed) return snapshot.completed;
+    await page.waitForTimeout(250);
+  }
+  throw new Error('No new terminal execution appeared within 30 seconds. Last observed runs: '
+    + JSON.stringify(lastObserved));
 }
 
 const authDirectory = path.join(project, '.forge-control-center-auth');
@@ -253,10 +269,12 @@ try {
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
-  const tracesBeforeFirstPlannerRun = await existingTraceIds(page);
+  const runsBeforeFirstPlannerRun = await existingRunIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
-  const firstPlannerTraceId = await waitForAdditionalPassedTrace(page, tracesBeforeFirstPlannerRun);
+  const firstPlannerRun = await waitForAdditionalTerminalRun(page, runsBeforeFirstPlannerRun);
+  assert.equal(firstPlannerRun.status, 'passed', JSON.stringify(firstPlannerRun));
+  const firstPlannerTraceId = firstPlannerRun.traceId;
   assert.match(firstPlannerTraceId, /^[0-9a-f-]{36}$/i);
   await page.waitForFunction(() => (
     document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase() === 'passed'
@@ -273,10 +291,12 @@ try {
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
-  const tracesBeforeSecondPlannerRun = await existingTraceIds(page);
+  const runsBeforeSecondPlannerRun = await existingRunIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
-  const secondPlannerTraceId = await waitForAdditionalPassedTrace(page, tracesBeforeSecondPlannerRun);
+  const secondPlannerRun = await waitForAdditionalTerminalRun(page, runsBeforeSecondPlannerRun);
+  assert.equal(secondPlannerRun.status, 'passed', JSON.stringify(secondPlannerRun));
+  const secondPlannerTraceId = secondPlannerRun.traceId;
   assert.notEqual(secondPlannerTraceId, firstPlannerTraceId);
 
   await page.locator('a[data-route="/traces"]').click();

@@ -18,6 +18,40 @@ class ForgeError(RuntimeError):
     """Raised when the local FORGE API rejects a request."""
 
 
+def _validate_execution_options(
+    profile: str,
+    timeout: int,
+    retries: int,
+    only: list[str] | None,
+) -> list[str] | None:
+    """Validate execution limits before sending a request to the local API."""
+    if profile not in ("quick", "standard", "release"):
+        raise ValueError("profile must be quick, standard or release.")
+    if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= 1800:
+        raise ValueError("timeout must be an integer between 1 and 1800 seconds.")
+    if isinstance(retries, bool) or not isinstance(retries, int) or not 0 <= retries <= 3:
+        raise ValueError("retries must be an integer between 0 and 3.")
+    if only is None:
+        return None
+    if not isinstance(only, list) or len(only) > 100:
+        raise ValueError("only must be a list containing at most 100 check names.")
+    normalized: list[str] = []
+    for name in only:
+        if (
+            not isinstance(name, str)
+            or not name
+            or name != name.strip()
+            or len(name) > 128
+            or "," in name
+            or any(character.isspace() for character in name)
+        ):
+            raise ValueError("each selected check must be a non-empty name of at most 128 characters.")
+        if name in normalized:
+            raise ValueError("selected check names must be unique.")
+        normalized.append(name)
+    return normalized or None
+
+
 class ForgeClient:
     """Authenticated client for a loopback FORGE Control Center.
 
@@ -260,11 +294,12 @@ class ForgeClient:
         retries: int = 0,
         only: list[str] | None = None,
     ) -> dict[str, Any]:
+        selected = _validate_execution_options(profile, timeout, retries, only)
         query = urllib.parse.urlencode({
             "profile": profile,
             "timeout": timeout,
             "retries": retries,
-            **({"only": ",".join(only)} if only else {}),
+            **({"only": ",".join(selected)} if selected else {}),
         })
         return self._request("/api/engine/plan?" + query)
 
@@ -276,6 +311,7 @@ class ForgeClient:
         retries: int = 0,
         only: list[str] | None = None,
     ) -> dict[str, Any]:
+        selected = _validate_execution_options(profile, timeout_seconds, retries, only)
         return self._request(
             "/api/verification-runs",
             method="POST",
@@ -283,7 +319,7 @@ class ForgeClient:
                 "profile": profile,
                 "timeoutSeconds": timeout_seconds,
                 "retries": retries,
-                **({"only": ",".join(only)} if only else {}),
+                **({"only": ",".join(selected)} if selected else {}),
             },
         )["run"]
 
@@ -437,8 +473,14 @@ class ForgeClient:
         timeout_seconds: int = 600,
         retries: int = 0,
     ) -> dict[str, Any]:
-        if not confirmed:
+        if confirmed is not True:
             raise ValueError("Set confirmed=True after reviewing the declared script command.")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,79}", name):
+            raise ValueError("name must match a declared project script identifier.")
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int) or not 1 <= timeout_seconds <= 1800:
+            raise ValueError("timeout_seconds must be an integer between 1 and 1800.")
+        if isinstance(retries, bool) or not isinstance(retries, int) or not 0 <= retries <= 3:
+            raise ValueError("retries must be an integer between 0 and 3.")
         return self._request(
             "/api/tasks/run",
             method="POST",

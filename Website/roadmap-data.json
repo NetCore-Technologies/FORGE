@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 56,
+  "completedFeatures": 62,
   "domains": [
     {
       "number": 1,
@@ -295,32 +295,32 @@
         },
         {
           "id": 57,
-          "complete": false,
+          "complete": true,
           "title": "Cancellation propagation across child processes"
         },
         {
           "id": 58,
-          "complete": false,
+          "complete": true,
           "title": "Bounded process output capture"
         },
         {
           "id": 59,
-          "complete": false,
+          "complete": true,
           "title": "Structured live execution events"
         },
         {
           "id": 60,
-          "complete": false,
+          "complete": true,
           "title": "Normalized exit-code classification"
         },
         {
           "id": 61,
-          "complete": false,
+          "complete": true,
           "title": "Transient-failure retry policy"
         },
         {
           "id": 62,
-          "complete": false,
+          "complete": true,
           "title": "Per-step retry budgets"
         },
         {

@@ -47,7 +47,7 @@ export function inspectRoadmap(source) {
 }
 
 function run() {
-  const file = path.resolve(process.cwd(), 'ROADMAP.md');
+  const file = path.resolve(process.cwd(), 'docs/ROADMAP.md');
   const report = inspectRoadmap(readFileSync(file, 'utf8'));
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');

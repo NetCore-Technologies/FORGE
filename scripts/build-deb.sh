@@ -19,7 +19,7 @@ install -d "$PACKAGE_ROOT/DEBIAN" "$PACKAGE_ROOT/usr/lib/forge" "$PACKAGE_ROOT/u
 cp -R "$ROOT_DIR/bin" "$ROOT_DIR/src" "$ROOT_DIR/ui" "$PACKAGE_ROOT/usr/lib/forge/"
 install -m 0644 "$ROOT_DIR/package.json" "$PACKAGE_ROOT/usr/lib/forge/package.json"
 install -m 0644 "$ROOT_DIR/README.md" "$PACKAGE_ROOT/usr/lib/forge/README.md"
-install -m 0644 "$ROOT_DIR/LICENSE" "$PACKAGE_ROOT/usr/lib/forge/LICENSE"
+install -m 0644 "$ROOT_DIR/docs/LICENSE" "$PACKAGE_ROOT/usr/lib/forge/LICENSE"
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<CONTROL
 Package: forge
 Version: $VERSION

@@ -6,10 +6,20 @@ The engine is the shared local execution path behind `forge engine` and the Cont
 
 1. **Discover** — inspect supported project manifests and toolchains.
 2. **Infer** — build a named verification plan from the selected profile and project-native adapters.
-3. **Execute** — run the approved checks as local operating-system processes with timeouts, cancellation and retry policy.
+3. **Execute** — run the approved checks as local operating-system processes with bounded captured output, timeouts, process-tree cancellation, transient spawn-error retries and structured step events.
 4. **Evaluate** — normalize check outcomes into a score, verdict and quality-gate decision. A run with no checks cannot pass the quality gate.
 5. **Trace** — append ordered, timestamped events to `.forge/traces/<trace-id>.jsonl` and write one summary record to `.forge/events.jsonl`.
 6. **Deploy preflight** — inspect package metadata, verification evidence, worktree state, release workflow, APT pipeline, published signing pins and approval requirements.
+
+## Runtime controls
+
+- Cancellation aborts the active child and its process group on POSIX. Windows uses the direct child termination path and escalates to taskkill /T /F after the configured grace period.
+- Captured stdout/stderr has a 2 MiB default byte ceiling. Exceeding the configured limit terminates the command with EOUTPUTLIMIT; successful captures retain only a bounded 4 KiB output tail for the result.
+- Exit outcomes are normalized to passed, failed, error, cancelled or skipped. Non-zero exit codes are failures; spawn, timeout and output-limit errors are errors.
+- Retries apply only to transient process-spawn failures (EAGAIN, EMFILE, ENFILE, ENOMEM, EINTR). Ordinary non-zero exits and timeouts are never retried. Global and per-step budgets are bounded to five retries, and the retry delay grows exponentially with bounded jitter.
+- Structured events report check start, retry, completion, cancellation and skip reasons with timestamps and a correlation ID. The GUI consumes these events to update live execution state while the trace writer persists the same run history.
+
+The public CLI and Python SDK accept a narrower retry budget (0–3) and timeout ceiling (1–1800 seconds). The Python CLI supports repeated --only CHECK flags for planning and execution; check names must come from the discovered trusted catalog.
 
 ## CLI
 
