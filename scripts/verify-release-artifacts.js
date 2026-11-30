@@ -26,7 +26,7 @@ function readBoundedRegularFile(directory, name, maximumBytes) {
   }
 }
 
-export function inspectArtifactBundle(directory) {
+export function inspectArtifactBundle(directory, { expectedName, expectedVersion } = {}) {
   const errors = [];
   let entries;
   try {
@@ -68,6 +68,14 @@ export function inspectArtifactBundle(directory) {
     }
     if (!Array.isArray(sbom.packages) || sbom.packages.length === 0) errors.push('SPDX SBOM must describe at least one package.');
     if (typeof sbom.name !== 'string' || !sbom.name.trim()) errors.push('SPDX SBOM must include a document name.');
+    if (expectedName !== undefined || expectedVersion !== undefined) {
+      if (typeof expectedName !== 'string' || !expectedName.trim()
+        || typeof expectedVersion !== 'string' || !expectedVersion.trim()) {
+        errors.push('Expected package name and version must both be supplied to verify SBOM identity.');
+      } else if (!sbom.packages.some((item) => item.name === expectedName && item.versionInfo === expectedVersion)) {
+        errors.push('SPDX SBOM does not describe the expected package ' + expectedName + '@' + expectedVersion + '.');
+      }
+    }
   } catch (cause) {
     errors.push('SPDX SBOM is not valid JSON: ' + cause.message);
   }
@@ -116,7 +124,15 @@ function safeRead(directory, name, maximumBytes, errors) {
 
 function run() {
   const directory = path.resolve(process.argv[2] || 'dist');
-  const report = inspectArtifactBundle(directory);
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  let manifest;
+  try { manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')); }
+  catch (cause) {
+    process.stderr.write('Cannot read package manifest for SBOM identity checks: ' + cause.message + String.fromCharCode(10));
+    process.exitCode = 1;
+    return;
+  }
+  const report = inspectArtifactBundle(directory, { expectedName: manifest.name, expectedVersion: manifest.version });
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
     process.exitCode = 1;
