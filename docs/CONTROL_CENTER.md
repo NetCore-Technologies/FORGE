@@ -1,0 +1,94 @@
+# FORGE Control Center
+
+The Control Center is the local web application served by the FORGE CLI. It is a multi-page application backed by the same project discovery, verification runner, policy engine, evidence store and deployment preflight as the command line.
+
+## Start it
+
+From a FORGE checkout:
+
+~~~bash
+npm install
+npm run dev
+~~~
+
+Open the loopback URL printed by the server (default: http://127.0.0.1:4820). The installed CLI starts the same application with:
+
+~~~bash
+forge gui
+~~~
+
+The Control Center binds to 127.0.0.1 only. It checks the request Host and Origin, rejects cross-origin mutations and requires a local authenticated session for project APIs.
+
+## First boot and account security
+
+On first boot, create the local owner account. Setup asks for:
+
+- Display name and username.
+- The project workspace directory.
+- A password and confirmation.
+- Morning/evening/automatic theme preference.
+- Session idle timeout.
+
+The password is derived with Node.js scrypt using a random per-account salt. The password is never written as plaintext. Account and preference JSON files are stored outside the project in the platform's user configuration directory:
+
+- Linux/macOS: ~/.config/forge/control-center/
+- Windows: %APPDATA%/forge/control-center/
+
+Set FORGE_DATA_DIR to select an alternate private directory (for example, a dedicated test directory). The account store uses restrictive directory/file permissions on POSIX systems and atomic updates. It refuses a symbolic-link account storage directory or target.
+
+The browser receives a random, HttpOnly, SameSite=Strict session cookie. Session tokens are stored as SHA-256 digests in the running FORGE process; passwords and raw tokens are not stored in the project. Sessions expire after the configured idle timeout and have a 24-hour absolute lifetime. Restarting the server invalidates all sessions. Password changes revoke every existing session.
+
+This is a local single-owner account, not a multi-user identity provider or a cloud account. The local account protects accidental access to the loopback Control Center; it does not replace the operating-system account or disk encryption.
+
+## Pages
+
+- **Overview** summarizes the selected workspace, readiness, recent executions and deployment gates.
+- **Readiness** inspects required project files, toolchains and Git state without running scripts.
+- **Verify planner** infers project-native checks from manifests and lets the owner review and select checks.
+- **Execution engine** starts verification, reports progress, supports cancellation and displays the quality-gate evaluation.
+- **Traces & evidence** lists correlated JSONL traces and inspects ordered event records.
+- **Deployments** displays release and APT preflight gates. Local preflight never publishes a release.
+- **Project scripts** lists only package scripts present in the selected package.json. Starting a script displays the exact package-manager command and requires browser confirmation.
+- **Guardrails** edits the local allow/deny policy and evaluates a tool decision. An explicit deny takes precedence over allow.
+- **Activity** shows local evidence and event history.
+- **AI assistant** optionally connects to Ollama at 127.0.0.1:11434. Prompts are sent only to that loopback service. Model responses are advisory and never execute commands or apply changes by themselves.
+- **CLI commands** shows examples for the same CLI/engine.
+- **Python SDK** documents the standard-library Python client.
+- **Installations** presents user-level installers and the current signed APT archive state.
+- **Settings** controls the workspace path, theme schedule, session timeout and local password.
+
+## Workspace browsing
+
+The folder picker returns directory names only. During first boot it can browse inside the user's home directory and the directory FORGE was launched against. After sign-in it can browse existing directories on the local machine. Symbolic-link directory targets are rejected. Changing the selected workspace takes effect for subsequent requests in the current server process.
+
+The workspace path is user-selected local state. FORGE does not upload project contents.
+
+## Theme schedule
+
+The auto theme selects the morning theme at the configured morning start and the evening theme at the configured evening start, using the browser's local time. Both times use 24-hour HH:MM format. Morning and evening can also be pinned regardless of time.
+
+## Project execution and approval
+
+The script runner executes only a declared package script using the detected package manager, with the project directory as its working directory. It does not accept arbitrary browser-supplied shell strings. The owner must confirm the command. A script can still modify project files or access the network according to the current user's operating-system permissions.
+
+Verification executes checks inferred by the existing adapters. Review the inferred plan before execution. The engine persists traces under .forge/traces/ and summary events under .forge/events.jsonl. Command output is not included in the browser's public run summary.
+
+The local policy page evaluates policy rules; it is not an operating-system sandbox and does not intercept arbitrary third-party processes.
+
+## Local AI
+
+The assistant probes http://127.0.0.1:11434/api/tags and sends generation requests to http://127.0.0.1:11434/api/generate. It does not use hosted model providers. Local model outputs are untrusted suggestions: they do not bypass the normal confirmation controls for project scripts, file changes or publication.
+
+## Python SDK
+
+Install from the repository root:
+
+~~~bash
+python -m pip install -e ./python
+~~~
+
+Use ForgeClient from forge_sdk or the forge-sdk command. The SDK restricts its endpoint to http://127.0.0.1:<port> and uses the same session-protected HTTP API as the GUI.
+
+## Current limitations
+
+The Control Center is local-first and single-owner. It is not a remote team console, hosted authentication provider, cloud CI runner or general-purpose container sandbox. Deployment actions are intentionally limited to a preflight locally; actual release and APT publication remain in protected GitHub Actions environments.

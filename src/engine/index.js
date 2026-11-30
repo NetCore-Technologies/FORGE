@@ -452,7 +452,7 @@ export function createDeploymentPlan(projectRoot) {
         && /^[a-f0-9]{40,64}$/i.test(aptMetadata.keyFingerprint || '') ? 'ready' : 'pending',
       detail: aptMetadata?.status === 'active'
         ? 'Archive key fingerprint and SHA-256 pins are published.'
-        : 'APT stays disabled until the protected signing key is configured and a signed Pages deployment completes.',
+        : 'Configure GitHub Actions secrets FORGE_APT_SIGNING_PRIVATE_KEY and FORGE_APT_SIGNING_PASSPHRASE, variables FORGE_APT_SIGNING_KEY_ID and FORGE_APT_KEY_FINGERPRINT, enable FORGE_APT_REPOSITORY_ENABLED, then complete an approved signed release and Pages deployment. Keep the APT archive key separate from the release signing key.',
     },
     {
       id: 'approval',

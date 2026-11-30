@@ -60,6 +60,12 @@ try {
   await page.locator('#setup-form [name="displayName"]').fill('FORGE Browser Owner');
   await page.locator('#setup-form [name="username"]').fill('browser-owner');
   await page.locator('#setup-form [name="workspacePath"]').fill(project);
+  await page.locator('#setup-workspace-browse').click();
+  await page.locator('.folder-modal').waitFor();
+  assert.match(await page.locator('.folder-current code').textContent(), /forge-browser-e2e-/);
+  await page.locator('.folder-modal [data-action="browse-select"]').click();
+  await page.locator('#dialog-root').toBeEmpty();
+  assert.equal(await page.locator('#setup-form [name="workspacePath"]').inputValue(), project);
   await page.locator('#setup-form [name="password"]').fill('browser-test-password-strong');
   await page.locator('#setup-form [name="confirmPassword"]').fill('browser-test-password-strong');
   await page.locator('#setup-form [name="theme"]').selectOption('morning');

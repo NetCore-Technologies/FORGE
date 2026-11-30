@@ -627,13 +627,17 @@ export function createGuiServer(projectRoot, options = {}) {
           throw requestError(400, 'The selected path must be an existing directory, not a symbolic link.');
         }
         const canonical = realpathSync(selected);
-        let home = null;
+        let allowedRoots = [];
+        const isWithin = (base, candidate) => {
+          const relative = path.relative(base, candidate);
+          return relative === '' || (relative !== '..'
+            && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));
+        };
         if (!session) {
           if (auth.isConfigured()) throw requestError(401, 'Sign in to browse workspace folders.');
-          home = realpathSync(os.homedir());
-          const relative = path.relative(home, canonical);
-          if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
-            throw requestError(403, 'First-time setup can browse folders inside your home directory only.');
+          allowedRoots = [...new Set([realpathSync(os.homedir()), realpathSync(root)])];
+          if (!allowedRoots.some((base) => isWithin(base, canonical))) {
+            throw requestError(403, 'First-time setup can browse your home directory and the workspace FORGE was launched against.');
           }
         }
         const directories = readdirSync(canonical, { withFileTypes: true })
@@ -654,9 +658,7 @@ export function createGuiServer(projectRoot, options = {}) {
           .slice(0, 150);
         const parentCandidate = path.dirname(canonical);
         const parent = parentCandidate === canonical ? null
-          : !session && parentCandidate !== home
-            && (path.relative(home, parentCandidate) === '..'
-              || path.relative(home, parentCandidate).startsWith('..' + path.sep))
+          : !session && !allowedRoots.some((base) => isWithin(base, parentCandidate))
             ? null : parentCandidate;
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
           path: canonical,
