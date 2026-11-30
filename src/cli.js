@@ -39,7 +39,12 @@ Core commands:
   gui [directory] [--port N]   Start the read-only local Control Center
   verify [directory] [--profile quick|standard|release] [--json]
                                Run language-aware project quality checks
-  trace list [--limit N]       Inspect recent execution evidence
+  trace list [options]         Filter and export local execution evidence
+    --type TYPE                Filter by event type
+    --status STATUS            Filter by event outcome
+    --since ISO                Include events at or after an ISO timestamp
+    --correlation-id ID        Filter a related execution
+    --format table|json|csv    Select output format (default: table)
 
 Security and integrations:
   guard check --tool NAME      Evaluate a tool against the local policy
@@ -146,6 +151,7 @@ function recordEvent(projectRoot, event) {
     timestamp: new Date().toISOString(),
     platform: os.platform(),
     node: process.versions.node,
+    correlationId: typeof event.correlationId === 'string' ? event.correlationId : randomUUID(),
     ...event,
   };
   appendFileSync(path.join(projectRoot, EVENT_FILE), `${JSON.stringify(record)}\n`, { mode: 0o600 });
@@ -269,16 +275,18 @@ function runInit(projectRoot, flags, io) {
 
 function runVerify(projectRoot, flags, io, env = process.env) {
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || 'standard' });
+  const correlationId = randomUUID();
   const started = Date.now();
   const checks = runVerificationPlan(plan.steps, projectRoot, { capture: Boolean(flags.json), env });
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile,
+    correlationId,
     status: passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     checks: checks.map(({ output, ...check }) => check),
   };
   recordEvent(projectRoot, {
-    type: 'verification', status: result.status, profile: plan.profile,
+    type: 'verification', status: result.status, profile: plan.profile, correlationId,
     checks: checks.map(({ name, status, exitCode }) => ({ name, status, exitCode })),
   });
   if (flags.json) writeJson(io, result);
@@ -286,24 +294,77 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   return passed ? 0 : 1;
 }
 
+function csvCell(value) {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
 function listTraces(projectRoot, flags, io) {
   const eventFile = path.join(projectRoot, EVENT_FILE);
   const limitValue = Number(flags.limit ?? 20);
-  if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 500) throw new Error('--limit must be an integer between 1 and 500');
+  if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 500) {
+    throw new Error('--limit must be an integer between 1 and 500');
+  }
+  const format = flags.format || (flags.json ? 'json' : 'table');
+  if (!['table', 'json', 'csv'].includes(format)) {
+    throw new Error('--format must be table, json or csv');
+  }
+  let since = null;
+  if (flags.since !== undefined) {
+    since = Date.parse(flags.since);
+    if (!Number.isFinite(since)) throw new Error('--since must be a valid ISO date/time');
+  }
   let events = [];
   if (existsSync(eventFile)) {
     const lines = readFileSync(eventFile, 'utf8').split(/\r?\n/).filter(Boolean);
     events = lines.map((line, index) => {
-      try { return JSON.parse(line); }
-      catch { throw new Error(`execution evidence contains invalid JSON on line ${index + 1}`); }
+      try {
+        const event = JSON.parse(line);
+        if (!event || typeof event !== 'object' || typeof event.id !== 'string' || typeof event.type !== 'string') {
+          throw new Error('event must contain string id and type fields');
+        }
+        return event;
+      } catch (cause) {
+        throw new Error(`execution evidence contains invalid JSON or an invalid event on line ${index + 1}: ${cause.message}`);
+      }
     });
   }
-  const selected = events.slice(-limitValue).reverse();
-  if (flags.json) writeJson(io, { command: 'trace list', project: projectRoot, count: selected.length, events: selected });
-  else if (!selected.length) io.stdout.write('No execution evidence yet. Run forge verify or a guard check first.\n');
-  else {
-    io.stdout.write(`Recent FORGE events · ${selected.length}\n`);
-    for (const event of selected) io.stdout.write(`${event.timestamp}  ${String(event.status || 'info').padEnd(8)} ${event.type || 'event'}  ${event.id}\n`);
+  const filtered = events.filter((event) => {
+    if (flags.type && event.type !== flags.type) return false;
+    if (flags.status && event.status !== flags.status) return false;
+    if (flags['correlation-id'] && event.correlationId !== flags['correlation-id']) return false;
+    if (since !== null) {
+      const timestamp = Date.parse(event.timestamp || '');
+      if (!Number.isFinite(timestamp) || timestamp < since) return false;
+    }
+    return true;
+  });
+  const selected = filtered.slice(-limitValue).reverse();
+  if (format === 'json') {
+    writeJson(io, {
+      command: 'trace list',
+      project: projectRoot,
+      count: selected.length,
+      totalMatches: filtered.length,
+      filters: {
+        type: flags.type || null,
+        status: flags.status || null,
+        since: flags.since || null,
+        correlationId: flags['correlation-id'] || null,
+      },
+      events: selected,
+    });
+  } else if (format === 'csv') {
+    const columns = ['timestamp', 'id', 'correlationId', 'type', 'status', 'tool', 'action', 'reason'];
+    io.stdout.write(columns.join(',') + '\n');
+    for (const event of selected) io.stdout.write(columns.map((column) => csvCell(event[column])).join(',') + '\n');
+  } else if (!selected.length) {
+    io.stdout.write('No execution evidence matches these filters.\n');
+  } else {
+    io.stdout.write(`Recent FORGE events · ${selected.length} of ${filtered.length} matches\n`);
+    for (const event of selected) {
+      io.stdout.write(`${event.timestamp}  ${String(event.status || 'info').padEnd(8)} ${event.type}  ${event.id}  [${event.correlationId || 'unlinked'}]\n`);
+    }
   }
   return 0;
 }
@@ -527,7 +588,10 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
     if (command === 'verify') return runVerify(projectRoot, flags, io, overrides.env || process.env);
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
-    if (command === 'gui') return await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
+    if (command === 'gui') {
+      await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
+      return 0;
+    }
     if (command === 'trace') {
       if (positionals.shift() !== 'list') throw new Error('usage: forge trace list [--limit N]');
       return listTraces(projectRoot, flags, io);
