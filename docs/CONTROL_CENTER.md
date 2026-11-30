@@ -62,7 +62,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 
 The folder picker returns directory names only. During first boot it can browse inside the user's home directory and the directory FORGE was launched against. After sign-in it can browse existing directories on the local machine. Symbolic-link directory targets are rejected. Changing the selected workspace takes effect for subsequent requests in the current server process.
 
-The workspace path is user-selected local state. The file explorer hides environment files, credentials, Git internals, generated/dependency directories, private keys and symlinks; text previews are limited to 512 KiB. Saving requires a reviewed diff, an explicit confirmation and an unchanged original SHA-256. FORGE does not upload project contents.
+The workspace path is user-selected local state. The file explorer hides environment files, credentials, Git internals, generated/dependency directories, private keys and symlinks; text previews are limited to 512 KiB. Saving requires a reviewed diff, an explicit confirmation and an unchanged original SHA-256. When local Ollama is online, the editor can also send the selected safe text file to the first detected local model for advisory review; it never applies model output. FORGE does not upload project contents.
 
 ## Theme schedule
 
