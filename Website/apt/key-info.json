@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "status": "not-yet-published",
+  "message": "The public APT archive is not active until a signed release and APT deployment pass all release gates.",
+  "repository": "https://netcore-technologies.github.io/FORGE/apt",
+  "keyUrl": "https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.asc"
+}

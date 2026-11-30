@@ -44,6 +44,36 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Verify the configured release key and archived detached signatures
+        if: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT != '' || vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY != '' }}
+        env:
+          FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" || { echo "::error::Public signing key is required when a release fingerprint is configured." >&2; exit 1; }
+          test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT" || { echo "::error::Full release signing fingerprint is required when a public key is configured." >&2; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/forge-archive-verify"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          gpg --batch --import support/keys/forge-release-signing-public-key.asc
+          expected="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
+          actual="$(gpg --batch --show-keys --with-colons support/keys/forge-release-signing-public-key.asc | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+          [[ "$actual" == "$expected" ]] || { echo "::error::Committed public key does not match the configured full fingerprint." >&2; exit 1; }
+          archive=".archive/release-candidate-0.1.0-2026-11-29"
+          for pair in "SHA256SUMS.asc SHA256SUMS" "forge.spdx.json.asc forge.spdx.json"; do
+            read -r signature signed_file <<< "$pair"
+            status="$(gpg --batch --status-fd=1 --verify "$archive/$signature" "$archive/$signed_file" 2>&1)"
+            grep -F "[GNUPG:] VALIDSIG $expected" <<< "$status"
+          done
+          (cd "$archive" && sha256sum --ignore-missing --check SHA256SUMS)
+          if [[ -f "$archive/netcore-technologies-forge-0.1.0.tgz" ]]; then
+            status="$(gpg --batch --status-fd=1 --verify "$archive/netcore-technologies-forge-0.1.0.tgz.asc" "$archive/netcore-technologies-forge-0.1.0.tgz" 2>&1)"
+            grep -F "[GNUPG:] VALIDSIG $expected" <<< "$status"
+          else
+            echo "::warning::The archived 0.1.0 tarball is missing; its detached signature cannot be verified."
+          fi
       - name: Run full project and release readiness checks
         run: npm run check
       - name: Audit the locked dependency tree
