@@ -645,5 +645,56 @@ class ForgeClientTests(unittest.TestCase):
             client.save_execution_profile("invalid", concurrency=9, only=["node:test"])
         client._request.assert_not_called()
 
+
+    def test_resource_budget_client_validates_and_updates_workspace_limits(self):
+        client = ForgeClient()
+        current = {
+            "maxConcurrency": 8,
+            "maxCheckTimeoutSeconds": 1800,
+            "maxOutputBytes": 2097152,
+            "maxChecksPerRun": 500,
+        }
+        client._request = Mock(return_value={"resourceBudget": current})
+        self.assertEqual(client.resource_budget(), current)
+        client._request.assert_called_once_with("/api/resource-budget")
+        client._request.reset_mock()
+        updated = {**current, "maxConcurrency": 3, "maxOutputBytes": 4096}
+        client._request.return_value = {"resourceBudget": updated}
+        self.assertEqual(
+            client.update_resource_budget(maxConcurrency=3, maxOutputBytes=4096),
+            updated,
+        )
+        client._request.assert_called_once_with(
+            "/api/resource-budget",
+            method="PUT",
+            payload={"maxConcurrency": 3, "maxOutputBytes": 4096},
+        )
+        client._request.reset_mock()
+        for changes in (
+            {"maxConcurrency": 0},
+            {"maxConcurrency": 9},
+            {"maxOutputBytes": 100},
+            {"unknownLimit": 1},
+            {},
+        ):
+            with self.subTest(changes=changes):
+                with self.assertRaises(ValueError):
+                    client.update_resource_budget(**changes)
+        client._request.assert_not_called()
+
+    def test_python_cli_exposes_resource_budget_management(self):
+        parsed = build_parser().parse_args([
+            "resource-budget",
+            "--max-concurrency", "3",
+            "--max-check-timeout-seconds", "90",
+            "--max-output-bytes", "8192",
+            "--max-checks-per-run", "25",
+        ])
+        self.assertEqual(parsed.command, "resource-budget")
+        self.assertEqual(parsed.max_concurrency, 3)
+        self.assertEqual(parsed.max_check_timeout_seconds, 90)
+        self.assertEqual(parsed.max_output_bytes, 8192)
+        self.assertEqual(parsed.max_checks_per_run, 25)
+
 if __name__ == "__main__":
     unittest.main()
