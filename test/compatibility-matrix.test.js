@@ -42,6 +42,12 @@ test('compatibility contract matches package engines, platform static CI, instal
 
 test('compatibility contract rejects runtime version drift and incomplete CI coverage', () => {
   const input = evidence();
+  const unsafePackaging = {
+    ...input,
+    ciWorkflow: input.ciWorkflow.replaceAll('npm pack --ignore-scripts --dry-run', 'npm pack --dry-run'),
+  };
+  assert.ok(inspectCompatibilityMatrix(matrix, unsafePackaging)
+    .some((message) => message.includes('Cross-platform static evidence')));
   const changedRuntime = JSON.parse(JSON.stringify(matrix));
   changedRuntime.runtime.minimumNodeVersion = '20.0.0';
   assert.ok(inspectCompatibilityMatrix(changedRuntime, input)

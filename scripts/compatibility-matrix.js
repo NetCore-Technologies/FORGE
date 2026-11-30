@@ -136,7 +136,7 @@ export function inspectCompatibilityMatrix(matrix, evidence = {}) {
       && (!evidence.ciWorkflow.includes('platform-static-contract:')
         || !evidence.ciWorkflow.includes('os: [ubuntu-latest, windows-latest, macos-latest]')
         || !evidence.ciWorkflow.includes('npm run check:docs && npm run check:website')
-        || !evidence.ciWorkflow.includes('npm pack --dry-run'))) {
+        || (evidence.ciWorkflow.match(/npm pack --ignore-scripts --dry-run/g) || []).length < 2)) {
       errors.push('Cross-platform static evidence must validate Linux, Windows and macOS package and website contracts.');
     }
     const windows = matrix.platforms['windows-x64'];
