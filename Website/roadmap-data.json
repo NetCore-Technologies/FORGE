@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 72,
+  "completedFeatures": 78,
   "domains": [
     {
       "number": 1,
@@ -335,22 +335,22 @@
         },
         {
           "id": 65,
-          "complete": false,
+          "complete": true,
           "title": "Per-project resource budgets"
         },
         {
           "id": 66,
-          "complete": false,
+          "complete": true,
           "title": "Deterministic environment snapshots"
         },
         {
           "id": 67,
-          "complete": false,
+          "complete": true,
           "title": "Secret-aware environment redaction"
         },
         {
           "id": 68,
-          "complete": false,
+          "complete": true,
           "title": "Environment variable allowlists"
         },
         {
@@ -566,7 +566,7 @@
         },
         {
           "id": 110,
-          "complete": false,
+          "complete": true,
           "title": "Node.js built-in test adapter"
         },
         {
@@ -2313,7 +2313,7 @@
       "features": [
         {
           "id": 451,
-          "complete": false,
+          "complete": true,
           "title": "Unified dashboard command palette"
         },
         {

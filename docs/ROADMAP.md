@@ -88,10 +88,10 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [x] **F0062 —** Per-step retry budgets
 - [x] **F0063 —** Exponential backoff with jitter
 - [x] **F0064 —** Global concurrency limits
-- [ ] **F0065 —** Per-project resource budgets
-- [ ] **F0066 —** Deterministic environment snapshots
-- [ ] **F0067 —** Secret-aware environment redaction
-- [ ] **F0068 —** Environment variable allowlists
+- [x] **F0065 —** Per-project resource budgets
+- [x] **F0066 —** Deterministic environment snapshots
+- [x] **F0067 —** Secret-aware environment redaction
+- [x] **F0068 —** Environment variable allowlists
 - [ ] **F0069 —** Toolchain version pinning
 - [ ] **F0070 —** Lockfile integrity preflight
 - [ ] **F0071 —** Isolated temporary workspaces
@@ -138,7 +138,7 @@ First-class project understanding and tested adapters for real development stack
 - [ ] **F0107 —** Jest test adapter
 - [ ] **F0108 —** Playwright test adapter
 - [ ] **F0109 —** Cypress test adapter
-- [ ] **F0110 —** Node.js built-in test adapter
+- [x] **F0110 —** Node.js built-in test adapter
 - [ ] **F0111 —** pnpm workspace adapter
 - [ ] **F0112 —** Yarn workspace adapter
 - [ ] **F0113 —** Bun workspace adapter
@@ -514,7 +514,7 @@ Tamper-evident records, verifiable reports and traceable execution
 
 A polished, accessible desktop-first and responsive operational experience
 
-- [ ] **F0451 —** Unified dashboard command palette
+- [x] **F0451 —** Unified dashboard command palette
 - [ ] **F0452 —** Dashboard workspace switcher
 - [ ] **F0453 —** Project readiness overview cards
 - [ ] **F0454 —** Verification run live timeline
