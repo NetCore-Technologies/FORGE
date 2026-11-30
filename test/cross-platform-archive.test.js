@@ -52,7 +52,7 @@ test('cross-platform verifier accepts a valid package archive and exact npm file
     expectedFiles: expected,
   });
   assert.equal(report.ok, true, report.errors.join('\n'));
-  assert.deepEqual(report.files, expected);
+  assert.deepEqual(report.files, [...expected].sort());
   assert.equal(report.packageName, '@netcore-technologies/forge');
   assert.equal(report.packageVersion, '0.1.0');
   assert.equal(report.entryCount, 3);

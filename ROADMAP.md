@@ -57,8 +57,8 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0036 —** Previous-version restoration guide
 - [x] **F0037 —** Deprecation notice generation
 - [x] **F0038 —** Support-window metadata
-- [ ] **F0039 —** Release compatibility matrix
-- [ ] **F0040 —** Cross-platform archive verification
+- [x] **F0039 —** Release compatibility matrix
+- [x] **F0040 —** Cross-platform archive verification
 - [ ] **F0041 —** Container digest promotion
 - [ ] **F0042 —** Container signature verification
 - [ ] **F0043 —** Multi-architecture manifest validation
