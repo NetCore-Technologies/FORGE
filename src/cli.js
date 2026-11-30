@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { startGui } from './gui.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -30,6 +31,7 @@ Core commands:
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
   inspect [directory] [--json] Audit repository readiness without running project code
+  gui [directory] [--port N]   Start the read-only local Control Center
   verify [directory] [--json]  Run supported project quality scripts
   trace list [--limit N]       Inspect recent execution evidence
 
@@ -46,6 +48,7 @@ Options:
   --project DIR                Select a project directory
   --json                       Print machine-readable JSON
   --limit N                    Limit trace output (default: 20, maximum: 500)
+  --port N                     Local GUI port (default: 4820; 0 selects a free port)
   --force                      Replace files created by forge init
   -h, --help                   Show this help
   -v, --version                Show the installed version
@@ -534,7 +537,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     const { positionals, flags } = parseArgs(argv);
     const command = positionals.shift();
-    const requestedProject = flags.project || (['init', 'verify', 'inspect'].includes(command) ? positionals[0] : '.');
+    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui'].includes(command) ? positionals[0] : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'init') {
       if (positionals[0] && positionals[0] !== requestedProject) throw new Error('unexpected extra argument');
@@ -543,6 +546,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
     if (command === 'verify') return runVerify(projectRoot, flags, io);
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
+    if (command === 'gui') return await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
     if (command === 'trace') {
       if (positionals.shift() !== 'list') throw new Error('usage: forge trace list [--limit N]');
       return listTraces(projectRoot, flags, io);

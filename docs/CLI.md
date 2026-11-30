@@ -21,12 +21,17 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge init [directory]` | Initialise local configuration and event history |
 | `forge doctor [--json]` | Inspect Node.js, Git and local FORGE configuration |
 | `forge inspect [directory] [--json]` | Audit repository readiness without executing project code |
+| `forge gui [directory] [--port N]` | Start the local read-only Control Center |
 | `forge verify [directory] [--json]` | Run supported project checks that exist |
 | `forge guard check --tool NAME` | Evaluate a tool against policy |
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
 | `forge guard policy show` | Show policy |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
 | `forge trace list [--limit N] [--json]` | List bounded local event history |
+
+## Local Control Center
+
+Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository checks, package/runtime metadata, local policy counts and recent event records. It serves only fixed GET/HEAD routes and does not execute scripts, mutate files or expose a remote control plane. Press Ctrl+C to stop it. See [GUI documentation](GUI.md).
 
 ## Repository inspection
 

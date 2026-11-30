@@ -1,0 +1,26 @@
+name: Documentation quality
+on:
+  push:
+    branches: [main, 'latest/development']
+    paths:
+      - '**/*.md'
+      - 'scripts/check-docs.js'
+      - 'package.json'
+  pull_request:
+    paths:
+      - '**/*.md'
+      - 'scripts/check-docs.js'
+      - 'package.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: node scripts/check-docs.js

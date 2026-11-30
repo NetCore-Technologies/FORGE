@@ -8,8 +8,13 @@ updates:
       npm-dependencies:
         patterns: ['*']
     labels: [dependencies]
+    open-pull-requests-limit: 10
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns: ['*']
     labels: [dependencies, ci]
+    open-pull-requests-limit: 10

@@ -21,7 +21,8 @@ npm pack --dry-run
 ## Layout
 
 - `bin/`: executable entry point
-- `src/`: CLI implementation
+- `src/`: CLI and local GUI implementation
+- `src/gui/`: dashboard assets served by the loopback Control Center
 - `test/`: Node test suite
 - `Website/`: static multi-page site
 - `docs/`: user and maintainer documentation
@@ -29,7 +30,7 @@ npm pack --dry-run
 
 ## CLI development
 
-Keep argument parsing explicit, validate input before file access, bound untrusted input and test success and failure paths. Add tests and update `docs/CLI.md` whenever command behaviour changes. The repository inspector must remain read-only and must not execute project scripts.
+Keep argument parsing explicit, validate input before file access, bound untrusted input and test success and failure paths. Add tests and update `docs/CLI.md` whenever command behaviour changes. The repository inspector and Control Center must remain read-only. The GUI server must bind only to loopback, allow only fixed GET/HEAD routes and never execute project scripts.
 
 ## Website development
 
@@ -43,9 +44,4 @@ If the build and artifact upload succeed but GitHub reports `Deployment failed, 
 
 ## Pull request expectations
 
-Keep a pull request focused and explain the user-facing impact. Include tests, docs and known limitations. Review CI, CodeQL and dependency review before merging.
-
-
-## CodeQL
-
-The repository is configured to use GitHub's CodeQL default setup. The advanced `.github/workflows/codeql.yml` workflow must remain absent while default setup is enabled. Do not reintroduce it unless the repository setting is deliberately switched to advanced setup first.
+Keep a pull request focused and explain the user-facing impact. Include tests, docs and known limitations. Review CI, GitHub's CodeQL default setup and dependency review before merging. This repository uses CodeQL default setup; do not add a competing advanced CodeQL workflow unless default setup is first disabled in repository settings.

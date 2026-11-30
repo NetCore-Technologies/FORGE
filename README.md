@@ -37,6 +37,7 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | `forge init` | Creates `.forge/config.json`, a default-deny policy and local JSONL event log. | Available in source |
 | `forge doctor` | Checks Node.js, Git, project manifests and FORGE config/policy validity. | Available in source |
 | `forge inspect .` | Audits open-source repository readiness without executing project scripts or making network calls. | Available in source |
+| `forge gui` | Starts the read-only local Control Center on loopback with project health, policy metadata and local activity. | Available in source |
 | `forge verify .` | Runs discovered `lint`, `typecheck`, `test` and `build` scripts in npm, pnpm, Yarn or Bun projects. | Available in source |
 | `forge guard check --tool NAME` | Evaluates a tool name against explicit allow/deny lists; deny takes precedence. | Available in source |
 | `forge hooks verify FILE` | Verifies a raw webhook payload using HMAC-SHA256 and an environment-provided secret. | Available in source |
@@ -51,12 +52,14 @@ The package metadata and npm release workflow are configured. The public npm rel
 ```bash
 git clone https://github.com/NetCore-Technologies/FORGE.git
 cd FORGE
-npm install
+npm ci
 npm link
 
 forge --help
 forge init
 forge doctor
+forge inspect .
+forge gui
 forge verify .
 ```
 
@@ -126,7 +129,7 @@ The check suite validates JavaScript syntax, website page/link consistency and C
 
 ## Architecture and direction
 
-The current CLI is the first executable foundation. The visual Control Center, webhook listener/replay, enforceable agent execution boundaries, broader language adapters and team services are planned work—not current features. See the [public roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html).
+The local Control Center is available with `forge gui`. It currently provides a read-only view of repository readiness, local policy metadata and recorded activity. It does not run commands or change project files. Webhook listener/replay, enforceable agent execution boundaries, broader language adapters and team services remain planned work—not current features. See the [public roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html).
 
 ## Security
 

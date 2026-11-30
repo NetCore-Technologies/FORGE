@@ -1,12 +1,13 @@
 # FORGE security model
 
-FORGE is a local developer-workbench CLI, not a sandbox, remote control plane or privileged daemon.
+FORGE is a local developer-workbench CLI and read-only loopback Control Center, not a sandbox, remote control plane or privileged daemon.
 
 ## Trust boundaries
 - Project scripts execute as the invoking operating-system user.
 - The policy file is evaluated by the CLI; it does not intercept or enforce tool execution.
 - Webhook payloads and signatures are untrusted input.
 - Local event history is user-editable metadata, not tamper-proof evidence.
+- The GUI binds to 127.0.0.1 only, serves fixed read-only routes and rejects non-local Host/Origin requests.
 
 ## Controls
 - Policy evaluation defaults to deny; explicit deny rules take precedence.
@@ -15,10 +16,9 @@ FORGE is a local developer-workbench CLI, not a sandbox, remote control plane or
 - Secrets are read from environment variables and are not stored in event records.
 - CI, CodeQL, dependency review and scheduled dependency audits complement manual review.
 
-## Limitations
-Webhook timestamp validation and replay protection are not implemented. Policy evaluation is not process isolation. Do not treat event history as cryptographic proof of execution.
-
-
 ## Code scanning configuration
 
-This repository uses GitHub CodeQL **default setup**. Do not run a separate advanced CodeQL init/analyze workflow alongside it: GitHub rejects SARIF analyses from advanced configurations while default setup is enabled. Keep the built-in setup active and use the repository Security → Code scanning page for results.
+This repository uses GitHub CodeQL **default setup**. Do not run a separate advanced CodeQL init/analyze workflow alongside it: GitHub rejects SARIF analyses from advanced configurations while default setup is enabled. Keep the built-in setup active and use its security overview for results.
+
+## Limitations
+Webhook timestamp validation and replay protection are not implemented. Policy evaluation is not process isolation. Do not treat event history as cryptographic proof of execution.

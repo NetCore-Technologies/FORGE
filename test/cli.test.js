@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { main } from '../src/cli.js';
+import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
 function fixture() {
   const cwd = mkdtempSync(path.join(os.tmpdir(), 'forge-test-'));
@@ -116,5 +117,58 @@ test('trace limit is validated', async () => {
   try {
     assert.equal(await main(['trace', 'list', '--limit', '0'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /between 1 and 500/);
+  } finally { f.cleanup(); }
+});
+
+test('GUI overview reports repository state without writing project files', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'gui-fixture', version: '0.2.0', scripts: { test: 'node --test' },
+    }));
+    const overview = getGuiOverview(f.cwd);
+    assert.equal(overview.project.name, 'gui-fixture');
+    assert.equal(overview.project.version, '0.2.0');
+    assert.equal(overview.policy.default, 'deny');
+    assert.equal(overview.capabilities.scriptCount, 1);
+    assert.equal(overview.activity.length, 0);
+    assert.equal(overview.readiness.pass + overview.readiness.warn, overview.readiness.total);
+  } finally { f.cleanup(); }
+});
+
+test('GUI is loopback-only and exposes only read-only routes', async () => {
+  const f = fixture();
+  const server = createGuiServer(f.cwd);
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const port = server.address().port;
+    const baseUrl = 'http://127.0.0.1:' + port;
+    const page = await fetch(baseUrl);
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /FORGE Control Center/);
+    assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);
+    const response = await fetch(baseUrl + '/api/overview');
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).project.name, path.basename(f.cwd));
+    const mutation = await fetch(baseUrl + '/api/overview', { method: 'POST' });
+    assert.equal(mutation.status, 405);
+    const badHost = await fetch(baseUrl + '/api/overview', {
+      headers: { Host: 'attacker.example:' + port },
+    });
+    assert.equal(badHost.status, 421);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    f.cleanup();
+  }
+});
+
+test('GUI command validates its port before starting a server', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['gui', '--port', 'not-a-port'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /--port must be an integer/);
   } finally { f.cleanup(); }
 });
