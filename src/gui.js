@@ -1258,7 +1258,7 @@ export function createGuiServer(projectRoot, options = {}) {
             models,
           }));
         } finally {
-          globalThis.globalThis.clearTimeout(timeout);
+          globalThis.globalThis.globalThis.clearTimeout(timeout);
         }
       } catch (cause) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
@@ -1302,7 +1302,7 @@ export function createGuiServer(projectRoot, options = {}) {
             localOnly: true,
           }));
         } finally {
-          clearTimeout(timeout);
+          globalThis.clearTimeout(timeout);
         }
       } catch (cause) {
         request.resume();

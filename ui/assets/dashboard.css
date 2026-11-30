@@ -465,3 +465,37 @@ textarea{min-height:110px;resize:vertical;font:11px/1.7 var(--mono)}
 .candidate-history-row>div:last-child{display:grid;justify-items:end;gap:5px;flex:none}
 .candidate-history-row>div:last-child small{font-size:7px}
 @media(max-width:650px){.candidate-build-status{flex-direction:column}.candidate-history-row{flex-direction:column}.candidate-history-row>div:last-child{justify-items:start}}
+
+
+/* Run-to-run execution trace comparison */
+.trace-compare-controls{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px;margin:4px 0 14px}
+.trace-compare-controls label{display:grid;gap:6px;min-width:0;color:var(--muted-2);font:8px var(--mono);letter-spacing:.08em}
+.trace-compare-controls select{width:100%;min-width:0;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-alt);color:var(--ink);font:9px var(--mono)}
+.trace-compare-controls .button{white-space:nowrap}
+.comparison-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.comparison-summary>div{display:grid;gap:5px;padding:11px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel-alt);min-width:0}
+.comparison-summary small{color:var(--muted-2);font:7px var(--mono);letter-spacing:.08em}
+.comparison-summary strong{color:var(--ink);font:650 17px var(--display);overflow-wrap:anywhere}
+.comparison-summary span{color:var(--muted);font:8px var(--mono)}
+.comparison-summary .positive{color:var(--teal)}
+.comparison-summary .negative{color:var(--danger)}
+.comparison-summary .neutral{color:var(--muted)}
+.comparison-alert,.comparison-stable{margin:9px 0;padding:10px 12px;border:1px solid var(--line);border-radius:7px;font:8px/1.6 var(--mono)}
+.comparison-alert{border-color:#e07a6a66;background:#e07a6a0b;color:#f29b8c}
+.comparison-stable{border-color:#75cdb255;background:#75cdb20b;color:var(--teal)}
+.comparison-check-groups{display:grid;gap:12px;margin-top:13px}
+.comparison-check-groups section{display:grid;gap:6px}
+.comparison-check-groups h3{margin:0;color:var(--muted-2);font:8px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.comparison-check{display:grid;grid-template-columns:68px minmax(0,1fr);gap:3px 9px;padding:8px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel-alt)}
+.comparison-check>span{grid-row:span 2;align-self:center;font:7px var(--mono);letter-spacing:.03em;color:var(--muted-2)}
+.comparison-check strong{min-width:0;color:var(--ink);font:9px var(--mono);overflow-wrap:anywhere}
+.comparison-check small{color:var(--muted-2);font:8px var(--mono)}
+.comparison-check.regression{border-color:#e07a6a55}
+.comparison-check.regression>span{color:#f29b8c}
+.comparison-check.improvement{border-color:#75cdb255}
+.comparison-check.improvement>span{color:var(--teal)}
+.comparison-check.added>span{color:var(--blue,var(--teal))}
+.comparison-check.removed>span{color:var(--amber)}
+.comparison-empty{padding:8px 9px;color:var(--muted-2);font:8px var(--mono)}
+@media(max-width:850px){.trace-compare-controls{grid-template-columns:1fr 1fr}.trace-compare-controls .button{grid-column:1/-1;justify-self:start}}
+@media(max-width:520px){.trace-compare-controls{grid-template-columns:1fr}.comparison-summary{grid-template-columns:1fr}.comparison-check{grid-template-columns:58px minmax(0,1fr)}}

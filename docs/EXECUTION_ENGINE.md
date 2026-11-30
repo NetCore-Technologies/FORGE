@@ -30,7 +30,12 @@ Inspect a trace and its evaluation:
 ~~~bash
 forge engine trace <trace-id>
 forge engine evaluate <trace-id>
+forge engine compare <baseline-trace-id> <candidate-trace-id> --json
 ~~~
+
+The comparison reports score/runtime deltas, per-check regressions and improvements, and newly added or removed checks. It exits non-zero when the candidate regresses the quality gate or any previously passing check.
+
+
 
 Check the release and APT publication gates without publishing:
 
@@ -56,6 +61,7 @@ When the local Control Center is running, the same engine exposes:
 - `GET /api/engine/plan` — inferred stages and checks.
 - `POST /api/verification-runs` — run selected checks with progress and cancellation.
 - `GET /api/traces?limit=20` and `GET /api/traces/<trace-id>` — indexed and detailed traces.
+- `GET /api/traces/compare?baseline=ID&candidate=ID` — baseline-to-candidate score, runtime and per-check regression comparison.
 - `GET /api/deployment/plan` — public release and signed APT preflight.
 - `GET /api/deployment/candidate-plan` and `GET /api/deployment/candidates` — local package gates and validated candidate history.
 - `POST /api/deployment/build` — build a local candidate after explicit confirmation.

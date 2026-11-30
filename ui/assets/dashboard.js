@@ -1165,7 +1165,8 @@
       renderCredentials();
       return;
     }
-    const form = event.currentTarget;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Credential form is unavailable.');
     const data = new FormData(form);
     const button = $('button[type="submit"]', form);
     button.disabled = true;
