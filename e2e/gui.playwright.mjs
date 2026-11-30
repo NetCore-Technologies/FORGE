@@ -171,6 +171,27 @@ try {
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');
   assert.equal(await page.locator('html').getAttribute('data-theme'), 'afternoon');
 
+  // The unified command palette searches the real route catalog and supports keyboard execution.
+  await page.locator('#command-palette-toggle').click();
+  await page.locator('#command-palette').waitFor({ state: 'visible' });
+  await page.locator('#command-palette-search').fill('roadmap');
+  await page.locator('#command-palette-results [data-command-id="roadmap"]').click();
+  await page.waitForURL('**/roadmap');
+  await page.locator('.page-heading h1').getByText('The FORGE roadmap', { exact: false }).waitFor();
+
+  await page.keyboard.press('Control+k');
+  await page.locator('#command-palette').waitFor({ state: 'visible' });
+  await page.locator('#command-palette-search').fill('model evaluation');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/evaluation');
+  await page.locator('.page-heading h1').getByText('Model evaluation lab', { exact: false }).waitFor();
+
+  await page.keyboard.press('Control+k');
+  await page.locator('#command-palette').waitFor({ state: 'visible' });
+  await page.locator('#command-palette-search').fill('refresh current');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/evaluation');
+
   // Each product area is a distinct browser route, not an anchor lower on one page.
   const routes = [
     ['/readiness', 'Readiness overview'],

@@ -7,6 +7,11 @@
   const appShell = $('#app-shell');
   const pageContent = $('#page-content');
   const toast = $('#toast');
+  const commandPalette = $('#command-palette');
+  const commandPaletteSearch = $('#command-palette-search');
+  const commandPaletteResults = $('#command-palette-results');
+  const commandPaletteToggle = $('#command-palette-toggle');
+  const commandPaletteClose = $('#command-palette-close');
   const state = {
     user: null,
     settings: null,
@@ -37,6 +42,8 @@
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
+    commandIndex: 0,
+    commandResults: [],
   };
 
   const pageNames = {
@@ -61,10 +68,147 @@
     settings: 'SETTINGS',
   };
 
+  const commandTitles = Object.freeze({
+    overview: 'Overview',
+    readiness: 'Readiness',
+    roadmap: 'Feature roadmap',
+    planner: 'Verify planner',
+    profiles: 'Execution profiles',
+    execution: 'Execution engine',
+    traces: 'Traces and evidence',
+    deployments: 'Deployments',
+    guardrails: 'Guardrails',
+    activity: 'Activity',
+    scripts: 'Project scripts',
+    files: 'Workspace files',
+    cli: 'CLI commands',
+    python: 'Python SDK',
+    assistant: 'AI assistant',
+    evaluation: 'Model evaluation',
+    installations: 'Installations',
+    credentials: 'Credentials',
+    settings: 'Settings and account',
+  });
+  const commandDescriptions = Object.freeze({
+    overview: 'Workspace health, recent runs and useful next steps',
+    readiness: 'Check project readiness and release gates',
+    roadmap: 'Search the canonical 1,000-feature product roadmap',
+    planner: 'Review checks and approval requirements before running',
+    profiles: 'Save, compare and run reusable verification profiles',
+    execution: 'Inspect and control verification runs',
+    traces: 'Review execution traces and evidence',
+    deployments: 'Inspect protected deployment readiness',
+    guardrails: 'Review policy rules and execution boundaries',
+    activity: 'Inspect recent workspace and policy activity',
+    scripts: 'Browse and confirm project scripts',
+    files: 'Inspect and edit workspace files',
+    cli: 'Browse FORGE CLI commands',
+    python: 'Explore the local Python SDK',
+    assistant: 'Draft local AI-assisted verification plans',
+    evaluation: 'Evaluate local models against quality gates',
+    installations: 'Inspect local tool and integration status',
+    credentials: 'Manage encrypted local credentials',
+    settings: 'Manage account, theme and workspace preferences',
+  });
+  const commandKeywords = Object.freeze({
+    overview: 'home dashboard status health summary',
+    readiness: 'quality checks release preflight',
+    roadmap: 'features backlog milestones progress',
+    planner: 'verification checks plan approve',
+    profiles: 'saved checks packs reusable',
+    execution: 'run process cancel queue',
+    traces: 'history evidence logs compare',
+    deployments: 'release publish deployment',
+    guardrails: 'security policy allow deny rules',
+    activity: 'audit events history',
+    scripts: 'npm package commands',
+    files: 'editor explorer workspace directory',
+    cli: 'terminal command line usage',
+    python: 'sdk library client integration',
+    assistant: 'ollama local inference ai',
+    evaluation: 'benchmark model accuracy quality',
+    installations: 'tools dependencies health',
+    credentials: 'secrets vault tokens passwords',
+    settings: 'preferences profile password appearance',
+  });
+  const commandCatalog = Object.freeze([
+    ...Object.keys(pageNames).map((route) => Object.freeze({
+      id: route,
+      title: 'Open ' + commandTitles[route],
+      description: commandDescriptions[route],
+      category: route === 'overview' || route === 'readiness' || route === 'roadmap'
+        || route === 'planner' || route === 'profiles' || route === 'execution'
+        || route === 'traces' || route === 'deployments' ? 'WORKSPACE' : 'OPERATIONS',
+      keywords: commandKeywords[route],
+      route,
+    })),
+    Object.freeze({
+      id: 'refresh',
+      title: 'Refresh current page',
+      description: 'Reload the current page data from the local Control Center',
+      category: 'ACTION',
+      keywords: 'reload update sync retry',
+      action: 'refresh',
+    }),
+  ]);
+
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[character]);
+  }
+
+  function updateCommandPalette() {
+    const terms = commandPaletteSearch.value.trim().toLocaleLowerCase().split(/\\s+/).filter(Boolean);
+    state.commandResults = commandCatalog.filter((command) => {
+      const searchable = [command.title, command.description, command.category, command.keywords]
+        .join(' ').toLocaleLowerCase();
+      return terms.every((term) => searchable.includes(term));
+    });
+    state.commandIndex = Math.min(state.commandIndex, Math.max(0, state.commandResults.length - 1));
+    if (!state.commandResults.length) {
+      commandPaletteResults.innerHTML = '<p class="command-palette-empty" role="status">No matching pages or actions. Try another search.</p>';
+      commandPaletteSearch.removeAttribute('aria-activedescendant');
+      return;
+    }
+    commandPaletteResults.innerHTML = state.commandResults.map((command, index) => (
+      '<button type="button" class="command-palette-option" role="option" id="command-option-'
+      + escapeHtml(command.id) + '" data-command-id="' + escapeHtml(command.id)
+      + '" aria-selected="' + (index === state.commandIndex ? 'true' : 'false') + '">'
+      + '<span class="command-palette-option-icon" aria-hidden="true">'
+      + (command.action === 'refresh' ? '↻' : '↗')
+      + '</span><span class="command-palette-option-copy"><strong>'
+      + escapeHtml(command.title) + '</strong><small>'
+      + escapeHtml(command.description) + '</small></span><span class="command-palette-category">'
+      + escapeHtml(command.category) + '</span></button>'
+    )).join('');
+    commandPaletteSearch.setAttribute(
+      'aria-activedescendant',
+      'command-option-' + state.commandResults[state.commandIndex].id,
+    );
+  }
+
+  function openCommandPalette() {
+    if (appShell.hidden || !state.user || commandPalette.open || $('#dialog-root').firstChild) return;
+    state.commandIndex = 0;
+    commandPaletteSearch.value = '';
+    updateCommandPalette();
+    commandPalette.showModal();
+    commandPaletteSearch.focus();
+  }
+
+  function closeCommandPalette() {
+    if (commandPalette.open) commandPalette.close();
+  }
+
+  function executePaletteCommand(commandId) {
+    const command = commandCatalog.find((item) => item.id === commandId);
+    if (!command) return;
+    closeCommandPalette();
+    if (command.route) navigate(command.route);
+    else if (command.action === 'refresh') {
+      refreshPage().catch((error) => notify(error.message, 'error'));
+    }
   }
 
   function notify(message, kind = 'success') {
@@ -2383,6 +2527,27 @@
   });
 
   document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLocaleLowerCase() === 'k') {
+      event.preventDefault();
+      if (commandPalette.open) closeCommandPalette();
+      else openCommandPalette();
+      return;
+    }
+    if (commandPalette.open) {
+      if (event.key === 'ArrowDown' && state.commandResults.length) {
+        event.preventDefault();
+        state.commandIndex = (state.commandIndex + 1) % state.commandResults.length;
+        updateCommandPalette();
+      } else if (event.key === 'ArrowUp' && state.commandResults.length) {
+        event.preventDefault();
+        state.commandIndex = (state.commandIndex - 1 + state.commandResults.length) % state.commandResults.length;
+        updateCommandPalette();
+      } else if (event.key === 'Enter' && state.commandResults.length) {
+        event.preventDefault();
+        executePaletteCommand(state.commandResults[state.commandIndex].id);
+      }
+      return;
+    }
     if (event.key === 'Escape' && $('#dialog-root').firstChild) closeWorkspaceBrowser();
     if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
   });
@@ -2427,6 +2592,19 @@
   $('#login-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', signOut);
   $('#refresh-page').addEventListener('click', refreshPage);
+  commandPaletteToggle.addEventListener('click', openCommandPalette);
+  commandPaletteClose.addEventListener('click', closeCommandPalette);
+  commandPaletteSearch.addEventListener('input', () => {
+    state.commandIndex = 0;
+    updateCommandPalette();
+  });
+  commandPaletteResults.addEventListener('click', (event) => {
+    const result = event.target.closest('[data-command-id]');
+    if (result) executePaletteCommand(result.dataset.commandId);
+  });
+  commandPalette.addEventListener('click', (event) => {
+    if (event.target === commandPalette) closeCommandPalette();
+  });
   $('#theme-toggle').addEventListener('click', async () => {
     if (!state.settings) return;
     const cycle = ['morning', 'afternoon', 'evening'];
