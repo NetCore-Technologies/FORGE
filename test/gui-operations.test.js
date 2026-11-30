@@ -319,3 +319,77 @@ test('authenticated owner profile updates persist and refresh the active browser
     f.cleanup();
   }
 });
+test('credential HTTP endpoints require authentication and re-authenticate every vault operation', async () => {
+  const f = fixture();
+  try {
+    await withServer(f.root, async ({ origin, request }) => {
+      const anonymous = await fetch(origin + '/api/credentials/list', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: 'forge-operations-password-strong' }),
+      });
+      assert.equal(anonymous.status, 401);
+
+      const wrongPassword = await request(origin + '/api/credentials/list', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: 'not-the-owner-password' }),
+      });
+      assert.equal(wrongPassword.status, 400);
+      assert.match((await wrongPassword.json()).error, /Owner password is incorrect/);
+
+      const created = await request(origin + '/api/credentials', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: 'forge-operations-password-strong',
+          label: 'Deployment signing token',
+          username: 'release-bot',
+          secret: 'private-integration-secret-value',
+          notes: 'Used by local release automation',
+        }),
+      });
+      assert.equal(created.status, 201);
+      const item = (await created.json()).credential;
+      assert.equal(item.label, 'Deployment signing token');
+      assert.equal(Object.hasOwn(item, 'secret'), false);
+
+      const file = readFileSync(path.join(f.root, '.forge-auth-test', 'credentials.enc.json'), 'utf8');
+      assert.match(file, /aes-256-gcm/);
+      assert.equal(file.includes('private-integration-secret-value'), false);
+      assert.equal(file.includes('Used by local release automation'), false);
+
+      const list = await request(origin + '/api/credentials/list', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: 'forge-operations-password-strong' }),
+      });
+      assert.equal(list.status, 200);
+      assert.equal((await list.json()).credentials.length, 1);
+
+      const reveal = await request(origin + '/api/credentials/reveal', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: 'forge-operations-password-strong',
+          id: item.id,
+        }),
+      });
+      assert.equal(reveal.status, 200);
+      assert.equal((await reveal.json()).credential.secret, 'private-integration-secret-value');
+
+      const deleted = await request(origin + '/api/credentials/delete', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: 'forge-operations-password-strong',
+          id: item.id,
+        }),
+      });
+      assert.deepEqual(await deleted.json(), { deleted: true, id: item.id });
+    });
+  } finally {
+    f.cleanup();
+  }
+});
+

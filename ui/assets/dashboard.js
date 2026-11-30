@@ -21,6 +21,7 @@
     vaultEntries: [],
     vaultError: null,
     revealedCredential: null,
+    vaultLockTimer: null,
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
@@ -939,10 +940,22 @@
   }
 
   function clearCredentialVaultMemory() {
+    window.clearTimeout(state.vaultLockTimer);
+    state.vaultLockTimer = null;
     state.vaultPassword = null;
     state.vaultEntries = [];
     state.vaultError = null;
     state.revealedCredential = null;
+  }
+
+  function scheduleCredentialVaultLock() {
+    window.clearTimeout(state.vaultLockTimer);
+    state.vaultLockTimer = window.setTimeout(() => {
+      if (routeName() !== 'credentials' || !state.vaultPassword) return;
+      clearCredentialVaultMemory();
+      renderCredentials();
+      notify('Credential vault auto-locked after five minutes.');
+    }, 5 * 60 * 1000);
   }
 
   async function renderCredentials() {
@@ -984,6 +997,7 @@
       state.vaultEntries = result.credentials || [];
       state.vaultError = null;
       state.revealedCredential = null;
+      scheduleCredentialVaultLock();
       renderCredentials();
       notify('Credential vault unlocked.');
     } catch (error) {
@@ -1028,6 +1042,7 @@
       });
       form.reset();
       notify('Credential encrypted and saved.');
+      scheduleCredentialVaultLock();
       await refreshCredentialEntries();
     } catch (error) {
       notify(error.message, 'error');
@@ -1043,6 +1058,7 @@
       body: { currentPassword: state.vaultPassword, id },
     });
     state.revealedCredential = result.credential;
+    scheduleCredentialVaultLock();
     renderCredentials();
   }
 
@@ -1054,6 +1070,7 @@
       body: { currentPassword: state.vaultPassword, id },
     });
     notify('Credential deleted.');
+    scheduleCredentialVaultLock();
     await refreshCredentialEntries();
   }
 
@@ -1331,6 +1348,7 @@
   });
 
   window.addEventListener('popstate', () => {
+    if (routeName() !== 'credentials') clearCredentialVaultMemory();
     if (routeName() !== 'files' && state.fileExplorer?.dirty
       && !window.confirm('Leave the file editor and discard your unsaved draft?')) {
       history.pushState({}, '', '/files');

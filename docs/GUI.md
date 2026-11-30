@@ -38,6 +38,7 @@ The application has separate routes for:
 - Local Ollama assistant.
 - Installation and APT release-gate status.
 - Account and workspace settings.
+- Encrypted credentials vault with owner-password re-authentication, reveal and deletion.
 
 ## Execution capabilities
 
@@ -56,6 +57,10 @@ A draft must be reviewed in the diff panel before saving. The save request inclu
 ## Local AI
 
 When Ollama is available at `127.0.0.1:11434`, the assistant can answer prompts and review the currently selected safe text file. Requests are sent only to the local Ollama endpoint. The model's response is advisory; FORGE never applies model output or executes commands automatically.
+
+## Encrypted credentials
+
+The Credentials page stores metadata and secrets in a user-only file encrypted with AES-256-GCM. Its key is derived from the local owner password with scrypt. Unlock, add, reveal and delete operations require the owner password again. The vault locks when you navigate away, sign out or close the page; it never stores the password in local storage. Password changes re-encrypt the entries. The CLI and Python SDK can also access the same vault.
 
 ## Deployment and APT
 

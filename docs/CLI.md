@@ -27,6 +27,9 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge files read PATH` | Read a bounded UTF-8 project text file |
 | `forge files preview PATH --content-file FILE` | Preview a proposed file edit without changing the project |
 | `forge files write PATH --content-file FILE --expected-sha HASH --apply` | Save a reviewed edit after a content hash check and explicit approval |
+| `forge credentials list` | List local encrypted credential metadata after a hidden owner-password prompt |
+| `forge credentials add LABEL` | Add an encrypted credential using hidden password and secret prompts |
+| `forge credentials reveal ID` / `delete ID` | Reveal or remove one vault entry after re-authentication |
 | `forge gui [directory] [--port N]` | Start the authenticated local multi-page Control Center |
 | `forge verify [directory] [--profile quick|standard|release] [--junit FILE] [--json]` | Run language-aware project checks that exist |
 | `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
@@ -56,6 +59,21 @@ forge doctor
 Run `forge gui` to start the local multi-page Control Center on `127.0.0.1`. The first boot creates a local owner account and selects a workspace, appearance and idle-session timeout. After sign-in, the GUI can plan and run checks, execute package scripts declared by the project after confirmation, edit local policy, browse and review project text-file edits, inspect traces and deployment gates, and optionally request advice from a local Ollama model. It does not expose a remote control plane or publish releases. Press Ctrl+C to stop it. See [GUI documentation](GUI.md) and [Control Center details](CONTROL_CENTER.md).
 
 `forge doctor` probes optional Python, Go, Rust, Java JDK, TypeScript, Ruby, PHP, C/C++, Swift, Kotlin and Docker toolchains. It recognises Maven, Gradle, TypeScript, Composer, Swift Package Manager, CMake, Make and Zig project manifests. Missing optional toolchains are reported as `missing` but do not make a valid Node.js installation fail; use the JSON result to decide which adapters are available on the current machine.
+
+## Encrypted credentials vault
+
+The local credential vault is shared by the Control Center, CLI and Python SDK. It stores entry metadata and secret values in a single user-only encrypted file outside the project. Encryption uses AES-256-GCM with a random nonce and a key derived from the owner password using scrypt. Re-enter the owner password for each operation. Changing the owner password re-encrypts the vault.
+
+CLI credential commands never accept a password or secret as an argument. They require an interactive terminal and mask typed characters. Use `--json` for metadata output, but note that `reveal` intentionally returns the secret when explicitly requested.
+
+~~~bash
+forge credentials list
+forge credentials add "GitHub deployment token" --username release-bot
+forge credentials reveal <credential-id>
+forge credentials delete <credential-id>
+~~~
+
+The add command prompts separately for the owner password and secret. Delete requires typing `DELETE`. The CLI does not automatically inject stored secrets into project scripts or release workflows.
 
 ## Workspace file operations
 
