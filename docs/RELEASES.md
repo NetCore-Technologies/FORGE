@@ -31,6 +31,24 @@ npm sbom --sbom-format spdx > dist/forge.spdx.json
 npm run verify:artifacts -- dist
 ```
 
+
+## Cross-platform package archive verification
+
+The cross-platform-archive CI job builds the npm package archive independently on Linux, macOS and Windows. Each runner checks the gzip/tar structure without extracting files, validates POSIX checksums and package identity, and compares every archived file with the npm pack dry-run JSON manifest produced on that runner.
+
+The verifier rejects path traversal, absolute or drive-qualified paths, backslash separators, Unicode-normalization ambiguity, Windows-reserved names, case-colliding files, file/directory conflicts, links, special tar members, malformed PAX metadata, truncated data and unexpected archive contents. It accepts portable POSIX ustar entries and bounded local PAX path overrides. No archive member is extracted or written to the workspace.
+
+Run the same check locally:
+
+\`\`\`bash
+mkdir -p .forge-cross-platform-archive
+npm pack --ignore-scripts --pack-destination .forge-cross-platform-archive
+npm run verify:archive -- .forge-cross-platform-archive
+node --test test/cross-platform-archive.test.js
+\`\`\`
+
+The archive verifier is a packaging integrity check, not a malware scanner or proof that application code behaves identically on every operating system. Runtime compatibility evidence remains in COMPATIBILITY.md.
+
 ## One-time npm setup
 
 1. Create or join the npm organisation that owns the `@netcore-technologies` scope. A GitHub organisation does not automatically create an npm organisation.
@@ -339,3 +357,8 @@ npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer 
 ```
 
 Do not copy sample dates or signer fingerprints from tests into the production registry. The checked-in registry initially contains no release records because there are no independently approved support commitments to publish. `npm run check` verifies the generated page and ensures npm, GitHub Release and versioned container workflows all enforce the same gate before publication.
+
+
+## Platform compatibility contract
+
+The machine-readable platform contract is maintained in `support/compatibility.json` and rendered into [`docs/COMPATIBILITY.md`](COMPATIBILITY.md). It records the package Node.js engine range, actual CI-tested runtime majors, OS-specific installer evidence, Debian candidate status, OCI architectures and publisher tooling prerequisites. The `npm run check` gate cross-checks this contract against `package.json`, both source installers, CI and packaging workflows, the Dockerfile, OCI publication workflow and release documentation. Update the contract and regenerate its public page whenever one of those implementation details changes; do not upgrade the documented support level until the corresponding CI coverage exists.

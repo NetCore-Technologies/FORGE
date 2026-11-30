@@ -201,3 +201,8 @@ The `npm` and `release` workflows validate reviewer/self-review protections and 
 The gated npm and GitHub Release jobs also inspect the current workflow run's reviewer-approval history and require an approved reviewer distinct from the release-tag pusher before publication.
 
 Release publication uses two separate protected GitHub Environment approvals and requires two different reviewer IDs before any package or GitHub Release artifact can be published.
+
+
+## Compatibility
+
+See the [platform and runtime compatibility matrix](docs/COMPATIBILITY.md) for verified Node.js versions, operating-system evidence, container architectures and current distribution availability. The matrix distinguishes automated runtime testing from documented-but-not-verified installer support and review-only package candidates.

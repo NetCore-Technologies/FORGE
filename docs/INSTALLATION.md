@@ -1,6 +1,6 @@
 # Installing FORGE
 
-FORGE currently supports development-source installation on Unix-like systems and Windows. These installers clone the latest/development branch and install the current development build; they do not install a stable or versioned release. Node.js 22.14.0 or later is required.
+FORGE currently supports development-source installation on Unix-like systems and Windows. These installers clone the latest/development branch and install the current development build; they do not install a stable or versioned release. Node.js 22.14.0 or later is required. See the [platform and runtime compatibility matrix](COMPATIBILITY.md) for tested versions, installer evidence and currently available distributions.
 
 ## Linux and macOS
 
