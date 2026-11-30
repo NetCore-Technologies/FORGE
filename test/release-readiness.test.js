@@ -54,6 +54,13 @@ test('release preflight accepts matching package metadata and runtime files', ()
   assert.deepEqual(report.errors, []);
 });
 
+test('release preflight rejects shipping raw GUI source alongside the production bundle', () => {
+  const candidate = manifest();
+  candidate.files = [...candidate.files, 'ui/'];
+  const errors = inspectReleaseMetadata({ manifest: candidate, lockfile: lockfile() });
+  assert.ok(errors.some((message) => message.includes('raw ui/ source tree')));
+});
+
 test('release preflight rejects manifest and lockfile drift', () => {
   const lock = lockfile();
   lock.version = '0.1.1';
