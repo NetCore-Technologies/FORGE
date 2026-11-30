@@ -56,7 +56,8 @@
     "link:cli": "node scripts/link-cli.js",
     "engine:plan": "node bin/forge.js engine plan",
     "engine:run": "node bin/forge.js engine run",
-    "engine:package": "node bin/forge.js engine package --confirm"
+    "engine:package": "node bin/forge.js engine package --confirm",
+    "check:sbom": "node scripts/check-sbom-vulnerabilities.js"
   },
   "keywords": [
     "developer-tools",

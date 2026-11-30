@@ -6,6 +6,7 @@ from unittest.mock import Mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "python"))
 
 from forge_sdk import ForgeClient
+from forge_sdk.cli import build_parser
 
 
 class ForgeClientTests(unittest.TestCase):
@@ -286,6 +287,87 @@ class ForgeClientTests(unittest.TestCase):
             expected_sha256="a" * 64,
         )["diff"])
         self.assertEqual(client._request.call_count, 3)
+
+
+    def test_profile_update_and_password_rotation_share_authenticated_api(self):
+        client = ForgeClient()
+        client._request = Mock(side_effect=[
+            {"user": {"username": "forge-owner", "displayName": "Build Owner"}},
+            {"passwordChanged": True, "signInRequired": True},
+        ])
+        self.assertEqual(client.update_profile("Build Owner")["displayName"], "Build Owner")
+        result = client.change_password(
+            "old-owner-password",
+            "new-owner-password-strong",
+            confirm_password="new-owner-password-strong",
+        )
+        self.assertTrue(result["signInRequired"])
+        calls = client._request.call_args_list
+        self.assertEqual(calls[0].args[0], "/api/auth/profile")
+        self.assertEqual(calls[0].kwargs["method"], "PUT")
+        self.assertEqual(calls[0].kwargs["payload"], {"displayName": "Build Owner"})
+        self.assertEqual(calls[1].args[0], "/api/auth/password")
+        self.assertEqual(calls[1].kwargs["payload"], {
+            "currentPassword": "old-owner-password",
+            "newPassword": "new-owner-password-strong",
+            "confirmPassword": "new-owner-password-strong",
+        })
+        self.assertEqual(len(client.cookie_jar), 0)
+
+    def test_password_rotation_validates_confirmation_before_network_calls(self):
+        client = ForgeClient()
+        client._request = Mock()
+        with self.assertRaisesRegex(ValueError, "12–256"):
+            client.change_password("old", "short")
+        with self.assertRaisesRegex(ValueError, "match"):
+            client.change_password("old", "a-new-password-that-is-long", confirm_password="different")
+        client._request.assert_not_called()
+
+    def test_policy_evaluation_and_mutation_use_validated_local_api_routes(self):
+        client = ForgeClient()
+        client._request = Mock(side_effect=[
+            {"tool": "filesystem.read", "allowed": False},
+            {"default": "deny", "allow": ["filesystem.read"], "deny": []},
+        ])
+        decision = client.evaluate_policy("filesystem.read")
+        self.assertFalse(decision["allowed"])
+        policy = client.update_policy_rule("allow", "add", "FILESYSTEM.READ")
+        self.assertEqual(policy["allow"], ["filesystem.read"])
+        calls = client._request.call_args_list
+        self.assertEqual(calls[0].args[0], "/api/policy/evaluate?tool=filesystem.read")
+        self.assertEqual(calls[1].args[0], "/api/policy/rules")
+        self.assertEqual(calls[1].kwargs["payload"], {
+            "effect": "allow", "operation": "add", "pattern": "filesystem.read",
+        })
+
+    def test_policy_mutation_and_profile_validate_without_network_calls(self):
+        client = ForgeClient()
+        client._request = Mock()
+        for args in (
+            ("invalid", "add", "x"),
+            ("allow", "execute", "x"),
+            ("deny", "remove", ""),
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    client.update_policy_rule(*args)
+        with self.assertRaises(ValueError):
+            client.evaluate_policy("x" * 129)
+        with self.assertRaises(ValueError):
+            client.update_profile("")
+        client._request.assert_not_called()
+
+    def test_python_cli_exposes_matching_control_plane_commands(self):
+        parser = build_parser()
+        parsed = parser.parse_args(["compare-traces", "baseline", "candidate", "--max-regressions", "2"])
+        self.assertEqual(parsed.command, "compare-traces")
+        self.assertEqual(parsed.max_regressions, 2)
+        parsed = parser.parse_args(["policy-rule", "deny", "add", "shell.exec", "--yes"])
+        self.assertEqual(parsed.effect, "deny")
+        self.assertTrue(parsed.yes)
+        parsed = parser.parse_args(["candidate-build", "--no-debian", "--yes"])
+        self.assertEqual(parsed.command, "candidate-build")
+        self.assertTrue(parsed.no_debian)
 
 
 if __name__ == "__main__":

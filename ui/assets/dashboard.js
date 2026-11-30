@@ -160,6 +160,9 @@
 
   function showAuth(setupRequired, message = '') {
     window.clearTimeout(state.runTimer);
+    state.runTimer = null;
+    state.activeRunId = null;
+    state.currentRun = null;
     clearCredentialVaultMemory();
     appShell.hidden = true;
     authShell.hidden = false;
@@ -979,7 +982,7 @@
       + '<section class="content-grid"><div class="stack">'
       + panel('Install from this checkout', 'PYTHON PACKAGE', commandBox('python -m pip install -e ./python') + '<p class="panel-copy">No requests dependency is required. The SDK uses Python standard-library HTTP and cookie handling.</p>')
       + panel('Connect and run', 'PYTHON EXAMPLE', '<pre class="code-sample">from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login("forge-owner", "your-password")\n\nplan = client.plan(profile="standard")\nprint(plan["checks"])\n\nrun = client.run_verification(profile="standard")\nprint(run["traceId"])\n\ntrace = client.trace(run["traceId"])\nprint(trace["evaluation"])\nclient.logout()</pre><button class="button button-secondary button-small" data-action="copy" data-copy="from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login(&quot;forge-owner&quot;, &quot;your-password&quot;)\nplan = client.plan(profile=&quot;standard&quot;)\nrun = client.run_verification(profile=&quot;standard&quot;)\nprint(client.trace(run[&quot;traceId&quot;]))">COPY EXAMPLE</button>')
-      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing and event inspection','Deployment preflight and settings','Local Ollama assistant endpoint'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
+      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing, inspection and regression comparison','Deployment preflight and local release-candidate build/verification','Owner profile and password rotation','Settings and time-based appearance preferences','Local allow/deny policy evaluation and rule management','Local Ollama assistant endpoint and prompt calls'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
       + panel('Security model', 'PYTHON CLIENT', '<p class="panel-copy">The SDK accepts a loopback Control Center URL only. Do not put passwords into source files. Read credentials from a prompt or a secure secret manager, and call <code>logout()</code> when finished.</p>') + '</div></section>';
   }
 

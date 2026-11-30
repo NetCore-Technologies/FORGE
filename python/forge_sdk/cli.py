@@ -48,6 +48,39 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("scripts", help="List the package scripts available in the workspace")
     script = commands.add_parser("run-script", help="Run a declared project script after explicit confirmation")
     script.add_argument("name")
+    compare = commands.add_parser("compare-traces", help="Compare two execution traces against regression budgets")
+    compare.add_argument("baseline")
+    compare.add_argument("candidate")
+    compare.add_argument("--max-regressions", type=int, default=0)
+    compare.add_argument("--max-score-drop", type=int, default=0)
+    compare.add_argument("--max-runtime-increase-percent", type=int, default=100)
+    policy_check = commands.add_parser("policy-evaluate", help="Evaluate a tool against the local policy")
+    policy_check.add_argument("tool")
+    policy_rule = commands.add_parser("policy-rule", help="Add or remove a local allow/deny rule")
+    policy_rule.add_argument("effect", choices=("allow", "deny"))
+    policy_rule.add_argument("operation", choices=("add", "remove"))
+    policy_rule.add_argument("pattern")
+    policy_rule.add_argument("--yes", action="store_true", help="Confirm the policy change without prompting")
+    profile = commands.add_parser("profile", help="Update the local owner display name")
+    profile.add_argument("--display-name", required=True)
+    commands.add_parser("password", help="Change the local owner password and revoke active sessions")
+    settings = commands.add_parser("settings", help="Show or update Control Center settings")
+    settings.add_argument("--theme", choices=("auto", "morning", "evening"))
+    settings.add_argument("--morning-start")
+    settings.add_argument("--evening-start")
+    settings.add_argument("--session-timeout", type=int)
+    settings.add_argument("--workspace")
+    commands.add_parser("ai-status", help="Inspect the local Ollama provider")
+    ai_explain = commands.add_parser("ai-explain", help="Ask a local Ollama model for an explanation")
+    ai_explain.add_argument("--model", required=True)
+    ai_explain.add_argument("--prompt", help="Prompt text (defaults to stdin)")
+    commands.add_parser("candidate-plan", help="Review local release-candidate build gates")
+    commands.add_parser("candidates", help="List local unsigned release candidates")
+    candidate_verify = commands.add_parser("candidate-verify", help="Verify a local candidate by ID")
+    candidate_verify.add_argument("candidate_id")
+    candidate_build = commands.add_parser("candidate-build", help="Build a local unsigned release candidate")
+    candidate_build.add_argument("--no-debian", action="store_true")
+    candidate_build.add_argument("--yes", action="store_true", help="Confirm the local build without prompting")
     commands.add_parser("logout", help="End the saved local session")
     return parser
 
@@ -90,6 +123,63 @@ def main(argv: list[str] | None = None) -> int:
                 print("Cancelled.")
                 return 0
             output(client.run_script(args.name, confirmed=True))
+        elif args.command == "compare-traces":
+            output(client.compare_traces(
+                args.baseline,
+                args.candidate,
+                max_regressions=args.max_regressions,
+                max_score_drop=args.max_score_drop,
+                max_runtime_increase_percent=args.max_runtime_increase_percent,
+            ))
+        elif args.command == "policy-evaluate":
+            output(client.evaluate_policy(args.tool))
+        elif args.command == "policy-rule":
+            print(f"{args.operation.upper()} {args.effect} rule: {args.pattern}")
+            approval = "yes" if args.yes else input("Apply this policy change? [y/N] ").strip().lower()
+            if approval not in ("y", "yes"):
+                print("Cancelled.")
+                return 0
+            output(client.update_policy_rule(args.effect, args.operation, args.pattern))
+        elif args.command == "profile":
+            output(client.update_profile(args.display_name))
+        elif args.command == "password":
+            current = getpass.getpass("Current password: ")
+            new = getpass.getpass("New password (12+ characters): ")
+            confirm = getpass.getpass("Confirm new password: ")
+            output(client.change_password(current, new, confirm_password=confirm))
+        elif args.command == "settings":
+            changes = {
+                key: value for key, value in {
+                    "theme": args.theme,
+                    "morningStart": args.morning_start,
+                    "eveningStart": args.evening_start,
+                    "sessionTimeoutMinutes": args.session_timeout,
+                    "workspacePath": args.workspace,
+                }.items() if value is not None
+            }
+            output(client.update_settings(**changes) if changes else client.settings())
+        elif args.command == "ai-status":
+            output(client.ai_status())
+        elif args.command == "ai-explain":
+            prompt = args.prompt if args.prompt is not None else sys.stdin.read()
+            if not prompt.strip():
+                raise ForgeError("Provide a prompt with --prompt or standard input.")
+            output({"model": args.model, "provider": "ollama", "localOnly": True,
+                    "response": client.ai_explain(args.model, prompt)})
+        elif args.command == "candidate-plan":
+            output(client.release_candidate_plan())
+        elif args.command == "candidates":
+            output(client.release_candidates())
+        elif args.command == "candidate-verify":
+            output(client.verify_release_candidate(args.candidate_id))
+        elif args.command == "candidate-build":
+            approval = "yes" if args.yes else input(
+                "Build a local unsigned candidate only (no release or publication)? [y/N] "
+            ).strip().lower()
+            if approval not in ("y", "yes"):
+                print("Cancelled.")
+                return 0
+            output(client.build_release_candidate(confirmed=True, include_debian=not args.no_debian))
         elif args.command == "logout":
             output(client.logout())
         return 0

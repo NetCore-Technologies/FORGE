@@ -40,12 +40,12 @@ client.logout()
 
 - `setup(...)` creates the first local owner account when the Control Center has not yet been configured.
 - `login(...)` and `logout()` manage the loopback session.
-- `overview()`, `settings()` and `update_settings(...)` expose local workspace state.
+- `overview()`, `settings()` and `update_settings(...)` expose local workspace state. `update_profile(...)` changes the owner display name and `change_password(...)` rotates the password, re-encrypts the vault and clears the revoked client session. `evaluate_policy(...)` and `update_policy_rule(...)` evaluate and update local allow/deny rules.
 - `plan(...)`, `run_verification(...)`, `runs()`, `traces()`, `trace(...)` and `compare_traces(baseline, candidate)` expose the engine. Trace comparisons report quality/runtime deltas and check-level regressions and improvements; pass `max_regressions`, `max_score_drop` and `max_runtime_increase_percent` to configure the gate budgets.
 - `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
 - `deployment_plan()` inspects protected release readiness without publishing.
 - `release_candidate_plan()`, `release_candidates()`, `build_release_candidate(confirmed=True)` and `verify_release_candidate(candidate_id)` plan, list, build and verify unsigned local package candidates. Artifact hashes, CycloneDX SBOM and in-toto SLSA provenance are checked; explicit confirmation is required and no public release or APT publication occurs.
 - `credentials(current_password)`, `save_credential(...)`, `reveal_credential(...)` and `delete_credential(...)` manage the encrypted local vault. Each operation re-authenticates with the owner password; revealed secrets are returned only on request.
-- `ai_status()` and `ai_explain(...)` call only a local Ollama instance at 127.0.0.1.
+- `ai_status()` and `ai_explain(...)` call only a local Ollama instance at 127.0.0.1. The Python CLI also exposes `forge-sdk ai-status` and `forge-sdk ai-explain`; both stay on loopback. `forge-sdk compare-traces` applies explicit regression budgets, while `candidate-plan`, `candidates`, `candidate-verify` and the confirmation-gated `candidate-build` operate on local unsigned candidates only. Policy mutations prompt for approval unless `--yes` is provided.
 
 The SDK accepts only an HTTP loopback URL. It does not accept hosted endpoints or send project data to a remote service. Use password prompts or a secure secret manager; never put passwords in source files. The optional CLI cookie jar is written with user-only permissions.
