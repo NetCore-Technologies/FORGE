@@ -17,14 +17,19 @@ async function existingTraceIds(page) {
 }
 
 async function waitForAdditionalPassedTrace(page, previousIds) {
-  await page.waitForFunction(async (knownIds) => {
+  const traceHandle = await page.waitForFunction(async (knownIds) => {
     const response = await fetch('/api/traces?limit=100', { cache: 'no-store' });
     if (!response.ok) return false;
     const payload = await response.json();
-    return (payload.traces || []).some((trace) => (
-      !knownIds.includes(trace.traceId) && trace.status === 'passed'
+    const completed = (payload.traces || []).find((trace) => (
+      !knownIds.includes(trace.traceId)
+      && trace.status === 'passed'
+      && typeof trace.completedAt === 'string'
+      && Number.isFinite(trace.score)
     ));
+    return completed?.traceId || false;
   }, previousIds, { timeout: 30000 });
+  return traceHandle.jsonValue();
 }
 
 const authDirectory = path.join(project, '.forge-control-center-auth');
@@ -251,7 +256,8 @@ try {
   const tracesBeforeFirstPlannerRun = await existingTraceIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
-  await waitForAdditionalPassedTrace(page, tracesBeforeFirstPlannerRun);
+  const firstPlannerTraceId = await waitForAdditionalPassedTrace(page, tracesBeforeFirstPlannerRun);
+  assert.match(firstPlannerTraceId, /^[0-9a-f-]{36}$/i);
   await page.waitForFunction(() => (
     document.querySelector('.run-overview .status-badge')?.textContent?.trim().toLowerCase() === 'passed'
   ), null, { timeout: 20000 });
@@ -270,11 +276,15 @@ try {
   const tracesBeforeSecondPlannerRun = await existingTraceIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
-  await waitForAdditionalPassedTrace(page, tracesBeforeSecondPlannerRun);
+  const secondPlannerTraceId = await waitForAdditionalPassedTrace(page, tracesBeforeSecondPlannerRun);
+  assert.notEqual(secondPlannerTraceId, firstPlannerTraceId);
 
   await page.locator('a[data-route="/traces"]').click();
-  await page.locator('.trace-row').first().waitFor();
-  await page.locator('.trace-row').first().click();
+  const completedTraceRow = page.locator(
+    '[data-action="open-trace"][data-id="' + secondPlannerTraceId + '"]'
+  );
+  await completedTraceRow.waitFor();
+  await completedTraceRow.click();
   await page.locator('.event-stream').waitFor();
   assert.match(await page.locator('#trace-detail').innerText(), /engine\.run\.completed/);
   await page.waitForFunction(() => (

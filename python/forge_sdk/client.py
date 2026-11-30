@@ -6,6 +6,8 @@ import http.cookiejar
 import json
 import os
 import pathlib
+import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -284,6 +286,68 @@ class ForgeClient:
                 **({"only": ",".join(only)} if only else {}),
             },
         )["run"]
+
+    def cancel_run(self, run_id: str) -> dict[str, Any]:
+        """Request cancellation of a queued or running verification task."""
+        if not isinstance(run_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            run_id,
+            re.IGNORECASE,
+        ):
+            raise ValueError("run_id must be a valid FORGE execution UUID.")
+        return self._request(
+            "/api/verification-runs/" + urllib.parse.quote(run_id, safe="-") + "/cancel",
+            method="POST",
+            payload={},
+        )["run"]
+
+    def run_status(self, run_id: str) -> dict[str, Any]:
+        """Read one queued, active or completed execution by its UUID."""
+        if not isinstance(run_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            run_id,
+            re.IGNORECASE,
+        ):
+            raise ValueError("run_id must be a valid FORGE execution UUID.")
+        return self._request(
+            "/api/verification-runs/" + urllib.parse.quote(run_id, safe="-")
+        )["run"]
+
+    def wait_for_run(
+        self,
+        run_id: str,
+        *,
+        timeout_seconds: int = 3600,
+        poll_interval: float = 0.5,
+    ) -> dict[str, Any]:
+        """Wait for a queued execution to finish; raise TimeoutError at the deadline."""
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int) or not 1 <= timeout_seconds <= 86400:
+            raise ValueError("timeout_seconds must be an integer between 1 and 86400.")
+        if isinstance(poll_interval, bool) or not isinstance(poll_interval, (int, float)) or not 0.05 <= poll_interval <= 10:
+            raise ValueError("poll_interval must be between 0.05 and 10 seconds.")
+        # Validate before entering the polling loop so invalid identifiers never reach the API.
+        if not isinstance(run_id, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            run_id,
+            re.IGNORECASE,
+        ):
+            raise ValueError("run_id must be a valid FORGE execution UUID.")
+        deadline = time.monotonic() + timeout_seconds
+        active = {"queued", "running", "cancelling"}
+        terminal = {"passed", "failed", "cancelled", "error"}
+        while True:
+            run = self.run_status(run_id)
+            if not isinstance(run, dict):
+                raise ForgeError("FORGE returned an invalid execution status.")
+            status = run.get("status")
+            if status in terminal:
+                return run
+            if status not in active:
+                raise ForgeError("FORGE returned an unknown execution state: " + str(status))
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("FORGE execution " + run_id + " did not finish before the wait deadline.")
+            time.sleep(min(float(poll_interval), remaining))
 
     def runs(self) -> list[dict[str, Any]]:
         return self._request("/api/verification-runs").get("runs", [])

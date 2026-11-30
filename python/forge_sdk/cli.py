@@ -40,6 +40,10 @@ def build_parser() -> argparse.ArgumentParser:
     run = commands.add_parser("run", help="Start a project verification run")
     run.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
     run.add_argument("--timeout", type=int, default=120)
+    run.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the execution")
+    run.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
+    cancel = commands.add_parser("cancel", help="Request cancellation of an active verification run")
+    cancel.add_argument("run_id")
     traces = commands.add_parser("traces", help="List recent execution traces")
     traces.add_argument("--limit", type=int, default=20)
     trace = commands.add_parser("trace", help="Inspect one execution trace")
@@ -49,6 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("scripts", help="List the package scripts available in the workspace")
     script = commands.add_parser("run-script", help="Run a declared project script after explicit confirmation")
     script.add_argument("name")
+    script.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the script")
+    script.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
     compare = commands.add_parser("compare-traces", help="Compare two execution traces against regression budgets")
     compare.add_argument("baseline")
     compare.add_argument("candidate")
@@ -109,7 +115,17 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "plan":
             output(client.plan(profile=args.profile))
         elif args.command == "run":
-            output(client.run_verification(profile=args.profile, timeout_seconds=args.timeout))
+            if not 1 <= args.wait_timeout <= 86400:
+                raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
+            accepted = client.run_verification(profile=args.profile, timeout_seconds=args.timeout)
+            result = accepted if args.no_wait else client.wait_for_run(
+                accepted["id"], timeout_seconds=args.wait_timeout
+            )
+            output(result)
+            if result.get("status") in ("failed", "cancelled", "error"):
+                return 1
+        elif args.command == "cancel":
+            output(client.cancel_run(args.run_id))
         elif args.command == "traces":
             output(client.traces(args.limit))
         elif args.command == "trace":
@@ -119,6 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "scripts":
             output(client.scripts())
         elif args.command == "run-script":
+            if not 1 <= args.wait_timeout <= 86400:
+                raise ForgeError("--wait-timeout must be between 1 and 86400 seconds.")
             scripts = {item["name"]: item for item in client.scripts()}
             if args.name not in scripts:
                 raise ForgeError("That script is not declared in the selected workspace.")
@@ -128,7 +146,13 @@ def main(argv: list[str] | None = None) -> int:
             if approval not in ("y", "yes"):
                 print("Cancelled.")
                 return 0
-            output(client.run_script(args.name, confirmed=True))
+            accepted = client.run_script(args.name, confirmed=True)
+            result = accepted if args.no_wait else client.wait_for_run(
+                accepted["id"], timeout_seconds=args.wait_timeout
+            )
+            output(result)
+            if result.get("status") in ("failed", "cancelled", "error"):
+                return 1
         elif args.command == "compare-traces":
             output(client.compare_traces(
                 args.baseline,
