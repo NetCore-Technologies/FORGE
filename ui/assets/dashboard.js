@@ -38,6 +38,7 @@
     readiness: 'READINESS',
     roadmap: 'FEATURE ROADMAP',
     planner: 'VERIFY PLANNER',
+    profiles: 'EXECUTION PROFILES',
     execution: 'EXECUTION ENGINE',
     traces: 'TRACES & EVIDENCE',
     deployments: 'DEPLOYMENTS',
@@ -411,6 +412,7 @@
         case 'readiness': await renderReadiness(); break;
         case 'roadmap': await renderRoadmap(); break;
         case 'planner': await renderPlanner(); break;
+        case 'profiles': await renderProfiles(); break;
         case 'execution': await renderExecution(); break;
         case 'traces': await renderTraces(); break;
         case 'deployments': await renderDeployments(); break;
@@ -615,6 +617,77 @@
       + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" ' + (!state.aiPlanDraft || draftedNames.has(check.name) ? 'checked' : '') + '><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
       + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
       + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
+  }
+
+
+  async function renderProfiles() {
+    const [saved, plan] = await Promise.all([
+      api('/api/profiles'),
+      loadPlan('standard', 120, 0),
+    ]);
+    const profiles = saved.profiles || [];
+    pageContent.innerHTML = pageHeader(
+      '03 / REUSABLE WORKFLOWS',
+      'Save the way your team verifies.',
+      'Create named, repeatable check packs from checks FORGE actually discovered in this workspace. Profiles are stored locally and shared by the GUI, CLI and Python SDK.'
+    ) + '<section class="content-grid"><div class="stack">'
+      + '<section class="panel"><div class="eyebrow">PROFILE BUILDER · ' + plan.total + ' AVAILABLE CHECKS</div><h2>Create a reusable profile</h2>'
+      + '<form id="execution-profile-form" class="settings-form"><div class="form-grid">'
+      + '<label>PROFILE NAME<input name="name" required maxlength="48" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,47}" placeholder="pre-merge"></label>'
+      + '<label>BASE CHECK PACK<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label>'
+      + '<label>TIMEOUT (SECONDS)<input name="timeoutSeconds" type="number" min="1" max="1800" value="120" required></label>'
+      + '<label>RETRIES<input name="retries" type="number" min="0" max="3" value="0" required></label>'
+      + '</div><label>DESCRIPTION<input name="description" maxlength="240" placeholder="Fast checks before opening a pull request"></label>'
+      + '<div class="form-actions"><strong class="eyebrow">CHECK SELECTION</strong><span class="muted">' + plan.total + ' discovered check(s)</span>'
+      + '<button class="button button-quiet" type="button" data-action="profile-select-all">SELECT ALL</button></div>'
+      + '<div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="profile-check" value="' + escapeHtml(check.name) + '" checked><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>'
+      + '<div class="form-actions"><span class="muted">Profiles are local to this workspace · maximum ' + saved.maximumProfiles + '</span><button class="button button-primary" type="submit">SAVE EXECUTION PROFILE ↗</button></div></form></section>'
+      + '</div><div class="stack">' + panel('Saved workflows', 'LOCAL PROFILE LIBRARY', profiles.length
+        ? '<div class="row-list">' + profiles.map((profile) => '<article class="trace-row profile-row"><div class="trace-row-main"><strong>' + escapeHtml(profile.name) + '</strong><small>' + escapeHtml(profile.description || 'No description') + '</small><small>' + escapeHtml(profile.profile.toUpperCase()) + ' · ' + profile.only.length + ' checks · ' + profile.timeoutSeconds + 's timeout · ' + profile.retries + ' retries</small><small>Updated ' + escapeHtml(formatDate(profile.updatedAt)) + '</small></div><div class="profile-actions"><button class="button button-primary" type="button" data-action="run-profile" data-name="' + escapeHtml(profile.name) + '">RUN ↗</button><button class="button button-quiet" type="button" data-action="delete-profile" data-name="' + escapeHtml(profile.name) + '">DELETE</button></div></article>').join('') + '</div>'
+        : emptyState('No saved profiles yet', 'Create a named check pack on the left. You can then run it consistently from this page, the forge CLI or Python SDK.'))
+      + panel('Shared control surface', 'ONE PROFILE · THREE INTERFACES', '<div class="info-table"><div><small>CONTROL CENTER</small><strong>Save, edit and run</strong></div><div><small>NODE CLI</small><strong>forge profiles list / run</strong></div><div><small>PYTHON SDK</small><strong>save_execution_profile()</strong></div><div><small>STORAGE</small><strong>.forge/profiles.json</strong></div></div><p class="muted">A profile contains only selected discovered check identifiers and bounded execution settings. Commands are always regenerated by FORGE; saved profiles cannot inject shell commands.</p>') + '</div></section>';
+  }
+
+  async function saveExecutionProfile(event) {
+    event.preventDefault();
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Execution profile form is unavailable.');
+    const data = new FormData(form);
+    const only = $('input[name="profile-check"]:checked', form).map((input) => input.value);
+    if (!only.length) throw new Error('Select at least one discovered check.');
+    const result = await api('/api/profiles', {
+      method: 'POST',
+      body: {
+        name: String(data.get('name') || ''),
+        description: String(data.get('description') || ''),
+        profile: String(data.get('profile') || 'standard'),
+        timeoutSeconds: Number(data.get('timeoutSeconds')),
+        retries: Number(data.get('retries')),
+        only,
+      },
+    });
+    notify('Execution profile "' + result.profile.name + '" saved.');
+    await renderProfiles();
+  }
+
+  async function runSavedProfile(name) {
+    if (!window.confirm('Run the saved "' + name + '" profile against the selected workspace? This executes its discovered project checks.')) return;
+    const result = await api('/api/verification-runs', {
+      method: 'POST',
+      body: { profileName: name },
+    });
+    state.currentRun = result.run;
+    state.activeRunId = result.run.id;
+    navigate('execution');
+    pollRun(result.run.id);
+    notify('Saved profile queued for execution.');
+  }
+
+  async function deleteSavedProfile(name) {
+    if (!window.confirm('Delete the saved execution profile "' + name + '"?')) return;
+    await api('/api/profiles/' + encodeURIComponent(name), { method: 'DELETE' });
+    notify('Execution profile deleted.');
+    await renderProfiles();
   }
 
   async function startVerification() {
@@ -1630,6 +1703,13 @@
         await refreshRoadmapResults();
       } else if (action === 'run-plan') {
         await startVerification();
+      } else if (action === 'profile-select-all') {
+        const form = $('#execution-profile-form');
+        if (form) $('input[name="profile-check"]', form).forEach((input) => { input.checked = true; });
+      } else if (action === 'run-profile') {
+        await runSavedProfile(actionElement.dataset.name);
+      } else if (action === 'delete-profile') {
+        await deleteSavedProfile(actionElement.dataset.name);
       } else if (action === 'cancel-run') {
         await api('/api/verification-runs/' + encodeURIComponent(actionElement.dataset.id) + '/cancel', { method: 'POST', body: {} });
         notify('Cancellation requested.');
@@ -1745,6 +1825,8 @@
       if (form.id === 'cli-command-form') {
         event.preventDefault();
         await executeCliCommand(form);
+      } else if (form.id === 'execution-profile-form') {
+        await saveExecutionProfile(event);
       } else if (form.id === 'planner-form') {
         event.preventDefault();
         const data = new FormData(form);
