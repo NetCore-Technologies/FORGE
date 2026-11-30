@@ -114,9 +114,11 @@ try {
   await page.locator('#run-verification').click();
   await page.waitForFunction(() => document.querySelector('#run-status')?.textContent === 'PASSED', null, { timeout: 15000 });
   assert.equal(await page.locator('#run-count').textContent(), '1/1');
-  assert.match(await page.locator('#run-checks').innerText(), /node:test/);\n  assert.match(await page.locator('#run-checks').innerText(), /PASSED/);
+  assert.match(await page.locator('#run-checks').innerText(), /node:test/);
+  assert.match(await page.locator('#run-checks').innerText(), /PASSED/);
   assert.equal(await page.locator('#cancel-verification').isDisabled(), true);
-  await page.locator('#activity-count').getByText('3 of 3 recent events').waitFor();\n  assert.equal(await page.locator('#activity-count').textContent(), '3 of 3 recent events');
+  await page.waitForFunction(() => document.querySelector('#activity-count')?.textContent === '3 of 3 recent events');
+  assert.equal(await page.locator('#activity-count').textContent(), '3 of 3 recent events');
   await page.locator('#activity-filter').selectOption('guard-decision');
   assert.equal(await page.locator('#activity-count').textContent(), '1 of 3 recent events');
   await page.locator('#activity-search').fill('network.fetch');

@@ -7,6 +7,7 @@
   let languageInventory = [];
   let latestPlan = [];
   let refreshInFlight = false;
+  let refreshPending = false;
   let activeRunId = null;
   let runPollTimer = null;
   let runPollInFlight = false;
@@ -487,7 +488,10 @@
   }
 
   async function refresh() {
-    if (refreshInFlight) return;
+    if (refreshInFlight) {
+      refreshPending = true;
+      return;
+    }
     refreshInFlight = true;
     const button = el('refresh');
     button.disabled = true;
@@ -528,6 +532,10 @@
       button.disabled = false;
       document.body.classList.remove('is-refreshing');
       refreshInFlight = false;
+      if (refreshPending) {
+        refreshPending = false;
+        window.setTimeout(() => { void refresh(); }, 0);
+      }
     }
   }
 
