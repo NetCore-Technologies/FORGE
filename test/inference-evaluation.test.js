@@ -146,3 +146,12 @@ test('model evaluation fails the gate for inference errors and rejects unsafe da
     runInference: async () => ({ response: 'ok' }),
   }), /between 1 and 50/);
 });
+
+test('local model discovery supports JSON-only injected transports used by existing tests', async () => {
+  const status = await getLocalInferenceStatus(async () => ({
+    ok: true,
+    json: async () => ({ models: [{ name: 'hf.co/example/model:latest', size: 4096 }] }),
+  }));
+  assert.equal(status.status, 'online');
+  assert.equal(status.models[0].name, 'hf.co/example/model:latest');
+});

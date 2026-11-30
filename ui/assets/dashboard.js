@@ -23,6 +23,7 @@
     traceComparison: null,
     ai: null,
     aiPlanDraft: null,
+    aiEvaluation: null,
     fileExplorer: null,
     vaultPassword: null,
     vaultEntries: [],
@@ -52,6 +53,7 @@
     cli: 'CLI COMMANDS',
     python: 'PYTHON SDK',
     assistant: 'AI ASSISTANT',
+    evaluation: 'MODEL EVALUATION',
     installations: 'INSTALLATIONS',
     credentials: 'CREDENTIALS',
     settings: 'SETTINGS',
@@ -472,6 +474,7 @@
         case 'cli': renderCli(); break;
         case 'python': renderPython(); break;
         case 'assistant': await renderAssistant(); break;
+        case 'evaluation': await renderModelEvaluation(); break;
         case 'installations': await renderInstallations(); break;
         case 'credentials': await renderCredentials(); break;
         case 'settings': await renderSettings(); break;
@@ -1462,33 +1465,20 @@
     const modelOptions = result.models.map((model) => '<option value="' + escapeHtml(model.name) + '">' + escapeHtml(model.name) + '</option>').join('');
     const online = result.status === 'online';
     const modelSelect = '<select name="model" required>' + modelOptions + '</select>';
-    const sampleCases = escapeHtml(JSON.stringify([
-      { id: 'instruction-following', prompt: 'Reply with exactly this text and nothing else: FORGE_READY', expected: 'FORGE_READY', match: 'exact' },
-      { id: 'structured-output', prompt: 'Return only this JSON object with no markdown: {"ok":true}', expected: '{"ok":true}', match: 'exact' },
-      { id: 'short-answer', prompt: 'Reply with only the number 42.', expected: '42', match: 'exact' },
-    ], null, 2));
-    pageContent.innerHTML = pageHeader('11 / LOCAL INTELLIGENCE', 'Inference & evaluation',
-      'Run private model inference, benchmark repeatable test cases and turn measured quality into a reviewable gate. All model requests stay on this machine.')
+    pageContent.innerHTML = pageHeader('11 / LOCAL INTELLIGENCE', 'Inference & assistant',
+      'Ask a local model, inspect verification failures and draft safe plans using FORGE-discovered checks. Model requests stay on this machine.')
       + '<section class="content-grid"><div class="stack">'
       + panel('Local inference provider', 'OLLAMA / LOOPBACK',
         '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama</strong><small>http://127.0.0.1:11434</small></div>' + badge(result.status, result.status.toUpperCase()) + '</div>'
-        + '<p class="panel-copy">' + escapeHtml(online ? result.models.length + ' local model(s) discovered. Requests use bounded timeouts and response limits.' : 'Ollama is not running or did not respond. Start Ollama locally and pull a model to enable inference and evaluation.') + '</p>'
+        + '<p class="panel-copy">' + escapeHtml(online ? result.models.length + ' local model(s) discovered. Inference uses bounded timeouts and response limits.' : 'Ollama is not running or did not respond. Start Ollama locally and pull a model to enable the assistant.') + '</p>'
         + (online ? '<form id="ai-form" class="settings-form"><label>LOCAL MODEL' + modelSelect + '</label><label>INFERENCE PROMPT<textarea name="prompt" rows="5" maxlength="8000" placeholder="Ask a question, inspect a failure or reason about a design…" required></textarea></label><button type="submit" class="button button-primary">RUN LOCAL INFERENCE ↗</button></form>' : commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b'))
         + '<div id="ai-response" class="ai-response" hidden></div>')
-      + panel('Model evaluation lab', 'BENCHMARK / QUALITY GATE',
-        online ? '<form id="ai-evaluation-form" class="settings-form">'
-          + '<label>LOCAL MODEL' + modelSelect + '</label>'
-          + '<div class="form-grid"><label>MINIMUM SCORE<select name="minimumScore"><option value="100" selected>100% · strict</option><option value="90">90%</option><option value="80">80%</option><option value="70">70%</option></select></label>'
-          + '<label>PARALLEL REQUESTS<select name="concurrency"><option value="1" selected>1 · sequential</option><option value="2">2 workers</option><option value="4">4 workers</option></select></label></div>'
-          + '<label>TEST CASES · JSON<textarea name="cases" rows="11" maxlength="64000" spellcheck="false" required>' + sampleCases + '</textarea></label>'
-          + '<p class="panel-copy">Each case defines an id, prompt and expected response. Choose exact, contains or starts-with matching. Results include pass rate and latency percentiles. Prompts and responses are not written to execution traces.</p>'
-          + '<button type="submit" class="button button-primary">RUN MODEL EVALUATION ↗</button></form>'
-          : '<p class="panel-copy">Connect a local Ollama instance to run a repeatable benchmark against your installed models.</p>')
-        + '<div id="ai-evaluation-response" class="ai-response" hidden></div>')
       + '</div><div class="stack">'
       + (online ? panel('Draft a verification plan', 'AI-ASSISTED · HUMAN REVIEW',
         '<form id="ai-plan-form" class="settings-form"><label>LOCAL MODEL' + modelSelect + '</label><label>VERIFICATION PROFILE<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label>WHAT SHOULD FORGE VERIFY?<textarea name="goal" rows="5" maxlength="4000" placeholder="For example: focus on Python correctness, run the fast tests and check formatting…" required></textarea></label><p class="panel-copy">Only FORGE-discovered check names and adapter types are sent to the local model. Model output cannot add commands or execute actions.</p><button type="submit" class="button button-primary">DRAFT REVIEW PLAN ↗</button></form><div id="ai-plan-response" class="ai-response" hidden></div>')
         : '')
+      + panel('Model evaluation workspace', 'BENCHMARK / QUALITY GATE',
+        '<p class="panel-copy">Run repeatable test datasets against local models, compare response correctness and review latency percentiles.</p><a class="button button-secondary button-small" href="/evaluation" data-route="/evaluation">OPEN MODEL EVALUATION ↗</a>')
       + panel('Suggested requests', 'ASSISTANT PROMPTS',
         '<div class="suggestion-list">' + [
           'Explain why the latest verification failed.',
@@ -1497,7 +1487,48 @@
           'Explain this execution trace and its quality score.',
         ].map((suggestion) => '<button type="button" class="suggestion-button" data-action="use-prompt" data-prompt="' + escapeHtml(suggestion) + '">' + escapeHtml(suggestion) + ' ↗</button>').join('') + '</div>')
       + panel('Human approval always required', 'NO SILENT EXECUTION',
-        '<p class="panel-copy">Inference and evaluation are advisory tools. FORGE does not execute model-generated commands, apply generated edits or promote releases. Every benchmark dataset is supplied by the workspace owner and every deployment remains behind the existing verification and release approval gates.</p>')
+        '<p class="panel-copy">Assistant responses are advisory. FORGE does not execute model-generated commands, apply generated edits or promote releases. Review a draft in the Planner and explicitly start verification yourself.</p>')
+      + '</div></section>';
+  }
+
+  async function renderModelEvaluation() {
+    const result = await api('/api/ai/status');
+    state.ai = result;
+    const online = result.status === 'online';
+    const modelOptions = result.models.map((model) => '<option value="' + escapeHtml(model.name) + '">' + escapeHtml(model.name) + '</option>').join('');
+    const sampleCases = escapeHtml(JSON.stringify([
+      { id: 'instruction-following', prompt: 'Reply with exactly this text and nothing else: FORGE_READY', expected: 'FORGE_READY', match: 'exact' },
+      { id: 'structured-output', prompt: 'Return only this JSON object with no markdown: {"ok":true}', expected: '{"ok":true}', match: 'exact' },
+      { id: 'short-answer', prompt: 'Reply with only the number 42.', expected: '42', match: 'exact' },
+    ], null, 2));
+    pageContent.innerHTML = pageHeader('12 / QUALITY ENGINEERING', 'Model evaluation lab',
+      'Run a reproducible local benchmark, measure response latency and apply a transparent quality threshold.',
+      '<a href="/assistant" class="button button-secondary" data-route="/assistant">OPEN INFERENCE WORKSPACE ↗</a>')
+      + '<section class="metric-grid compact">'
+      + '<article class="metric-card">' + iconBox('✳', 'teal') + '<div><small>PROVIDER</small><strong>' + (online ? 'OLLAMA' : 'OFFLINE') + '</strong></div></article>'
+      + '<article class="metric-card">' + iconBox('▤', 'green') + '<div><small>MAX TEST CASES</small><strong>50</strong></div></article>'
+      + '<article class="metric-card">' + iconBox('◷', 'amber') + '<div><small>MAX WORKERS</small><strong>4</strong></div></article>'
+      + '<article class="metric-card">' + iconBox('◈', 'blue') + '<div><small>RESULT RETENTION</small><strong>SESSION ONLY</strong></div></article>'
+      + '</section>'
+      + '<section class="content-grid"><div class="stack">'
+      + panel('Benchmark suite', 'RUN / MEASURE / REVIEW',
+        online ? '<form id="ai-evaluation-form" class="settings-form">'
+          + '<label>LOCAL MODEL<select name="model" required>' + modelOptions + '</select></label>'
+          + '<div class="form-grid"><label>MINIMUM SCORE<select name="minimumScore"><option value="100" selected>100% · strict</option><option value="90">90%</option><option value="80">80%</option><option value="70">70%</option></select></label>'
+          + '<label>PARALLEL REQUESTS<select name="concurrency"><option value="1" selected>1 · sequential</option><option value="2">2 workers</option><option value="4">4 workers</option></select></label></div>'
+          + '<label>TEST CASES · JSON<textarea name="cases" rows="14" maxlength="64000" spellcheck="false" required>' + sampleCases + '</textarea></label>'
+          + '<p class="panel-copy">Each case defines a unique id, prompt and expected response. Match modes: exact, contains or starts-with. Matching is case-insensitive unless caseSensitive is true.</p>'
+          + '<button type="submit" class="button button-primary">RUN MODEL EVALUATION ↗</button></form>'
+          : '<div class="provider-card"><div class="provider-icon">✳</div><div><strong>Ollama unavailable</strong><small>127.0.0.1:11434</small></div>' + badge('offline', 'OFFLINE') + '</div><p class="panel-copy">Start Ollama and install at least one local model to unlock the benchmark runner.</p>' + commandBox('ollama serve') + commandBox('ollama pull qwen2.5-coder:7b'))
+      + '<div id="ai-evaluation-response" class="ai-response"' + (state.aiEvaluation ? '' : ' hidden') + '>'
+      + (state.aiEvaluation ? modelEvaluationMarkup(state.aiEvaluation) : '') + '</div>')
+      + '</div><div class="stack">'
+      + panel('Scoring contract', 'DETERMINISTIC MATCHING',
+        '<div class="readiness-list"><div class="readiness-row"><span class="readiness-mark ok">1</span><div><strong>Case validation</strong><small>1–50 cases, unique IDs and bounded prompt/expected lengths</small></div></div><div class="readiness-row"><span class="readiness-mark ok">2</span><div><strong>Response comparison</strong><small>Exact, contains or starts-with matching with optional case sensitivity</small></div></div><div class="readiness-row"><span class="readiness-mark ok">3</span><div><strong>Quality threshold</strong><small>Pass percentage compared with the selected minimum score</small></div></div><div class="readiness-row"><span class="readiness-mark ok">4</span><div><strong>Latency profile</strong><small>Average, P50 and P95 response duration plus provider token telemetry</small></div></div></div>')
+      + panel('Resource and privacy limits', 'LOCAL / BOUNDED',
+        '<p class="panel-copy">The runner supports up to four concurrent requests. Each inference has a bounded timeout and response size. Test inputs and model responses remain in this browser session and are not added to FORGE execution traces or written to disk.</p>')
+      + panel('Interpret the score carefully', 'EVALUATION ≠ CERTIFICATION',
+        '<p class="panel-copy">A score measures only the cases and matching rules in your dataset. It is not a general measure of model intelligence, factuality or safety. Use representative tests and review results before treating a threshold as a release signal.</p>')
       + '</div></section>';
   }
 
@@ -1537,7 +1568,12 @@
     if (target) { target.hidden = false; target.textContent = 'Generating locally…'; }
     try {
       const result = await api('/api/ai/explain', { method: 'POST', body: { model, prompt } });
-      if (target) target.innerHTML = '<div class="eyebrow">LOCAL MODEL RESPONSE · ' + escapeHtml(result.model) + '</div><pre class="ai-output">' + escapeHtml(result.response) + '</pre><small>Generated locally · no hosted AI provider used</small>';
+      const metrics = result.metrics || {};
+      if (target) target.innerHTML = '<div class="eyebrow">LOCAL MODEL RESPONSE · ' + escapeHtml(result.model) + '</div><pre class="ai-output">' + escapeHtml(result.response) + '</pre><small>Generated locally · '
+        + (metrics.durationMs === undefined ? 'timing unavailable' : escapeHtml(metrics.durationMs + ' ms'))
+        + ' · ' + (metrics.generatedTokens === null || metrics.generatedTokens === undefined ? 'token count unavailable' : escapeHtml(metrics.generatedTokens + ' generated tokens'))
+        + ' · ' + (metrics.tokensPerSecond === null || metrics.tokensPerSecond === undefined ? 'throughput unavailable' : escapeHtml(metrics.tokensPerSecond + ' tokens/s'))
+        + ' · no hosted AI provider was contacted.</small>';
     } catch (error) {
       if (target) target.textContent = error.message;
       notify(error.message, 'error');
@@ -1574,6 +1610,30 @@
     }
   }
 
+  function modelEvaluationMarkup(result) {
+    const rows = result.cases.map((item) => {
+      const detail = item.error || item.response || item.status;
+      return '<div class="run-check"><span class="check-state ' + escapeHtml(item.status) + '">'
+        + (item.status === 'passed' ? '✓' : item.status === 'failed' || item.status === 'error' ? '×' : '·')
+        + '</span><div><strong>' + escapeHtml(item.id) + '</strong><small>'
+        + escapeHtml(String(detail).slice(0, 240)) + '</small></div>'
+        + badge(item.status, item.status.toUpperCase()) + '</div>';
+    }).join('');
+    const latency = result.latency || {};
+    return '<div class="score-view"><strong>' + result.score + '<small>/100</small></strong><div>'
+      + badge(result.verdict, result.verdict.toUpperCase())
+      + '<p>' + result.counts.passed + ' passed · ' + result.counts.failed + ' failed · '
+      + result.counts.errors + ' errors · ' + result.counts.cancelled + ' cancelled</p>'
+      + '<small>' + (result.qualityGate ? 'Quality threshold satisfied.' : 'Quality threshold not satisfied.')
+      + ' Minimum: ' + result.minimumScore + '% · Average latency: '
+      + (latency.averageMs === null ? '—' : latency.averageMs + ' ms')
+      + ' · P50: ' + (latency.p50Ms === null ? '—' : latency.p50Ms + ' ms')
+      + ' · P95: ' + (latency.p95Ms === null ? '—' : latency.p95Ms + ' ms') + '</small></div></div>'
+      + '<div class="row-list">' + rows + '</div>'
+      + '<p class="panel-copy">Local-only evaluation · ' + escapeHtml(result.model)
+      + ' · ' + result.durationMs + ' ms · results remain in this browser session only.</p>';
+  }
+
   async function runAiEvaluation(form) {
     const data = new FormData(form);
     const button = form.querySelector('button[type="submit"]');
@@ -1588,7 +1648,7 @@
     if (button) { button.disabled = true; button.textContent = 'RUNNING BENCHMARK…'; }
     if (target) {
       target.hidden = false;
-      target.textContent = 'Running bounded local evaluation cases. Results will appear as the benchmark completes…';
+      target.textContent = 'Running bounded local evaluation cases. Results will appear when the benchmark completes…';
     }
     try {
       const result = await api('/api/ai/evaluate', {
@@ -1600,26 +1660,8 @@
           concurrency: Number(data.get('concurrency')),
         },
       });
-      const rows = result.cases.map((item) => {
-        const detail = item.error || item.response || item.status;
-        return '<div class="run-check"><span class="check-state ' + escapeHtml(item.status) + '">'
-          + (item.status === 'passed' ? '✓' : item.status === 'failed' || item.status === 'error' ? '×' : '·')
-          + '</span><div><strong>' + escapeHtml(item.id) + '</strong><small>'
-          + escapeHtml(String(detail).slice(0, 240)) + '</small></div>'
-          + badge(item.status, item.status.toUpperCase()) + '</div>';
-      }).join('');
-      const latency = result.latency || {};
-      target.innerHTML = '<div class="score-view"><strong>' + result.score + '<small>/100</small></strong><div>'
-        + badge(result.verdict, result.verdict.toUpperCase())
-        + '<p>' + result.counts.passed + ' passed · ' + result.counts.failed + ' failed · '
-        + result.counts.errors + ' errors · ' + result.counts.cancelled + ' cancelled</p>'
-        + '<small>' + (result.qualityGate ? 'Quality threshold satisfied.' : 'Quality threshold not satisfied.')
-        + ' Minimum: ' + result.minimumScore + '% · Average latency: '
-        + (latency.averageMs === null ? '—' : latency.averageMs + ' ms')
-        + ' · P95: ' + (latency.p95Ms === null ? '—' : latency.p95Ms + ' ms') + '</small></div></div>'
-        + '<div class="row-list">' + rows + '</div>'
-        + '<p class="panel-copy">Local-only evaluation · ' + escapeHtml(result.model)
-        + ' · ' + result.durationMs + ' ms · results were not persisted.</p>';
+      state.aiEvaluation = result;
+      if (target) target.innerHTML = modelEvaluationMarkup(result);
       notify('Model evaluation completed: ' + result.score + '/100.',
         result.qualityGate ? 'success' : 'error');
     } catch (error) {

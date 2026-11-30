@@ -45,7 +45,12 @@ async function readBoundedText(response, maximumBytes) {
     throw new Error('Local Ollama response exceeded the configured size limit.');
   }
   if (!response.body || typeof response.body.getReader !== 'function') {
-    const text = await response.text();
+    const text = typeof response.text === 'function'
+      ? await response.text()
+      : typeof response.json === 'function'
+        ? JSON.stringify(await response.json())
+        : null;
+    if (typeof text !== 'string') throw new Error('Local Ollama returned an unreadable response body.');
     if (Buffer.byteLength(text, 'utf8') > maximumBytes) {
       throw new Error('Local Ollama response exceeded the configured size limit.');
     }
