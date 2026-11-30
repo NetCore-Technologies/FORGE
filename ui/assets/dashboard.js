@@ -159,7 +159,7 @@
   }
 
   function updateCommandPalette() {
-    const terms = commandPaletteSearch.value.trim().toLocaleLowerCase().split(/\\s+/).filter(Boolean);
+    const terms = commandPaletteSearch.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     state.commandResults = commandCatalog.filter((command) => {
       const searchable = [command.title, command.description, command.category, command.keywords]
         .join(' ').toLocaleLowerCase();
