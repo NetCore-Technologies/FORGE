@@ -35,7 +35,7 @@ test('init creates a private, default-deny workspace and refuses accidental repl
   try {
     assert.equal(await main(['init'], { cwd: f.cwd, ...f.io }), 0);
     const policy = JSON.parse(readFileSync(path.join(f.cwd, '.forge/policy.json'), 'utf8'));
-    assert.deepEqual(policy, { version: 1, default: 'deny', allow: [], deny: [] });
+    assert.deepEqual(policy, { version: 2, default: 'deny', allow: [], deny: [] });
     assert.equal(await main(['init'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /already initialised/);
   } finally { f.cleanup(); }
@@ -50,6 +50,25 @@ test('guard is default-deny, supports explicit allow, and explicit deny wins', a
     assert.equal(await main(['guard', 'check', '--tool', 'filesystem.read'], { cwd: f.cwd, ...f.io }), 0);
     assert.equal(await main(['guard', 'deny', 'filesystem.read'], { cwd: f.cwd, ...f.io }), 0);
     assert.equal(await main(['guard', 'check', '--tool', 'filesystem.read'], { cwd: f.cwd, ...f.io }), 1);
+  } finally { f.cleanup(); }
+});
+
+test('guard explains wildcard rules while explicit deny overrides allow', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    assert.equal(await main(['guard', 'allow', 'filesystem.*'], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(await main(['guard', 'deny', 'filesystem.secret*'], { cwd: f.cwd, ...f.io }), 0);
+    f.out.value = '';
+    assert.equal(await main(['guard', 'explain', '--tool', 'filesystem.read'], { cwd: f.cwd, ...f.io }), 0);
+    const allowed = JSON.parse(f.out.value.trim());
+    assert.equal(allowed.decision, 'allow');
+    assert.equal(allowed.matchedRule, 'filesystem.*');
+    f.out.value = '';
+    assert.equal(await main(['guard', 'explain', '--tool', 'filesystem.secret.read'], { cwd: f.cwd, ...f.io }), 0);
+    const denied = JSON.parse(f.out.value.trim());
+    assert.equal(denied.decision, 'deny');
+    assert.equal(denied.reason, 'explicit-deny');
   } finally { f.cleanup(); }
 });
 
@@ -75,7 +94,7 @@ test('verify runs only supported scripts and records a trace without storing out
     assert.equal(await main(['verify', '.', '--json'], { cwd: f.cwd, ...f.io }), 0);
     const report = JSON.parse(f.out.value.trim());
     assert.equal(report.status, 'passed');
-    assert.deepEqual(report.checks.map((check) => check.name), ['test']);
+    assert.deepEqual(report.checks.map((check) => check.name), ['node:test']);
     const eventLines = readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8').trim().split('\n');
     assert.equal(JSON.parse(eventLines.at(-1)).type, 'verification');
     assert.equal(eventLines.at(-1).includes('process.exit'), false);
@@ -181,5 +200,21 @@ test('GUI command validates its port before starting a server', async () => {
   try {
     assert.equal(await main(['gui', '--port', 'not-a-port'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /--port must be an integer/);
+  } finally { f.cleanup(); }
+});
+
+test('webhook verifier rejects symbolic links when O_NOFOLLOW is supported', async (context) => {
+  const { constants, symlinkSync } = await import('node:fs');
+  if (!constants.O_NOFOLLOW) return context.skip('O_NOFOLLOW is unavailable on this platform');
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'real.json'), '{"ok":true}');
+    symlinkSync(path.join(f.cwd, 'real.json'), path.join(f.cwd, 'linked.json'));
+    const secret = 'a-test-secret-that-is-long-enough';
+    const signature = createHmac('sha256', secret).update('{"ok":true}').digest('hex');
+    assert.equal(await main(['hooks', 'verify', 'linked.json', '--secret-env', 'FORGE_TEST_SECRET', '--signature', signature], {
+      cwd: f.cwd, env: { FORGE_TEST_SECRET: secret }, ...f.io,
+    }), 2);
+    assert.match(f.err.value, /symbolic link/);
   } finally { f.cleanup(); }
 });
