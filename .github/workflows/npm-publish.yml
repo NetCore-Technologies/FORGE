@@ -96,5 +96,10 @@ jobs:
           GITHUB_REF: ${{ github.ref }}
           FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/npm-publish.yml
         run: npm run verify:provenance -- dist
+      - name: Validate GitHub OIDC audience and release workflow identity
+        env:
+          FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org
+          FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml
+        run: npm run verify:oidc
       - name: Publish with npm trusted publishing and provenance
         run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance

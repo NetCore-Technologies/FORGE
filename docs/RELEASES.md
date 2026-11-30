@@ -176,3 +176,13 @@ This verifies the workflow configuration, not the live npm organisation settings
 ## Artifact mirror and replication
 
 `npm run mirror:artifacts -- dist /mnt/mirror-a /mnt/mirror-b` replicates a verified release bundle into one or more pre-provisioned local directories. The source and all targets must be separate real directories. The command validates archive, SBOM, checksums and any detached signatures; refuses extra files, symlinks, changed content and conflicting destination files; confirms every mirrored byte; and rolls back newly created files if a later destination fails. Replication is idempotent when destination bytes already match. Remote object-store backends are not implied by this local-directory implementation.
+
+
+## Mirror manifest verification
+
+Every successful mirror writes a deterministic sidecar at `MIRROR_DIRECTORY.forge-mirror.json`. The sidecar records package identity, sorted bundle filenames, byte sizes, SHA-256 digests, detached signature status and pinned signer fingerprints. It is stored outside the release bundle and does not alter signed package/SBOM/checksum contents. Re-verify a replica with `npm run verify:mirror -- /mnt/forge-mirror-a`; changed files, incomplete bundles, unexpected signers or sidecar tampering fail closed.
+
+
+## GitHub Actions OIDC audience validation
+
+Before npm publication, the gated job requests a short-lived GitHub Actions ID token with audience npm:registry.npmjs.org. FORGE verifies the JWT RS256 signature against GitHub's published JWKS, then checks issuer, exact audience, repository, versioned tag ref, push event, GitHub-hosted runner and exact npm-publish.yml workflow reference. The token is never printed or written to disk. npm still independently enforces the Trusted Publisher configuration during token exchange.

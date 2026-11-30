@@ -60,6 +60,14 @@ test('artifact mirror replicates a verified bundle to multiple independent direc
     }
     assert.equal(report.destinations[0].copied.length, 3);
     assert.equal(report.destinations[1].copied.length, 3);
+    for (const destination of [f.first, f.second]) {
+      const manifestFile = destination + '.forge-mirror.json';
+      const manifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
+      assert.equal(manifest.schemaVersion, 1);
+      assert.deepEqual(manifest.package, { name: '@netcore-technologies/forge', version: '0.1.0' });
+      assert.equal(manifest.files.length, 3);
+      assert.ok(manifest.files.every((file) => /^[a-f0-9]{64}$/.test(file.sha256)));
+    }
   } finally { f.cleanup(); }
 });
 
@@ -71,6 +79,7 @@ test('artifact mirror is idempotent when every existing replica has identical by
     assert.equal(report.destinations[0].copied.length, 0);
     assert.equal(report.destinations[0].alreadyPresent.length, 3);
     assert.equal(report.destinations[1].alreadyPresent.length, 3);
+    assert.equal(report.destinations[0].manifestFile, f.first + '.forge-mirror.json');
   } finally { f.cleanup(); }
 });
 
@@ -118,5 +127,17 @@ test('artifact mirror validates the source bundle before writing any destination
     assert.throws(() => mirrorArtifactBundle(options(f)), /invalid release artifact bundle/);
     assert.deepEqual(readdirSync(f.first), []);
     assert.deepEqual(readdirSync(f.second), []);
+  } finally { f.cleanup(); }
+});
+
+
+test('artifact mirror refuses an existing conflicting sidecar manifest before changing destinations', () => {
+  const f = fixture();
+  try {
+    writeFileSync(f.first + '.forge-mirror.json', '{"schemaVersion":99}');
+    assert.throws(() => mirrorArtifactBundle(options(f)), /conflicting sidecar manifest/);
+    assert.deepEqual(readdirSync(f.first), []);
+    assert.deepEqual(readdirSync(f.second), []);
+    assert.equal(readFileSync(f.first + '.forge-mirror.json', 'utf8'), '{"schemaVersion":99}');
   } finally { f.cleanup(); }
 });

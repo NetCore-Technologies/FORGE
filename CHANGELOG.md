@@ -9,6 +9,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Deterministic verification plans for Node.js, Python, Go and Rust projects, with dry-run previews and bounded per-check timeouts.
 - Named-check selection, evidence-backed failed-check reruns, bounded retries for transient process-launch errors and JUnit XML reporting.
 - Default-deny policy evaluation with wildcard allow/deny rules, explicit explanations and a read-only policy playground.
+- GitHub Actions OIDC JWT signature, audience and exact npm release-workflow identity validation before registry publication.
 - Timestamped webhook signature validation, replay protection and bounded local execution evidence.
 - A 1,000-item roadmap with stable feature identifiers and an automated 20-domain integrity check.
 - Non-publishing release-candidate preflight with package inspection, SPDX SBOM generation, SHA-256 checksums and independent offline artifact-bundle verification.

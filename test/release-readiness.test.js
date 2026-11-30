@@ -186,6 +186,12 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
   assert.ok(inspectNpmTrustedPublishingWorkflow(legacyToken)
     .some((message) => message.includes('repository npm token secrets')));
 
+  const missingAudienceCheck = source.replace('npm run verify:oidc', 'echo skip-oidc-check');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(missingAudienceCheck)
+    .some((message) => message.includes('before publication')));
+  const wrongAudience = source.replace('FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org', 'FORGE_OIDC_AUDIENCE: npm');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(wrongAudience)
+    .some((message) => message.includes('pin the registry OIDC audience')));
   const globallyGranted = source.replace('permissions:' + String.fromCharCode(10) + '  contents: read',
     'permissions:' + String.fromCharCode(10) + '  contents: read' + String.fromCharCode(10) + '  id-token: write');
   assert.ok(inspectNpmTrustedPublishingWorkflow(globallyGranted)

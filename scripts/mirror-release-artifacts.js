@@ -95,6 +95,75 @@ function normalizeDirectory(directory, label) {
   return realpathSync(resolved);
 }
 
+
+const MAX_MIRROR_MANIFEST_BYTES = 1024 * 1024;
+
+function sidecarPath(directory) {
+  return directory + '.forge-mirror.json';
+}
+
+function readSidecar(file) {
+  const before = lstatSync(file);
+  if (before.isSymbolicLink() || !before.isFile() || before.size > MAX_MIRROR_MANIFEST_BYTES) {
+    throw new Error('Mirror manifest must be a regular non-symlink file under 1 MiB: ' + file);
+  }
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  try {
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.size !== before.size || after.size > MAX_MIRROR_MANIFEST_BYTES) {
+      throw new Error('Mirror manifest changed or exceeded its size limit: ' + file);
+    }
+    return readFileSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function writeSidecarExclusive(file, bytes) {
+  let descriptor;
+  try {
+    descriptor = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
+    writeFileSync(descriptor, bytes);
+    fsyncSync(descriptor);
+    closeSync(descriptor);
+    descriptor = undefined;
+    return true;
+  } catch (cause) {
+    if (descriptor !== undefined) {
+      try { closeSync(descriptor); } catch { /* preserve the write failure */ }
+    }
+    if (cause.code === 'EEXIST') {
+      const existing = readSidecar(file);
+      if (existing.equals(bytes)) return false;
+      throw new Error('Refusing to overwrite a different mirror manifest: ' + file);
+    }
+    throw cause;
+  }
+}
+
+function removeCreatedSidecar(file, expectedBytes) {
+  try {
+    const current = readSidecar(file);
+    if (current.equals(expectedBytes)) unlinkSync(file);
+  } catch {
+    // Never remove a sidecar that was replaced or cannot be verified.
+  }
+}
+
+function createMirrorManifest({ expectedName, expectedVersion, report, artifacts }) {
+  return {
+    schemaVersion: 1,
+    package: { name: expectedName, version: expectedVersion },
+    signed: report.signed,
+    signerFingerprints: [...report.signerFingerprints],
+    files: [...artifacts].map(([name, bytes]) => ({
+      name,
+      size: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    })),
+  };
+}
+
 export function mirrorArtifactBundle({
   sourceDirectory,
   destinations,
@@ -110,7 +179,18 @@ export function mirrorArtifactBundle({
 
   const source = normalizeDirectory(sourceDirectory, 'Source artifact directory');
   const destinationPaths = destinations.map((directory, index) => normalizeDirectory(directory, 'Mirror destination ' + (index + 1)));
+  if (new Set(destinationPaths).size !== destinationPaths.length) {
+    throw new Error('Mirror destinations must be unique after path resolution.');
+  }
   const allPaths = [source, ...destinationPaths];
+  const sidecars = destinationPaths.map(sidecarPath);
+  const protectedDirectories = new Set(allPaths);
+  for (const sidecar of sidecars) {
+    if ([...protectedDirectories].some((directory) => sidecar === directory || pathContains(sidecar, directory) || pathContains(directory, sidecar))) {
+      throw new Error('Mirror manifest sidecars must not overlap source or mirror directories.');
+    }
+  }
+  if (new Set(sidecars).size !== sidecars.length) throw new Error('Mirror manifest paths must be unique.');
   for (let index = 0; index < allPaths.length; index += 1) {
     for (let other = index + 1; other < allPaths.length; other += 1) {
       if (pathContains(allPaths[index], allPaths[other]) || pathContains(allPaths[other], allPaths[index])) {
@@ -118,10 +198,6 @@ export function mirrorArtifactBundle({
       }
     }
   }
-  if (new Set(destinationPaths).size !== destinationPaths.length) {
-    throw new Error('Mirror destinations must be unique after path resolution.');
-  }
-
   const verificationOptions = {
     expectedName,
     expectedVersion,
@@ -139,6 +215,9 @@ export function mirrorArtifactBundle({
     name,
     createHash('sha256').update(bytes).digest('hex'),
   ]));
+  const manifest = createMirrorManifest({ expectedName, expectedVersion, report: sourceReport, artifacts });
+  const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2) + String.fromCharCode(10), 'utf8');
+  if (manifestBytes.length > MAX_MIRROR_MANIFEST_BYTES) throw new Error('Mirror manifest exceeds the 1 MiB limit.');
 
   // Inspect every destination before writing to any of them. This prevents a
   // conflict in a later mirror from leaving earlier mirrors partially updated.
@@ -156,9 +235,19 @@ export function mirrorArtifactBundle({
         throw new Error('Mirror destination contains a different version of ' + name + ': ' + destination);
       }
     }
+    const manifestFile = sidecarPath(destination);
+    try {
+      const existingManifest = readSidecar(manifestFile);
+      if (!existingManifest.equals(manifestBytes)) {
+        throw new Error('Mirror destination has a conflicting sidecar manifest: ' + manifestFile);
+      }
+    } catch (cause) {
+      if (cause.code !== 'ENOENT') throw cause;
+    }
   }
 
   const created = [];
+  const createdSidecars = [];
   try {
     const results = [];
     for (const destination of destinationPaths) {
@@ -182,8 +271,11 @@ export function mirrorArtifactBundle({
           throw new Error('Mirrored artifact bytes changed after verification: ' + destination + '/' + name);
         }
       }
+      const manifestFile = sidecarPath(destination);
+      if (writeSidecarExclusive(manifestFile, manifestBytes)) createdSidecars.push({ file: manifestFile, bytes: manifestBytes });
       results.push({
         directory: destination,
+        manifestFile,
         copied,
         alreadyPresent,
         files: names.length,
@@ -199,6 +291,7 @@ export function mirrorArtifactBundle({
       signed: sourceReport.signed,
     };
   } catch (cause) {
+    for (const item of createdSidecars.reverse()) removeCreatedSidecar(item.file, item.bytes);
     for (const item of created.reverse()) removeCreatedFile(item.directory, item.name, item.bytes);
     throw cause;
   }

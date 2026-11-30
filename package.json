@@ -32,7 +32,9 @@
     "release:notes": "node scripts/release-notes.js",
     "check:release-fragments": "node scripts/release-notes.js --check",
     "check:registry": "node scripts/check-registry-availability.js",
-    "mirror:artifacts": "node scripts/mirror-release-artifacts.js"
+    "mirror:artifacts": "node scripts/mirror-release-artifacts.js",
+    "verify:mirror": "node scripts/verify-artifact-mirror.js",
+    "verify:oidc": "node scripts/verify-github-oidc.js"
   },
   "keywords": [
     "developer-tools",
