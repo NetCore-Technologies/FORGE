@@ -5,10 +5,6 @@ const FINGERPRINT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const MAX_BYTES = 64 * 1024;
 
-function inactive(detail, metadata = null) {
-  return { ok: false, state: 'inactive', url: APT_KEY_INFO_URL, detail, metadata };
-}
-
 export function evaluateAptKeyMetadata(metadata, { expectedState = 'active' } = {}) {
   if (!['active', 'disabled'].includes(expectedState)) {
     throw new TypeError('expectedState must be active or disabled.');

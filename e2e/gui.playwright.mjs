@@ -186,7 +186,8 @@ try {
     ['/scripts', 'Project scripts'],
     ['/cli', 'CLI commands'],
     ['/python', 'Python SDK'],
-    ['/assistant', 'AI assistant'],
+    ['/assistant', 'Inference & assistant'],
+    ['/evaluation', 'Model evaluation lab'],
     ['/installations', 'Installations'],
     ['/credentials', 'Credential vault'],
     ['/settings', 'Settings & account'],
@@ -197,6 +198,13 @@ try {
     await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
 
+
+  // GitHub status is fetched only on explicit refresh and degrades cleanly without an origin.
+  await page.locator('a[data-route="/deployments"]').first().click();
+  await page.waitForURL('**/deployments');
+  await page.locator('[data-action="refresh-github-deployments"]').click();
+  await page.getByText('GitHub deployment history unavailable', { exact: false }).waitFor();
+  await page.getByText('No recent workflow runs', { exact: false }).waitFor();
 
   // A saved profile can be created, edited, executed with its worker limit,
   // and deleted through the real authenticated multi-page Control Center.
@@ -242,7 +250,7 @@ try {
   await page.waitForURL('**/roadmap');
   await page.locator('#roadmap-total').waitFor();
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
-  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 64);
+  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 70);
   await page.locator('#roadmap-search').fill('F0136');
   await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1 of 1'));
   await page.locator('[data-feature-id="F0136"]').waitFor();

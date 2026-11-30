@@ -490,6 +490,10 @@ The manifest is bounded, must be a regular non-symlink file, rejects unknown or 
 Use \`forge engine plan\` or \`forge verify --dry-run\` to inspect the resolved plan. Selecting a dependent check with \`--only\` automatically includes its prerequisite chain. The Control Center displays overlay status, dependency edges, branch conditions and automatically included prerequisites. When the overlay is absent, normal automatic discovery and package-level check manifests continue unchanged.
 
 
+## GitHub deployment status
+
+The Control Center can query read-only deployment history for an HTTPS/SSH/SCP origin on `github.com`. This action is explicit and requests at most ten deployment records plus each deployment's latest status. The adapter only calls `api.github.com`; it rejects custom remote hosts, credential-bearing remotes and arbitrary URLs. If the FORGE process has `GITHUB_TOKEN`, `GH_TOKEN` or `FORGE_GITHUB_TOKEN`, that token is sent only to GitHub and is never persisted or returned. No workflows are dispatched and no remote deployment state is changed. Recent Actions workflow runs are read separately; missing Actions read permission leaves deployment status available and reports the CI-history limitation.
+
 ## Target-specific deployment preflight
 
 \`forge engine deploy --dry-run\` reports separate npm, Debian, OCI and signed APT readiness summaries. Every target lists the gates it requires, blockers and pending configuration or human approval. The JSON result exposes these under \`targets\`. This command remains strictly preflight-only: it does not log in to registries, create tags, upload artifacts, sign packages or publish anything. Continue only through the reviewed protected publication workflow.
