@@ -170,6 +170,25 @@ test('failed-only verification rejects missing history and conflicting selection
   } finally { f.cleanup(); }
 });
 
+
+test('verify exposes a bounded retry budget in dry-run plans', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'retry-plan-fixture', scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--retries', '2', '--dry-run', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const plan = JSON.parse(f.out.value.trim());
+    assert.equal(plan.checks[0].retryBudget, 2);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retries', '4', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 0 and 3/);
+    f.err.value = '';
+    assert.equal(await main(['verify', '.', '--retries', '--dry-run'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /between 0 and 3/);
+  } finally { f.cleanup(); }
+});
+
 test('verify timeout limits are range-checked and shown in dry-run plans', async () => {
   const f = fixture();
   try {
@@ -565,6 +584,20 @@ test('GUI is loopback-only and exposes only read-only routes', async () => {
     assert.equal(plan.dryRun, true);
     assert.equal(plan.profile, 'release');
     assert.deepEqual(plan.checks.map((check) => check.name), ['node:lint', 'node:test', 'node:audit']);
+    const selectedPlanResponse = await fetch(baseUrl + '/api/plan?profile=quick&timeout=60&only=node:test');
+    assert.equal(selectedPlanResponse.status, 200);
+    const selectedPlan = await selectedPlanResponse.json();
+    assert.equal(selectedPlan.timeoutSeconds, 60);
+    assert.deepEqual(selectedPlan.selectedChecks, ['node:test']);
+    assert.deepEqual(selectedPlan.checks.map((check) => check.name), ['node:test']);
+    assert.equal(selectedPlan.checks[0].timeoutMs, 60000);
+    assert.match(selectedPlan.executeCommand, /--timeout 60 --only node:test/);
+    const invalidTimeoutPlan = await fetch(baseUrl + '/api/plan?timeout=0');
+    assert.equal(invalidTimeoutPlan.status, 400);
+    assert.match((await invalidTimeoutPlan.json()).error, /timeout must be an integer/);
+    const unknownCheckPlan = await fetch(baseUrl + '/api/plan?only=node:missing');
+    assert.equal(unknownCheckPlan.status, 400);
+    assert.match((await unknownCheckPlan.json()).error, /unknown check/);
     const invalidPlan = await fetch(baseUrl + '/api/plan?profile=unsafe');
     assert.equal(invalidPlan.status, 400);
     assert.match((await invalidPlan.json()).error, /quick, standard, release/);

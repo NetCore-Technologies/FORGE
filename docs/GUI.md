@@ -19,7 +19,7 @@ The first GUI release displays:
 - active section navigation, responsive mobile navigation, live refresh status and reduced-motion support;
 - copyable CLI examples.
 
-The GUI is read-only. It does not execute project scripts, edit project files, change policy, manage credentials, intercept tools or claim to sandbox processes. Verification preview calls the same planner as `forge verify --dry-run`; the UI shows each declared command and a copyable terminal invocation, but never starts the command. The policy playground calls the same local policy evaluator as the CLI and never mutates policy or writes an event.
+The GUI is read-only. It does not execute project scripts, edit project files, change policy, manage credentials, intercept tools or claim to sandbox processes. Verification preview calls the same planner as `forge verify --dry-run`; the UI shows each declared command and a copyable terminal invocation, but never starts the command. The policy playground calls the same local policy evaluator as the CLI and never mutates policy or writes an event. The verification planner also lets you preview a custom timeout (1–1800 seconds) and an optional comma-separated selection of named checks. Invalid timeouts and names are rejected by the local read-only API; the generated terminal command mirrors the chosen profile, timeout and selection.
 
 ## Network and security boundary
 

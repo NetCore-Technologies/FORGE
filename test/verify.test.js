@@ -78,3 +78,74 @@ test('verification execution reports timed-out processes as errors instead of ha
     assert.match(result[0].error, /timed out|ETIMEDOUT/i);
   } finally { f.cleanup(); }
 });
+
+test('verification retries only transient process-start errors and records attempts', () => {
+  const f = fixture();
+  try {
+    let calls = 0;
+    const result = runVerificationPlan([{
+      name: 'node:test', command: process.execPath, args: ['-e', 'process.exit(0)'],
+    }], f.root, {
+      retries: 2,
+      retryDelayMs: 0,
+      spawn: () => {
+        calls += 1;
+        if (calls < 3) {
+          const error = new Error('temporary process table exhaustion');
+          error.code = 'EAGAIN';
+          return { error, status: null, signal: null, stdout: '', stderr: '' };
+        }
+        return { error: undefined, status: 0, signal: null, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(calls, 3);
+    assert.equal(result[0].status, 'passed');
+    assert.equal(result[0].attempts, 3);
+    assert.equal(result[0].retryCount, 2);
+  } finally { f.cleanup(); }
+});
+
+test('verification never retries ordinary command failures or timeouts', () => {
+  const f = fixture();
+  try {
+    let calls = 0;
+    const exitFailure = runVerificationPlan([{
+      name: 'node:fail', command: process.execPath, args: [],
+    }], f.root, {
+      retries: 3,
+      retryDelayMs: 0,
+      spawn: () => {
+        calls += 1;
+        return { error: undefined, status: 9, signal: null, stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(exitFailure[0].status, 'failed');
+    assert.equal(exitFailure[0].attempts, 1);
+
+    calls = 0;
+    const timeout = runVerificationPlan([{
+      name: 'node:timeout', command: process.execPath, args: [],
+    }], f.root, {
+      retries: 3,
+      retryDelayMs: 0,
+      spawn: () => {
+        calls += 1;
+        const error = new Error('spawnSync timed out');
+        error.code = 'ETIMEDOUT';
+        return { error, status: null, signal: 'SIGTERM', stdout: '', stderr: '' };
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(timeout[0].status, 'error');
+    assert.equal(timeout[0].attempts, 1);
+  } finally { f.cleanup(); }
+});
+
+test('verification retry policy validates bounded retry options', () => {
+  const f = fixture();
+  try {
+    assert.throws(() => runVerificationPlan([], f.root, { retries: 6 }), /between 0 and 5/);
+    assert.throws(() => runVerificationPlan([], f.root, { retryDelayMs: 6000 }), /between 0 and 5000/);
+  } finally { f.cleanup(); }
+});
