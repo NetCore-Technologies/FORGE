@@ -165,6 +165,25 @@ test('trace comparison identifies regressions improvements and added or removed 
     assert.equal(result.unchanged[0].name, 'fixture:stable');
     assert.ok(Number.isFinite(result.durationDeltaMs));
 
+    const allowed = compareExecutionTraces(f.root, baseline.traceId, candidate.traceId, {
+      maxRegressions: 1,
+      maxScoreDrop: 40,
+      maxRuntimeIncreasePercent: 10000,
+    });
+    assert.equal(allowed.gatePassed, true);
+    assert.equal(allowed.thresholdViolations.length, 0);
+    assert.equal(allowed.thresholds.maxRegressions, 1);
+
+    assert.throws(() => compareExecutionTraces(f.root, baseline.traceId, candidate.traceId, {
+      maxRegressions: -1,
+    }), /maxRegressions/);
+    assert.throws(() => compareExecutionTraces(f.root, baseline.traceId, candidate.traceId, {
+      maxScoreDrop: 101,
+    }), /maxScoreDrop/);
+    assert.throws(() => compareExecutionTraces(f.root, baseline.traceId, candidate.traceId, {
+      maxRuntimeIncreasePercent: 10001,
+    }), /maxRuntimeIncreasePercent/);
+
     const cliOutput = { stdout: { write: (value) => { cliOutput.text += value; } }, stderr: { write: () => {} }, text: '' };
     const cliCode = await (await import('../src/cli.js')).main(
       ['engine', 'compare', baseline.traceId, candidate.traceId, '--json'],
@@ -172,6 +191,14 @@ test('trace comparison identifies regressions improvements and added or removed 
     );
     assert.equal(cliCode, 1);
     assert.equal(JSON.parse(cliOutput.text).qualityGateRegressed, true);
+    cliOutput.text = '';
+    const allowedCliCode = await (await import('../src/cli.js')).main([
+      'engine', 'compare', baseline.traceId, candidate.traceId,
+      '--max-regressions', '1', '--max-score-drop', '40',
+      '--max-runtime-increase-percent', '10000', '--json',
+    ], { cwd: f.root, ...cliOutput });
+    assert.equal(allowedCliCode, 0);
+    assert.equal(JSON.parse(cliOutput.text).gatePassed, true);
     assert.throws(() => compareExecutionTraces(f.root, baseline.traceId, baseline.traceId), /different/);
     assert.throws(() => compareExecutionTraces(f.root, 'not-a-trace', candidate.traceId), /UUID/);
   } finally {

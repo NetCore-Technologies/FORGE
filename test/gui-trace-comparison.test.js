@@ -85,9 +85,21 @@ test('authenticated trace comparison API returns per-check regressions and rejec
       assert.equal(response.status, 200);
       const { comparison } = await response.json();
       assert.equal(comparison.qualityGateRegressed, true);
+      assert.equal(comparison.gatePassed, false);
       assert.equal(comparison.summary.regressions, 1);
       assert.equal(comparison.summary.added, 1);
       assert.equal(comparison.regressions[0].name, 'fixture:regression');
+
+      const allowed = await request(origin + '/api/traces/compare' + query
+        + '&maxRegressions=1&maxScoreDrop=40&maxRuntimeIncreasePercent=10000');
+      assert.equal(allowed.status, 200);
+      const allowedComparison = (await allowed.json()).comparison;
+      assert.equal(allowedComparison.gatePassed, true);
+      assert.equal(allowedComparison.thresholds.maxRegressions, 1);
+
+      const invalidThreshold = await request(origin + '/api/traces/compare' + query
+        + '&maxRegressions=-1');
+      assert.equal(invalidThreshold.status, 400);
 
       const same = await request(origin + '/api/traces/compare?baseline='
         + baseline.traceId + '&candidate=' + baseline.traceId);
