@@ -4,6 +4,8 @@ FORGE is a local-first Node.js command-line workbench. It runs on Linux, macOS a
 
 ## Choose a distribution
 
+The npm package is configured but has not been published; the public APT repository is not active yet. Debian packages are signed CI candidates until the separately protected release and Pages deployment gates are enabled and complete.
+
 | Platform | Recommended route | Runtime |
 | --- | --- | --- |
 | Debian / Ubuntu | Signed APT repository, when enabled; otherwise download the `.deb` release asset | Node.js 22.14+ |
