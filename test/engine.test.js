@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  createDeploymentPlan, evaluateExecution, inferExecutionPlan,
+  compareExecutionTraces, createDeploymentPlan, evaluateExecution, inferExecutionPlan,
   listExecutionTraces, readExecutionTrace, runExecutionEngine,
 } from '../src/engine/index.js';
 
@@ -122,3 +122,60 @@ test('deployment planning is a preflight and never claims to publish', () => {
     f.cleanup();
   }
 });
+
+test('trace comparison identifies regressions improvements and added or removed checks', async () => {
+  const f = fixture();
+  const step = (name, exitCode = 0) => ({
+    adapter: 'node',
+    name,
+    command: process.execPath,
+    args: ['-e', 'process.exit(' + exitCode + ')'],
+    timeoutMs: 5000,
+  });
+  try {
+    const baseline = await runExecutionEngine({
+      projectRoot: f.root,
+      source: 'trace-compare-test',
+      timeoutMs: 5000,
+      steps: [step('fixture:stable'), step('fixture:regresses')],
+    });
+    const candidate = await runExecutionEngine({
+      projectRoot: f.root,
+      source: 'trace-compare-test',
+      timeoutMs: 5000,
+      steps: [step('fixture:stable'), step('fixture:regresses', 1), step('fixture:new')],
+    });
+    assert.equal(baseline.status, 'passed');
+    assert.equal(candidate.status, 'failed');
+
+    const result = compareExecutionTraces(f.root, baseline.traceId, candidate.traceId);
+    assert.equal(result.baseline.score, 100);
+    assert.equal(result.candidate.score, 67);
+    assert.equal(result.scoreDelta, -33);
+    assert.equal(result.qualityGateRegressed, true);
+    assert.equal(result.statusChanged, true);
+    assert.equal(result.summary.regressions, 1);
+    assert.equal(result.summary.improvements, 0);
+    assert.equal(result.summary.added, 1);
+    assert.equal(result.summary.removed, 0);
+    assert.equal(result.regressions[0].name, 'fixture:regresses');
+    assert.equal(result.regressions[0].previous.status, 'passed');
+    assert.equal(result.regressions[0].current.status, 'failed');
+    assert.equal(result.added[0].name, 'fixture:new');
+    assert.equal(result.unchanged[0].name, 'fixture:stable');
+    assert.ok(Number.isFinite(result.durationDeltaMs));
+
+    const cliOutput = { stdout: { write: (value) => { cliOutput.text += value; } }, stderr: { write: () => {} }, text: '' };
+    const cliCode = await (await import('../src/cli.js')).main(
+      ['engine', 'compare', baseline.traceId, candidate.traceId, '--json'],
+      { cwd: f.root, ...cliOutput }
+    );
+    assert.equal(cliCode, 1);
+    assert.equal(JSON.parse(cliOutput.text).qualityGateRegressed, true);
+    assert.throws(() => compareExecutionTraces(f.root, baseline.traceId, baseline.traceId), /different/);
+    assert.throws(() => compareExecutionTraces(f.root, 'not-a-trace', candidate.traceId), /UUID/);
+  } finally {
+    f.cleanup();
+  }
+});
+

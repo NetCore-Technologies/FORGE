@@ -237,6 +237,16 @@ class ForgeClient:
     def trace(self, trace_id: str) -> dict[str, Any]:
         return self._request("/api/traces/" + urllib.parse.quote(trace_id, safe="-"))["trace"]
 
+    def compare_traces(self, baseline_trace_id: str, candidate_trace_id: str) -> dict[str, Any]:
+        """Compare two persisted execution traces and identify per-check regressions."""
+        if not baseline_trace_id or not candidate_trace_id:
+            raise ValueError("Both baseline and candidate trace IDs are required.")
+        query = urllib.parse.urlencode({
+            "baseline": baseline_trace_id,
+            "candidate": candidate_trace_id,
+        })
+        return self._request("/api/traces/compare?" + query)["comparison"]
+
     def deployment_plan(self) -> dict[str, Any]:
         return self._request("/api/deployment/plan")
 

@@ -152,6 +152,32 @@ class ForgeClientTests(unittest.TestCase):
             payload={"candidateId": "candidate-1"},
         )
 
+    def test_compare_traces_uses_authenticated_local_trace_api(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={
+            "comparison": {
+                "scoreDelta": -25,
+                "qualityGateRegressed": True,
+                "summary": {"regressions": 1, "improvements": 0},
+            }
+        })
+        result = client.compare_traces("baseline-trace-id", "candidate-trace-id")
+        self.assertTrue(result["qualityGateRegressed"])
+        self.assertEqual(result["scoreDelta"], -25)
+        endpoint = client._request.call_args.args[0]
+        self.assertTrue(endpoint.startswith("/api/traces/compare?"))
+        self.assertIn("baseline=baseline-trace-id", endpoint)
+        self.assertIn("candidate=candidate-trace-id", endpoint)
+
+    def test_compare_traces_requires_both_trace_ids(self):
+        client = ForgeClient()
+        client._request = Mock()
+        for baseline, candidate in (("", "candidate"), ("baseline", "")):
+            with self.subTest(baseline=baseline, candidate=candidate):
+                with self.assertRaisesRegex(ValueError, "Both baseline and candidate"):
+                    client.compare_traces(baseline, candidate)
+        client._request.assert_not_called()
+
     def test_invalid_timeout_is_rejected(self):
         with self.assertRaises(ValueError):
             ForgeClient(timeout=0)

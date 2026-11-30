@@ -15,6 +15,7 @@
     activeRunId: null,
     runTimer: null,
     traces: [],
+    traceComparison: null,
     ai: null,
     fileExplorer: null,
     vaultPassword: null,
@@ -213,7 +214,8 @@
 
   async function setupAccount(event) {
     event.preventDefault();
-    const form = event.currentTarget;
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Credential form is unavailable.');
     const data = new FormData(form);
     const password = String(data.get('password') || '');
     if (password !== String(data.get('confirmPassword') || '')) {
@@ -506,11 +508,68 @@
     }
   }
 
+  function traceComparisonMarkup(comparison) {
+    if (!comparison) return emptyState('Choose two runs', 'Compare a previous baseline with a candidate run to identify regressions and improvements.');
+    const metric = (value, suffix = '') => value === null || value === undefined ? '—' : escapeHtml(value + suffix);
+    const rows = (items, stateLabel, css) => items.length
+      ? items.map((item) => '<div class="comparison-check ' + css + '"><span>' + escapeHtml(stateLabel) + '</span><strong>' + escapeHtml(item.name) + '</strong><small>'
+        + escapeHtml(item.previous?.status || '—') + ' → ' + escapeHtml(item.current?.status || '—') + '</small></div>').join('')
+      : '<div class="comparison-empty">None</div>';
+    return '<div class="comparison-summary">'
+      + '<div><small>QUALITY SCORE</small><strong>' + metric(comparison.candidate.score, '/100') + '</strong><span class="' + (comparison.scoreDelta > 0 ? 'positive' : comparison.scoreDelta < 0 ? 'negative' : 'neutral') + '">'
+      + (comparison.scoreDelta > 0 ? '+' : '') + metric(comparison.scoreDelta) + ' pts</span></div>'
+      + '<div><small>RUNTIME DELTA</small><strong>' + metric(comparison.durationDeltaMs, ' ms') + '</strong><span>Candidate − baseline</span></div>'
+      + '<div><small>CHECK REGRESSIONS</small><strong>' + comparison.summary.regressions + '</strong><span>' + comparison.summary.improvements + ' improvements</span></div>'
+      + '</div>'
+      + (comparison.qualityGateRegressed ? '<div class="comparison-alert">QUALITY GATE REGRESSION · Candidate run no longer passes.</div>'
+        : '<div class="comparison-stable">Quality gate did not regress between these runs.</div>')
+      + '<div class="comparison-check-groups">'
+      + '<section><h3>Regressions</h3>' + rows(comparison.regressions, 'REGRESSED', 'regression') + '</section>'
+      + '<section><h3>Improvements</h3>' + rows(comparison.improvements, 'IMPROVED', 'improvement') + '</section>'
+      + '<section><h3>Added checks</h3>' + (comparison.added.length ? comparison.added.map((item) => '<div class="comparison-check added"><span>ADDED</span><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.current.status) + '</small></div>').join('') : '<div class="comparison-empty">None</div>') + '</section>'
+      + '<section><h3>Removed checks</h3>' + (comparison.removed.length ? comparison.removed.map((item) => '<div class="comparison-check removed"><span>REMOVED</span><strong>' + escapeHtml(item.name) + '</strong><small>' + escapeHtml(item.previous.status) + '</small></div>').join('') : '<div class="comparison-empty">None</div>') + '</section>'
+      + '</div>';
+  }
+
+  async function compareTraceRuns() {
+    const baseline = $('#trace-baseline')?.value || '';
+    const candidate = $('#trace-candidate')?.value || '';
+    if (!baseline || !candidate) {
+      notify('At least two completed traces are required for comparison.', 'error');
+      return;
+    }
+    if (baseline === candidate) {
+      notify('Choose two different trace runs.', 'error');
+      return;
+    }
+    const button = $('[data-action="compare-traces"]');
+    if (button) { button.disabled = true; button.textContent = 'COMPARING…'; }
+    try {
+      const query = new URLSearchParams({ baseline, candidate });
+      const result = await api('/api/traces/compare?' + query.toString());
+      state.traceComparison = result.comparison;
+      const output = $('#trace-comparison-result');
+      if (output) output.innerHTML = traceComparisonMarkup(state.traceComparison);
+    } catch (error) {
+      notify(error.message || 'Trace comparison failed.', 'error');
+    } finally {
+      const current = $('[data-action="compare-traces"]');
+      if (current) { current.disabled = false; current.textContent = 'COMPARE RUNS ↗'; }
+    }
+  }
+
   async function renderTraces() {
     const payload = await api('/api/traces?limit=100');
     state.traces = payload.traces || [];
+    const traceOptions = (selectedId) => state.traces.map((trace) =>
+      '<option value="' + escapeHtml(trace.traceId) + '" ' + (trace.traceId === selectedId ? 'selected' : '') + '>'
+      + escapeHtml(trace.traceId.slice(0, 18) + '… · ' + trace.status + ' · ' + (trace.score === null ? '—' : trace.score + '/100'))
+      + '</option>').join('');
+    const baselineDefault = state.traces[1]?.traceId || '';
+    const candidateDefault = state.traces[0]?.traceId || '';
     pageContent.innerHTML = pageHeader('04 / OBSERVABILITY', 'Trace explorer', 'Inspect correlated events, execution timing and quality-gate evaluations. Traces are stored locally under the selected workspace.')
       + '<section class="content-grid"><div class="stack">' + panel('Execution traces', 'LOCAL JSONL HISTORY', '<div class="toolbar"><input id="trace-filter" type="search" placeholder="Filter by trace ID or status…" aria-label="Filter traces"><button class="button button-secondary button-small" data-action="refresh-page">REFRESH ↻</button></div><div id="trace-list" class="row-list">' + (state.traces.length ? state.traces.map((trace) => traceRow(trace)).join('') : '') + '</div>' + (state.traces.length ? '' : emptyState('No traces yet', 'Run the engine to write the first trace.')))
+      + panel('Run comparison', 'BASELINE → CANDIDATE', '<div class="trace-compare-controls"><label>BASELINE<select id="trace-baseline">' + traceOptions(baselineDefault) + '</select></label><label>CANDIDATE<select id="trace-candidate">' + traceOptions(candidateDefault) + '</select></label><button type="button" class="button button-primary button-small" data-action="compare-traces" ' + (state.traces.length < 2 ? 'disabled' : '') + '>COMPARE RUNS ↗</button></div><div id="trace-comparison-result">' + traceComparisonMarkup(state.traceComparison) + '</div>')
       + '</div><div class="stack">' + panel('Trace detail', 'EVENT INSPECTOR', '<div id="trace-detail">' + emptyState('Choose a trace', 'Select a trace from the list to inspect its ordered events and evaluation.') + '</div>')
       + panel('Storage location', 'PROJECT EVIDENCE', '<code class="path-code">' + escapeHtml(state.settings.workspacePath) + '/.forge/traces/</code><p class="panel-copy">Trace files are append-only JSONL records, size-limited and correlated by a unique run ID.</p>') + '</div></section>';
   }
@@ -1063,9 +1122,11 @@
 
   async function unlockCredentialVault(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Credential unlock form is unavailable.');
+    const data = new FormData(form);
     const password = String(data.get('currentPassword') || '');
-    const button = $('button[type="submit"]', event.currentTarget);
+    const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
       const result = await api('/api/credentials/list', {
@@ -1169,8 +1230,10 @@
 
   async function saveSettings(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const button = $('button[type="submit"]', event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Settings form is unavailable.');
+    const data = new FormData(form);
+    const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
       const result = await api('/api/settings', {
@@ -1193,8 +1256,10 @@
 
   async function saveProfile(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const button = $('button[type="submit"]', event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Profile form is unavailable.');
+    const data = new FormData(form);
+    const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
       const result = await api('/api/auth/profile', {
@@ -1214,7 +1279,9 @@
 
   async function updatePassword(event) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement)) throw new Error('Password form is unavailable.');
+    const data = new FormData(form);
     if (data.get('newPassword') !== data.get('confirmPassword')) {
       notify('New password confirmation does not match.', 'error');
       return;
@@ -1263,6 +1330,8 @@
         await renderExecution();
       } else if (action === 'open-trace') {
         await openTrace(actionElement.dataset.id);
+      } else if (action === 'compare-traces') {
+        await compareTraceRuns();
       } else if (action === 'select-run') {
         state.activeRunId = actionElement.dataset.id;
         await renderExecution();

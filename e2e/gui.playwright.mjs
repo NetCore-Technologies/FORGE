@@ -49,7 +49,14 @@ try {
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
   const failures = [];
+  const credentialResponses = [];
   page.on('pageerror', (error) => failures.push(error.message));
+  page.on('response', (response) => {
+    if (response.url().includes('/api/credentials')) credentialResponses.push({ url: response.url(), status: response.status() });
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') failures.push('console: ' + message.text());
+  });
   page.on('dialog', async (dialog) => {
     if (dialog.type() === 'confirm') await dialog.accept();
     else await dialog.dismiss();
@@ -118,10 +125,13 @@ try {
   await page.locator('#credential-unlock-form').waitFor();
   await page.locator('#credential-unlock-form [name="currentPassword"]').fill('browser-test-password-strong');
   await page.locator('#credential-unlock-form button[type="submit"]').click();
-  await page.locator('#credential-form, #credential-unlock-form [role="alert"]').first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1200);
   if (!(await page.locator('#credential-form').count())) {
     throw new Error('Credential vault unlock failed: '
-      + await page.locator('#page-content').innerText()
+      + (await page.locator('#page-content').innerText().catch(() => '(page content missing)'))
+      + '\\nCredential API responses: ' + JSON.stringify(credentialResponses)
+      + '\\nBrowser errors: ' + failures.join(' | ')
+      + '\\nURL: ' + page.url()
       + '\\nServer stderr:\\n' + stderr);
   }
   await page.locator('#credential-form [name="label"]').fill('Browser E2E token');
