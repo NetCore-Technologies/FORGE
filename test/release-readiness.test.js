@@ -28,7 +28,7 @@ function lockfile() {
 function packageFiles() {
   return [
     'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
-    'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
+    'src/verify.js', 'src/lockfile-integrity.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
     'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
     'build/ui/asset-manifest.json', 'build/ui/index.html',
     'build/ui/assets/dashboard.css', 'build/ui/assets/dashboard.js', 'build/ui/assets/forge-mark.svg',
