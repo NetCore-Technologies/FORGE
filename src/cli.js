@@ -20,6 +20,7 @@ import { startGui } from './gui.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan, runVerificationPlan } from './verify.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
+import { reserveWebhookDelivery } from './replay.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -60,6 +61,8 @@ Security and integrations:
   hooks verify FILE            Verify a webhook payload signature
     --signature VALUE          Signature header value (sha256=<hex> or hex)
     --secret-env NAME          Environment variable containing the HMAC secret
+    --timestamp SECONDS        Sign and validate a Unix timestamp; enables replay protection
+    --tolerance-seconds N      Allowed timestamp clock drift (default: 300, maximum: 86400)
 
 Options:
   --project DIR                Select a project directory
@@ -533,10 +536,27 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
   const secretName = flags['secret-env'];
   const signature = flags.signature;
   if (!fileArgument || typeof secretName !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(secretName) || typeof signature !== 'string') {
-    throw new Error('usage: forge hooks verify FILE --secret-env ENV_NAME --signature sha256=<hex>');
+    throw new Error('usage: forge hooks verify FILE --secret-env ENV_NAME --signature sha256=<hex> [--timestamp UNIX_SECONDS]');
   }
   const secret = env[secretName];
   if (typeof secret !== 'string' || Buffer.byteLength(secret) < 16) throw new Error(`environment variable ${secretName} must contain a webhook secret of at least 16 bytes`);
+  const timestampValue = flags.timestamp;
+  const timestamped = timestampValue !== undefined;
+  let timestampMs = null;
+  let toleranceSeconds = 300;
+  if (timestamped) {
+    if (typeof timestampValue !== 'string' || !/^\d{1,12}$/.test(timestampValue) || !Number.isSafeInteger(Number(timestampValue))) {
+      throw new Error('--timestamp must be a Unix timestamp in whole seconds');
+    }
+    timestampMs = Number(timestampValue) * 1000;
+    if (!Number.isSafeInteger(timestampMs) || timestampMs <= 0) throw new Error('--timestamp is outside the supported range');
+    if (flags['tolerance-seconds'] !== undefined) toleranceSeconds = Number(flags['tolerance-seconds']);
+    if (!Number.isSafeInteger(toleranceSeconds) || toleranceSeconds < 1 || toleranceSeconds > 86400) {
+      throw new Error('--tolerance-seconds must be an integer between 1 and 86400');
+    }
+  } else if (flags['tolerance-seconds'] !== undefined) {
+    throw new Error('--tolerance-seconds requires --timestamp');
+  }
   const file = path.resolve(projectRoot, fileArgument);
   const suppliedHex = signature.startsWith('sha256=') ? signature.slice(7) : signature;
   if (!/^[a-fA-F0-9]{64}$/.test(suppliedHex)) throw new Error('signature must be a SHA-256 HMAC hex digest');
@@ -555,15 +575,52 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
   } finally {
     if (descriptor !== undefined) closeSync(descriptor);
   }
-  const expected = createHmac('sha256', secret).update(payload).digest();
+  let valid = true;
+  let reason = 'signature-valid';
+  if (timestamped && Math.abs(Date.now() - timestampMs) > toleranceSeconds * 1000) {
+    valid = false;
+    reason = 'timestamp-outside-window';
+  }
+  const hmac = createHmac('sha256', secret);
+  if (timestamped) hmac.update(`${timestampValue}.`);
+  const expected = hmac.update(payload).digest();
   const supplied = Buffer.from(suppliedHex, 'hex');
-  const valid = supplied.length === expected.length && timingSafeEqual(supplied, expected);
-  recordEvent(projectRoot, { type: 'webhook-signature', status: valid ? 'valid' : 'invalid', payloadBytes: payload.length });
-  if (flags.json) writeJson(io, { command: 'hooks verify', valid, algorithm: 'hmac-sha256', payloadBytes: payload.length });
-  else io.stdout.write(`${valid ? 'VALID' : 'INVALID'} webhook signature (HMAC-SHA256)\n`);
+  const signatureValid = supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  valid = valid && signatureValid;
+  if (!signatureValid) reason = 'signature-mismatch';
+  if (valid && timestamped) {
+    const reservation = reserveWebhookDelivery(
+      projectRoot,
+      `${timestampValue}:${suppliedHex.toLowerCase()}`,
+      timestampMs + toleranceSeconds * 1000,
+    );
+    if (!reservation.accepted) {
+      valid = false;
+      reason = 'replay';
+    } else {
+      reason = 'first-delivery';
+    }
+  }
+  recordEvent(projectRoot, {
+    type: 'webhook-signature',
+    status: valid ? 'valid' : reason === 'replay' ? 'replay' : 'invalid',
+    payloadBytes: payload.length,
+    ...(timestamped ? { webhookTimestamp: new Date(timestampMs).toISOString(), replayProtected: true } : { replayProtected: false }),
+    reason,
+  });
+  const result = {
+    command: 'hooks verify',
+    valid,
+    algorithm: timestamped ? 'hmac-sha256-timestamped' : 'hmac-sha256',
+    payloadBytes: payload.length,
+    replayProtected: timestamped,
+    reason,
+    ...(timestamped ? { timestamp: new Date(timestampMs).toISOString(), toleranceSeconds } : {}),
+  };
+  if (flags.json) writeJson(io, result);
+  else io.stdout.write(`${valid ? 'VALID' : 'INVALID'} webhook signature (${result.algorithm}; ${reason})\\n`);
   return valid ? 0 : 1;
 }
-
 
 function readBoundedText(file, maxBytes = 1024 * 1024) {
   let descriptor;

@@ -389,6 +389,51 @@ test('GUI command validates its port before starting a server', async () => {
   } finally { f.cleanup(); }
 });
 
+test('timestamped webhook signatures enforce freshness and persistent replay protection', async () => {
+  const f = fixture();
+  try {
+    const payload = Buffer.from('{"event":"push"}', 'utf8');
+    writeFileSync(path.join(f.cwd, 'timestamped.json'), payload);
+    const secret = 'a-test-secret-that-is-long-enough';
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', secret).update(`${timestamp}.`).update(payload).digest('hex');
+    const args = ['hooks', 'verify', 'timestamped.json', '--secret-env', 'FORGE_TEST_SECRET',
+      '--signature', `sha256=${signature}`, '--timestamp', timestamp, '--tolerance-seconds', '300', '--json'];
+    const env = { FORGE_TEST_SECRET: secret };
+    assert.equal(await main(args, { cwd: f.cwd, env, ...f.io }), 0);
+    const first = JSON.parse(f.out.value.trim());
+    assert.equal(first.valid, true);
+    assert.equal(first.replayProtected, true);
+    assert.equal(first.algorithm, 'hmac-sha256-timestamped');
+    f.out.value = '';
+    assert.equal(await main(args, { cwd: f.cwd, env, ...f.io }), 1);
+    const second = JSON.parse(f.out.value.trim());
+    assert.equal(second.valid, false);
+    assert.equal(second.reason, 'replay');
+    f.out.value = '';
+    const oldTimestamp = String(Math.floor(Date.now() / 1000) - 600);
+    const oldSignature = createHmac('sha256', secret).update(`${oldTimestamp}.`).update(payload).digest('hex');
+    const staleArgs = ['hooks', 'verify', 'timestamped.json', '--secret-env', 'FORGE_TEST_SECRET',
+      '--signature', oldSignature, '--timestamp', oldTimestamp, '--tolerance-seconds', '300', '--json'];
+    assert.equal(await main(staleArgs, { cwd: f.cwd, env, ...f.io }), 1);
+    assert.equal(JSON.parse(f.out.value.trim()).reason, 'timestamp-outside-window');
+  } finally { f.cleanup(); }
+});
+
+test('timestamp tolerance requires a signed timestamp and stays within one day', async () => {
+  const f = fixture();
+  try {
+    const env = { FORGE_TEST_SECRET: 'a-test-secret-that-is-long-enough' };
+    assert.equal(await main(['hooks', 'verify', 'missing.json', '--secret-env', 'FORGE_TEST_SECRET',
+      '--signature', '0'.repeat(64), '--tolerance-seconds', '300'], { cwd: f.cwd, env, ...f.io }), 2);
+    assert.match(f.err.value, /requires --timestamp/);
+    f.err.value = '';
+    assert.equal(await main(['hooks', 'verify', 'missing.json', '--secret-env', 'FORGE_TEST_SECRET',
+      '--signature', '0'.repeat(64), '--timestamp', '1700000000', '--tolerance-seconds', '86401'], { cwd: f.cwd, env, ...f.io }), 2);
+    assert.match(f.err.value, /between 1 and 86400/);
+  } finally { f.cleanup(); }
+});
+
 test('webhook verifier rejects symbolic links when O_NOFOLLOW is supported', async (context) => {
   const { constants, symlinkSync } = await import('node:fs');
   if (!constants.O_NOFOLLOW) return context.skip('O_NOFOLLOW is unavailable on this platform');
