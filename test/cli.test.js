@@ -34,10 +34,36 @@ test('init creates a private, default-deny workspace and refuses accidental repl
   const f = fixture();
   try {
     assert.equal(await main(['init'], { cwd: f.cwd, ...f.io }), 0);
+    const config = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.equal(config.version, 2);
+    assert.deepEqual(config.verification, { profile: 'standard' });
+    assert.deepEqual(config.retention, { maxEvents: 5000 });
     const policy = JSON.parse(readFileSync(path.join(f.cwd, '.forge/policy.json'), 'utf8'));
     assert.deepEqual(policy, { version: 2, default: 'deny', allow: [], deny: [] });
     assert.equal(await main(['init'], { cwd: f.cwd, ...f.io }), 2);
     assert.match(f.err.value, /already initialised/);
+  } finally { f.cleanup(); }
+});
+
+test('configuration migration upgrades v1 files and is idempotent', async () => {
+  const f = fixture();
+  try {
+    mkdirSync(path.join(f.cwd, '.forge'));
+    writeFileSync(path.join(f.cwd, '.forge/config.json'), JSON.stringify({
+      version: 1, project: 'legacy-project', createdAt: '2026-01-01T00:00:00.000Z', evidenceFile: '.forge/events.jsonl',
+    }));
+    f.out.value = '';
+    assert.equal(await main(['config', 'migrate', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.deepEqual(JSON.parse(f.out.value.trim()), {
+      command: 'config migrate', status: 'migrated', fromVersion: 1, version: 2,
+    });
+    const upgraded = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.equal(upgraded.project, 'legacy-project');
+    assert.deepEqual(upgraded.verification, { profile: 'standard' });
+    assert.deepEqual(upgraded.retention, { maxEvents: 5000 });
+    f.out.value = '';
+    assert.equal(await main(['config', 'migrate', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.equal(JSON.parse(f.out.value.trim()).status, 'current');
   } finally { f.cleanup(); }
 });
 
@@ -94,10 +120,46 @@ test('verify runs only supported scripts and records a trace without storing out
     assert.equal(await main(['verify', '.', '--json'], { cwd: f.cwd, ...f.io }), 0);
     const report = JSON.parse(f.out.value.trim());
     assert.equal(report.status, 'passed');
+    assert.match(report.correlationId, /^[0-9a-f-]{36}$/);
     assert.deepEqual(report.checks.map((check) => check.name), ['node:test']);
     const eventLines = readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8').trim().split('\n');
-    assert.equal(JSON.parse(eventLines.at(-1)).type, 'verification');
+    const event = JSON.parse(eventLines.at(-1));
+    assert.equal(event.type, 'verification');
+    assert.equal(event.correlationId, report.correlationId);
     assert.equal(eventLines.at(-1).includes('process.exit'), false);
+  } finally { f.cleanup(); }
+});
+
+test('trace list filters by event type and exports JSON or RFC-style CSV', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    await main(['guard', 'check', '--tool', 'network.fetch'], { cwd: f.cwd, ...f.io });
+    await main(['guard', 'allow', 'filesystem.read'], { cwd: f.cwd, ...f.io });
+    f.out.value = '';
+    assert.equal(await main(['trace', 'list', '--type', 'guard-decision', '--format', 'json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.count, 1);
+    assert.equal(report.totalMatches, 1);
+    assert.equal(report.events[0].type, 'guard-decision');
+    assert.equal(typeof report.events[0].correlationId, 'string');
+    f.out.value = '';
+    assert.equal(await main(['trace', 'list', '--type', 'policy-update', '--format', 'csv'], { cwd: f.cwd, ...f.io }), 0);
+    const rows = f.out.value.trim().split('\n');
+    assert.match(rows[0], /timestamp,id,correlationId,type,status/);
+    assert.equal(rows.length, 2);
+    assert.match(rows[1], /policy-update,updated/);
+  } finally { f.cleanup(); }
+});
+
+test('trace filters reject malformed dates and formats', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['trace', 'list', '--since', 'not-a-date'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /valid ISO date\/time/);
+    f.err.value = '';
+    assert.equal(await main(['trace', 'list', '--format', 'html'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /table, json or csv/);
   } finally { f.cleanup(); }
 });
 
