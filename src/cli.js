@@ -22,6 +22,7 @@ import { createGuiAuth } from './gui-auth.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan } from './verify.js';
 import { discoverVerificationHooks } from './hooks.js';
+import { createApprovalReceipt } from './approval.js';
 import { runVerificationLifecycleAsync } from './lifecycle.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
@@ -56,7 +57,7 @@ Core commands:
   profiles list [directory]    List saved workspace execution profiles
   profiles save NAME [directory] [--profile quick|standard|release] [--concurrency 1..8] [--only CHECK,...]
                                Save a named pack of discovered checks
-  profiles run NAME [directory]  Execute a saved profile and write a trace
+  profiles run NAME [directory] [--approve]  Execute a saved profile and write an approved trace
   profiles delete NAME [directory]  Delete a saved profile
   export plan [directory]      Export the inferred execution plan as JSON
   export trace ID [directory]  Export a redacted execution result (--format json|csv|junit)
@@ -77,12 +78,12 @@ Core commands:
   credentials reveal ID        Reveal one credential after owner re-authentication
   credentials delete ID        Delete a credential after typed confirmation
   gui [directory] [--port N]   Start the local Control Center and verification runner
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--approve] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts, retries and limited parallel workers
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
   engine plan [directory]     Infer the project workflow (--concurrency 1..8)
-  engine run [directory]      Execute, evaluate and trace checks (--concurrency 1..8)
+  engine run [directory] [--approve] Execute, evaluate and trace checks (--concurrency 1..8)
   engine trace ID             Inspect a complete execution trace
   engine evaluate ID          Read the recorded quality-gate evaluation
   engine deploy --dry-run     Inspect release and signed APT publication readiness
@@ -120,6 +121,7 @@ Options:
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
   --retries N                  Default transient process-start retry budget (0–3)
   --concurrency N              Maximum concurrent checks (1–8; default: 1)
+  --approve                     Record explicit manual approval for a protected workspace run
   --retry-budget CHECK=N,...   Override retry count for named checks (0–3 each)
   --stream-json                Emit structured verification events as JSON Lines
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
@@ -654,6 +656,13 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const effectiveTimeoutMs = timeoutMs || Math.min(120, resourceBudget.maxCheckTimeoutSeconds) * 1000;
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
   const hooks = discoverVerificationHooks(projectRoot, { timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000) });
+  if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
+  const approval = flags.approve
+    ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
+    : null;
+  if (hooks.requireApproval && !approval) {
+    throw new Error('This workspace requires manual approval. Review `forge verify --dry-run`, then rerun with --approve.');
+  }
   let selectedSteps = plan.steps;
   let selectedNames = null;
   let selectionMode = null;
@@ -756,6 +765,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     hooks,
     maxChecksPerRun: resourceBudget.maxChecksPerRun,
     timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000),
+    approval,
     capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs: effectiveTimeoutMs, retries,
     concurrency, maxOutputBytes: resourceBudget.maxOutputBytes, onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
   });
@@ -766,10 +776,12 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     status: cancelled ? 'cancelled' : passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     selectedChecks: selectedNames,
     selectionMode,
+    ...(approval ? { approval } : {}),
     checks: checks.map(({ output, ...check }) => check),
   };
   recordEvent(projectRoot, {
     type: 'verification', status: result.status, profile: plan.profile, correlationId, selectionMode,
+    ...(approval ? { approval } : {}),
     checks: checks.map(({ name, status, exitCode, attempts, retryCount }) => ({ name, status, exitCode, attempts, retryCount })),
   });
   if (flags.junit) {
@@ -782,6 +794,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
       type: 'verification.completed', correlationId, status: result.status,
       durationMs: result.durationMs, profile: result.profile, checks: result.checks,
       junitReport: result.junitReport || null,
+      ...(approval ? { approval } : {}),
     }) + String.fromCharCode(10));
   } else if (flags.json) writeJson(io, result);
   else {
@@ -1564,16 +1577,23 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       if (action === 'run') {
         const name = positionals.shift();
         if (!name || positionals.length > 1) {
-          throw new Error('usage: forge profiles run NAME [directory] [--json]');
+          throw new Error('usage: forge profiles run NAME [directory] [--approve] [--json]');
         }
         const saved = getExecutionProfile(projectRoot, name);
-        inferExecutionPlan(projectRoot, {
+        const savedPlan = inferExecutionPlan(projectRoot, {
           profile: saved.profile,
           timeoutSeconds: saved.timeoutSeconds,
           retries: saved.retries,
           concurrency: saved.concurrency || 1,
           only: saved.only,
         });
+        if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
+        if (savedPlan.approvalRequired && flags.approve !== true) {
+          throw new Error('This workspace requires manual approval. Review the saved profile and rerun with --approve.');
+        }
+        const approval = flags.approve
+          ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
+          : null;
         const result = await runExecutionEngine({
           projectRoot,
           profile: saved.profile,
@@ -1581,6 +1601,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           retries: saved.retries,
           concurrency: saved.concurrency || 1,
           only: saved.only,
+          approval,
           source: 'cli-profile',
         });
         if (flags.json) writeJson(io, { profile: saved, execution: result });
@@ -1705,12 +1726,16 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         return 0;
       }
       if (action === 'run') {
-        if (positionals.length > 1) throw new Error('usage: forge engine run [directory]');
+        if (positionals.length > 1) throw new Error('usage: forge engine run [directory] [--approve]');
         const controller = new globalThis.AbortController();
         const interrupt = () => controller.abort(new Error('Engine execution interrupted.'));
         process.once('SIGINT', interrupt);
         process.once('SIGTERM', interrupt);
         try {
+          if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
+          const approval = flags.approve
+            ? createApprovalReceipt({ actor: os.userInfo().username, method: 'cli-flag', scope: 'verification-run' })
+            : null;
           const result = await runExecutionEngine({
             projectRoot,
             profile: flags.profile || 'standard',
@@ -1718,6 +1743,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
             retries: parseBoundedInteger('retries', 0, 0, 5),
             concurrency: parseBoundedInteger('concurrency', 1, 1, 8),
             only: flags.only === undefined ? null : flags.only,
+            approval,
             signal: controller.signal,
             source: 'cli',
           });

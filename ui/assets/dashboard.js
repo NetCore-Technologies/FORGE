@@ -19,6 +19,7 @@
     traces: [],
     profileList: [],
     profileEditName: null,
+    approvalRequired: false,
     traceComparison: null,
     ai: null,
     aiPlanDraft: null,
@@ -662,6 +663,7 @@
     const params = state.planner || { profile: state.aiPlanDraft?.profile || 'standard', timeout: 120, retries: 0, concurrency: 1 };
     const plan = await loadPlan(params.profile, params.timeout, params.retries, params.concurrency || 1);
     state.plan = plan;
+    state.approvalRequired = plan.approvalRequired === true;
     const draftedNames = new Set((state.aiPlanDraft?.selectedChecks || []).map((item) => item.name));
     const draftBanner = state.aiPlanDraft
       ? panel('AI plan ready for your review', 'NOT EXECUTED · HUMAN APPROVAL REQUIRED',
@@ -674,6 +676,10 @@
       + '<section class="content-grid"><div class="stack">'
       + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label><label>PARALLEL WORKERS<input name="concurrency" type="number" min="1" max="8" value="' + (params.concurrency || 1) + '"><small>Maximum checks running together</small></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button><button type="button" class="button button-quiet" data-action="export-plan">EXPORT PLAN ↓</button></div></form></section>'
       + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" ' + (!state.aiPlanDraft || draftedNames.has(check.name) ? 'checked' : '') + '><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
+      + (plan.approvalRequired ? panel('Manual approval checkpoint', 'WORKSPACE POLICY',
+        '<p class="panel-copy">This workspace requires explicit owner approval before verification commands can start. Review the selected checks and package hooks; a confirmation prompt will be shown before execution.</p>'
+        + '<div class="info-table"><div><small>APPROVAL REQUIRED</small><strong>Yes · before execution</strong></div><div><small>APPROVER</small><strong>' + escapeHtml(state.user?.username || 'Local owner') + '</strong></div></div>')
+        : '')
       + (plan.totalHooks ? panel('Verification lifecycle hooks', 'PACKAGE SCRIPTS · REVIEW BEFORE EXECUTION',
         '<p class="panel-copy">The following package scripts run automatically around verification. A failed pre-hook blocks checks; post-hooks run for cleanup unless the execution is cancelled.</p>'
         + '<div class="readiness-list">' + [...(plan.hooks?.preVerification || []), ...(plan.hooks?.postVerification || [])].map((hook) =>
@@ -719,6 +725,7 @@
     ]);
     const profiles = saved.profiles || [];
     state.profileList = profiles;
+    state.approvalRequired = plan.approvalRequired === true;
     pageContent.innerHTML = pageHeader(
       '03 / REUSABLE WORKFLOWS',
       'Save the way your team verifies.',
@@ -809,7 +816,7 @@
     if (!window.confirm('Run the saved "' + name + '" profile against the selected workspace? This executes its discovered project checks.')) return;
     const result = await api('/api/verification-runs', {
       method: 'POST',
-      body: { profileName: name },
+      body: { profileName: name, ...(state.approvalRequired ? { approvalGranted: true } : {}) },
     });
     state.currentRun = result.run;
     state.activeRunId = result.run.id;
@@ -831,7 +838,9 @@
     const timeoutSeconds = form ? Number(form.elements.timeout.value) : 120;
     const retries = form ? Number(form.elements.retries.value) : 0;
     const concurrency = form ? Number(form.elements.concurrency.value) : 1;
-    const selected = $$('input[name="selected-check"]:checked').map((input) => input.value);
+    const selected = $('input[name="selected-check"]:checked').map((input) => input.value);
+    const approvalRequired = state.plan?.approvalRequired === true;
+    if (approvalRequired && !window.confirm('This workspace requires a manual approval checkpoint. Approve the reviewed ' + selected.length + ' check(s) and configured hooks for execution?')) return;
     if (!selected.length) {
       notify('Select at least one check before executing.', 'error');
       return;
@@ -841,7 +850,10 @@
     try {
       const result = await api('/api/verification-runs', {
         method: 'POST',
-        body: { profile, timeoutSeconds, retries, concurrency, only: selected.join(',') },
+        body: {
+          profile, timeoutSeconds, retries, concurrency, only: selected.join(','),
+          ...(approvalRequired ? { approvalGranted: true } : {}),
+        },
       });
       state.aiPlanDraft = null;
       state.currentRun = result.run;

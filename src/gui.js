@@ -9,6 +9,7 @@ import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
 import { discoverVerificationHooks } from './hooks.js';
+import { createApprovalReceipt } from './approval.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 import { draftLocalExecutionPlan } from './ai.js';
@@ -560,6 +561,7 @@ function createGuiPlan(projectRoot, options = {}) {
     concurrency,
     selectedChecks,
     selectionMode: selectedChecks ? 'manual' : null,
+    approvalRequired: hooks.requireApproval === true,
     hooks: {
       preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
       postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
@@ -604,6 +606,7 @@ function publicRun(run) {
       postVerification: (run.hooks?.postVerification || []).map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
     },
     hookStages: run.hookStages || {},
+    ...(run.approval ? { approval: run.approval } : {}),
     checks,
     evidenceSaved: run.evidenceSaved,
     kind: run.kind || 'verification',
@@ -730,6 +733,7 @@ export function createGuiServer(projectRoot, options = {}) {
         retries: run.retries,
         concurrency: run.concurrency,
         runHooks: run.runHooks !== false,
+        approval: run.approval,
         signal: run.controller.signal,
         traceId: run.id,
         source: run.source || 'control-center',
@@ -783,7 +787,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
   };
 
-  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, concurrency = 1, hooks = { preVerification: [], postVerification: [], total: 0 }, runHooks = true, kind = 'verification', scriptName = null, source = 'control-center' }) => {
+  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, concurrency = 1, hooks = { preVerification: [], postVerification: [], total: 0, requireApproval: false }, approval = null, runHooks = true, kind = 'verification', scriptName = null, source = 'control-center' }) => {
     const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
     if (active) throw requestError(409, 'An execution is already active (' + active.id + ').');
     const id = randomUUID();
@@ -796,6 +800,7 @@ export function createGuiServer(projectRoot, options = {}) {
       retries,
       concurrency,
       hooks,
+      approval,
       runHooks,
       steps,
       kind,
@@ -1899,14 +1904,16 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/verification-runs' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'concurrency', 'only', 'profileName']);
+        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'concurrency', 'only', 'profileName', 'approvalGranted', 'approvalMethod']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
         let options = body;
         let source = 'control-center';
         if (body.profileName !== undefined) {
-          if (Object.keys(body).length !== 1 || typeof body.profileName !== 'string') {
-            throw requestError(400, 'A saved profile run accepts only profileName.');
+          const profileFields = Object.keys(body).filter((key) => !['approvalGranted', 'approvalMethod'].includes(key));
+          if (profileFields.length !== 1 || typeof body.profileName !== 'string'
+            || (body.approvalGranted !== undefined && body.approvalGranted !== true)) {
+            throw requestError(400, 'A saved profile run accepts only profileName and an explicit approval flag.');
           }
           const saved = getExecutionProfile(root, body.profileName);
           options = {
@@ -1919,6 +1926,23 @@ export function createGuiServer(projectRoot, options = {}) {
           source = 'saved-profile';
         }
         const configured = createGuiPlan(root, options);
+        if (body.approvalMethod !== undefined && !['control-center', 'python-sdk'].includes(body.approvalMethod)) {
+          throw requestError(400, 'approvalMethod must be control-center or python-sdk.');
+        }
+        if (body.approvalMethod !== undefined && body.approvalGranted !== true) {
+          throw requestError(400, 'approvalMethod requires approvalGranted: true.');
+        }
+        const approvalGranted = body.approvalGranted === true;
+        if (configured.hooks.requireApproval && !approvalGranted) {
+          throw requestError(403, 'This workspace requires manual approval. Review the plan and confirm before starting the run.');
+        }
+        const approval = approvalGranted
+          ? createApprovalReceipt({
+            actor: session.username,
+            method: body.approvalMethod || 'control-center',
+            scope: 'verification-run',
+          })
+          : null;
         const run = queueExecution({
           profile: body.profileName ? 'saved:' + body.profileName : configured.profile,
           steps: configured.steps,
@@ -1926,6 +1950,7 @@ export function createGuiServer(projectRoot, options = {}) {
           retries: configured.retries,
           concurrency: configured.concurrency,
           hooks: configured.hooks,
+          approval,
           source,
         });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
