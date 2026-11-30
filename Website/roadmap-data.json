@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 69,
+  "completedFeatures": 70,
   "domains": [
     {
       "number": 1,
@@ -219,7 +219,7 @@
         },
         {
           "id": 43,
-          "complete": false,
+          "complete": true,
           "title": "Multi-architecture manifest validation"
         },
         {

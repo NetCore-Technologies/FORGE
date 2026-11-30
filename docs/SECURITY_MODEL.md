@@ -18,9 +18,14 @@ FORGE is a local developer-workbench CLI and read-only loopback Control Center, 
 - Evidence readers and writers use bounded, descriptor-based operations, an exclusive writer lock and atomic replacement when retention pruning is required.
 - Webhook HMAC-SHA256 verification operates on exact payload bytes and uses constant-time digest comparison.
 - Container image signing uses GitHub Actions OIDC keyless certificates; verification pins the exact publishing workflow identity and issuer, then checks the signed payload against the requested GHCR repository and immutable digest.
+- Downloaded release provenance is verified per artifact with GitHub CLI against the exact repository, release tag, signer workflow, SLSA v1 predicate, OIDC issuer and the SHA-256 digest of the downloaded bytes.
 - Secrets are read from environment variables and are not stored in event records.
 - Timestamped webhook deliveries use a persistent, descriptor-checked replay cache with an exclusive lock, bounded size and atomic replacement.
 - CI, CodeQL, dependency review and scheduled dependency audits complement manual review.
+
+## Release artifact inspection
+
+The protected release workflow checks the generated SPDX SBOM against the dependency audit report, enforces a reviewed SPDX licence allowlist/denylist and scans package archives, Debian assets and installers with ClamAV before signing. Missing or malformed audit evidence, undeclared or unapproved licences, malware findings, scanner failures and timeouts block the release. The vulnerability and licence gates validate package metadata and declared policy; they do not establish that every dependency is safe. The malware scan is an additional signal, not a substitute for dependency review, code scanning, signatures or provenance verification.
 
 ## Code scanning configuration
 

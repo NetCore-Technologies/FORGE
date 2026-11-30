@@ -32,6 +32,18 @@ npm run verify:artifacts -- dist
 ```
 
 
+## Release artifact security gates
+
+The protected GitHub Release workflow applies three independent checks to the exact release inputs before generating checksums, detached signatures or publication assets:
+
+1. **Dependency vulnerability gate:** `npm audit --json` is evaluated against the generated SPDX SBOM. The gate validates audit summary totals, severity values and package-to-SBOM membership. High and critical findings block the release by default; lower severities remain visible in the report.
+2. **SPDX licence policy:** `support/license-policy.json` is the reviewed release allowlist and denylist. The gate parses SPDX `AND`, `OR`, parentheses and `WITH` expressions. Unknown identifiers, undeclared licences, denied terms and unapproved exceptions block the release. An `OR` expression is acceptable when at least one explicit alternative is allowed; all `AND` terms must be allowed.
+3. **Artifact malware scan:** ClamAV definitions are refreshed on the release runner before the npm archive, Debian package and installer directory trees are scanned. A detected threat, missing scanner, missing definitions, timeout or scanner error fails closed. Symlinked or non-regular artifact entries are rejected before scanning.
+
+The vulnerability and licence reports, plus the malware scan report, are written to the runner's temporary directory rather than included in the distributable archive. Scanner output does not grant release approval or enable publication. These gates run only inside the already protected release workflow.
+
+Run the deterministic policy tests locally with `node --test test/sbom-vulnerability-gate.test.js test/license-policy.test.js test/artifact-malware.test.js`. The malware scanner integration itself requires ClamAV and an updated local virus database; use `node scripts/scan-release-artifacts.js --directory dist --directory release-assets --report /tmp/forge-malware-report.json` after building release artifacts.
+
 ## Cross-platform package archive verification
 
 The cross-platform-archive CI job builds the npm package archive independently on Linux, macOS and Windows. Each runner checks the gzip/tar structure without extracting files, validates POSIX checksums and package identity, and compares every archived file with the npm pack dry-run JSON manifest produced on that runner.
@@ -70,6 +82,21 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. The staged
 6. Confirm **Build and publish GitHub release assets** passes and **Stage npm package for maintainer approval** reports that the exact tarball was staged. Open npmjs.com → the `@netcore-technologies/forge` package → **Staged Packages**, inspect the package/version/tarball and computed dist-tag, then approve the stage with npm 2FA only after review. Until that separate approval, the staged version is not available to public installs.
 7. Confirm each publishing job verifies GitHub SLSA provenance for every archive, SBOM, checksum and detached signature, with the signer workflow and source tag pinned. Check the GitHub Release assets and verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
+
+## Verify a downloaded release attestation bundle
+
+After downloading the npm archive, SPDX SBOM, checksum manifest and their three detached signatures from a GitHub Release, verify the bundle against GitHub's SLSA provenance before installing it. Use a source checkout of the exact release tag and authenticate the GitHub CLI first:
+
+~~~bash
+gh auth login
+git checkout v1.2.3
+GITHUB_REPOSITORY=NetCore-Technologies/FORGE \
+GITHUB_REF=refs/tags/v1.2.3 \
+FORGE_PROVENANCE_SIGNER_WORKFLOW=.github/workflows/release-assets.yml \
+  node scripts/verify-build-provenance.js ./downloaded-release/dist
+~~~
+
+The verifier requires exactly one `.tgz` archive, one SPDX SBOM, `SHA256SUMS` and all three detached signatures. It asks `gh attestation verify` to verify every subject against the exact repository, signed version tag, release workflow, SLSA v1 predicate and GitHub Actions OIDC issuer. It independently hashes the downloaded bytes and requires each verified attestation subject to bind the exact filename and SHA-256 digest. Missing attestations, malformed output, an unexpected bundle entry or a digest mismatch fails verification. Keep `GH_TOKEN` available to the GitHub CLI when private repository access or API rate limits require authentication.
 
 ## Detached artifact signatures (.asc)
 

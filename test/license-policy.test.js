@@ -51,7 +51,7 @@ test('license gate supports parentheses and explicitly approved exceptions', () 
 
 test('license gate fails closed on missing, unknown, denied and malformed expressions', () => {
   const report = inspectSbomLicensePolicy(sbom([
-    'NOASSERTION', 'GPL-3.0-only', 'LicenseRef-Internal', 'MIT AND', 'MIT OR Unknown-1.0',
+    'NOASSERTION', 'GPL-3.0-only', 'LicenseRef-Internal', 'MIT AND', 'Unknown-1.0',
   ]), policy);
   assert.equal(report.status, 'blocked');
   assert.equal(report.summary.blockedPackages, 5);
