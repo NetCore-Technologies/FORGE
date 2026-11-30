@@ -5,6 +5,7 @@ import { Buffer } from 'node:buffer';
 import { setTimeout as scheduleTimer, clearTimeout as clearScheduledTimer } from 'node:timers';
 import { setTimeout as sleepTimer } from 'node:timers/promises';
 import { createLanguageVerificationChecks } from './adapters/index.js';
+import { extendVerificationSteps } from './verification-manifest.js';
 
 const PROFILES = {
   quick: ['lint', 'typecheck', 'test'],
@@ -30,13 +31,17 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
   };
 
   const packageFile = path.join(projectRoot, 'package.json');
+  let packageManifest = null;
+  let packageCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   if (existsSync(packageFile)) {
     let manifest;
     try { manifest = JSON.parse(readFileSync(packageFile, 'utf8')); }
     catch (cause) { throw new Error(`package.json is not valid JSON (${cause.message})`); }
+    packageManifest = manifest;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
     const manager = packageManager(projectRoot, manifest);
     const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
+    packageCommand = command;
     for (const check of PROFILES[profile]) {
       if (typeof scripts[check] === 'string' && scripts[check].trim()) {
         add('node', check, command, ['run', check], process.platform === 'win32');
@@ -66,10 +71,16 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
 
   steps.push(...createLanguageVerificationChecks(projectRoot, { profile }));
 
-  if (!steps.length) {
+  const manifestConfigured = packageManifest?.forge?.verification !== undefined;
+  const plannedSteps = manifestConfigured
+    ? extendVerificationSteps({
+      projectRoot, manifest: packageManifest, steps, profile, command: packageCommand,
+    })
+    : steps;
+  if (!plannedSteps.length) {
     throw new Error('no supported project checks found; add package.json, pyproject.toml, setup.py, go.mod, Cargo.toml, pom.xml or build.gradle');
   }
-  return { profile, steps };
+  return { profile, steps: plannedSteps };
 }
 
 const TRANSIENT_SPAWN_ERRORS = new Set(['EAGAIN', 'EMFILE', 'ENFILE', 'ENOMEM', 'EINTR']);
@@ -340,6 +351,51 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
     throw new RangeError('concurrency must be an integer between 1 and 8');
   }
+  if (!Array.isArray(steps) || steps.length > 500) {
+    throw new TypeError('steps must be an array containing no more than 500 checks');
+  }
+  const hasDependencies = steps.some((step) => (
+    (Array.isArray(step?.dependsOn) && step.dependsOn.length > 0) || step?.condition !== undefined
+  ));
+  const nameToIndex = new Map();
+  if (hasDependencies) {
+    for (let index = 0; index < steps.length; index += 1) {
+      const name = steps[index]?.name;
+      if (typeof name !== 'string' || !name.trim() || name.length > 160
+        || /[\\u0000-\\u001f]/.test(name) || nameToIndex.has(name)) {
+        throw new TypeError('Dependency-aware checks must have unique, valid names.');
+      }
+      nameToIndex.set(name, index);
+    }
+    const unresolved = new Set(nameToIndex.keys());
+    const dependencies = new Map();
+    for (const step of steps) {
+      const names = step.dependsOn === undefined ? [] : step.dependsOn;
+      if (!Array.isArray(names) || names.length > 50
+        || names.some((name) => typeof name !== 'string' || !nameToIndex.has(name))
+        || new Set(names).size !== names.length || names.includes(step.name)) {
+        throw new TypeError('Each dependsOn entry must reference up to 50 unique, other checks in this plan.');
+      }
+      dependencies.set(step.name, names);
+      if (step.condition !== undefined) {
+        const condition = step.condition;
+        if (!condition || typeof condition !== 'object' || Array.isArray(condition)
+          || Object.keys(condition).some((key) => !['check', 'status'].includes(key))
+          || typeof condition.check !== 'string'
+          || !names.includes(condition.check)
+          || !['passed', 'failed', 'error', 'skipped', 'cancelled'].includes(condition.status)) {
+          throw new TypeError('A conditional check must reference one dependency and a supported terminal status.');
+        }
+      }
+    }
+    const ordered = new Set();
+    while (unresolved.size) {
+      const ready = [...unresolved].find((name) => dependencies.get(name).every((dependency) => ordered.has(dependency)));
+      if (!ready) throw new Error('Verification dependencies contain a cycle.');
+      unresolved.delete(ready);
+      ordered.add(ready);
+    }
+  }
   for (const step of steps) {
     const retryBudget = step.retryBudget === undefined ? retries : step.retryBudget;
     if (!Number.isSafeInteger(retryBudget) || retryBudget < 0 || retryBudget > 5) {
@@ -352,18 +408,21 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     if (onEvent) onEvent({ ...event, correlationId, timestamp: new Date().toISOString() });
   };
   const results = new Array(steps.length);
-  let nextIndex = 0;
   let hasFailed = false;
   let cancellationObserved = false;
 
-  const skip = (index, reason) => {
+  const skip = (index, reason, detail) => {
     const step = steps[index];
+    const messages = {
+      'fail-fast': 'Skipped because an earlier verification check failed.',
+      cancelled: 'Skipped because verification was cancelled.',
+      condition: 'Skipped because the manifest condition did not match.',
+      'dependency-failed': 'Skipped because a prerequisite check did not pass.',
+    };
     const skipped = {
       name: step.name, status: 'skipped', exitCode: null, signal: null,
       durationMs: 0, attempts: 0, retryCount: 0,
-      error: reason === 'fail-fast'
-        ? 'Skipped because an earlier verification check failed.'
-        : 'Skipped because verification was cancelled.',
+      error: typeof detail === 'string' && detail ? detail : messages[reason] || messages.cancelled,
       output: undefined,
     };
     results[index] = skipped;
@@ -376,6 +435,27 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
       cancellationObserved = true;
       skip(index, 'cancelled');
       return;
+    }
+    if (step.enabled === false) {
+      skip(index, 'condition', step.skipReason);
+      return;
+    }
+    if (step.condition) {
+      const actual = results[nameToIndex.get(step.condition.check)]?.status;
+      if (actual !== step.condition.status) {
+        skip(index, 'condition',
+          'Skipped because ' + step.condition.check + ' finished as ' + actual
+          + '; the condition requires ' + step.condition.status + '.');
+        return;
+      }
+    } else {
+      const failedDependency = (step.dependsOn || []).find((name) => (
+        results[nameToIndex.get(name)]?.status !== 'passed'
+      ));
+      if (failedDependency) {
+        skip(index, 'dependency-failed', 'Skipped because prerequisite ' + failedDependency + ' did not pass.');
+        return;
+      }
     }
     if (failFast && hasFailed) {
       skip(index, 'fail-fast');
@@ -443,12 +523,33 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     if (completed.status === 'cancelled') cancellationObserved = true;
   };
 
+  const pending = steps.map((_, index) => index);
+  let activeWorkers = 0;
+  const waiters = [];
+  const wakeWorkers = () => {
+    for (const wake of waiters.splice(0)) wake();
+  };
   const worker = async () => {
     while (true) {
-      const index = nextIndex;
-      nextIndex += 1;
-      if (index >= steps.length) return;
-      await executeStep(index);
+      const readyPosition = pending.findIndex((index) => (
+        (steps[index].dependsOn || []).every((name) => (
+          results[nameToIndex.get(name)] !== undefined
+        ))
+      ));
+      if (readyPosition < 0) {
+        if (!pending.length) return;
+        if (activeWorkers === 0) throw new Error('Verification dependency graph could not make progress.');
+        await new Promise((resolve) => waiters.push(resolve));
+        continue;
+      }
+      const [index] = pending.splice(readyPosition, 1);
+      activeWorkers += 1;
+      try {
+        await executeStep(index);
+      } finally {
+        activeWorkers -= 1;
+        wakeWorkers();
+      }
     }
   };
   const workerCount = Math.min(concurrency, Math.max(1, steps.length));

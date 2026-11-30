@@ -391,3 +391,45 @@ Keep the replay cache with the project state and protect it from manual modifica
 
 
 Verification runs asynchronously so SIGINT, SIGTERM, caller abort signals and per-step timeouts terminate the active child process tree. Checks not started after cancellation are recorded as skipped. Captured child output is bounded; exceeding the limit terminates the step with an explicit execution error.
+
+## Manifest-driven verification checks
+
+Projects can extend automatic check discovery in **package.json** without defining raw executable commands. FORGE resolves each declared check to an existing package script and requires the selected profile to explicitly allow that script.
+
+```json
+{
+  "scripts": {
+    "docs:lint": "node scripts/check-docs.js",
+    "docs:build": "node scripts/build-docs.js"
+  },
+  "forge": {
+    "verification": {
+      "commandAllowlist": {
+        "quick": ["docs:lint"],
+        "standard": ["docs:lint", "docs:build"],
+        "release": ["docs:lint", "docs:build"]
+      },
+      "checks": [
+        {
+          "id": "docs-lint",
+          "script": "docs:lint",
+          "profiles": ["quick", "standard", "release"],
+          "when": { "exists": "docs" }
+        },
+        {
+          "id": "docs-build",
+          "script": "docs:build",
+          "profiles": ["standard", "release"],
+          "dependsOn": ["manifest:docs-lint"]
+        }
+      ]
+    }
+  }
+}
+```
+
+Check IDs become stable names such as `manifest:docs-lint`. A check may depend on another manifest check or an automatically discovered check such as `node:build`; FORGE validates the graph, rejects unknown dependencies and cycles, and schedules a dependent only after all prerequisites pass. A failed, skipped or cancelled prerequisite prevents its dependants from running.
+
+The `when` object supports `exists`, `allExists`, `anyExists` and `platforms`. Paths must be relative, cannot traverse parent directories and are not followed through symbolic links. A condition that does not match is recorded as a skipped check, so the execution trace explains why it did not run. Checks omitted from the selected profile are not added to that plan.
+
+`commandAllowlist` is profile-specific and contains exact package-script names, not shell commands or glob patterns. Every manifest check selected for a profile must reference a real non-empty script and appear in that profile's allowlist. The execution-plan JSON export preserves dependency edges and condition metadata for review and CI integration.
