@@ -1,14 +1,14 @@
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
 import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
-import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates } from './engine/index.js';
+import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
@@ -1432,6 +1432,23 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
         }));
+      }
+      return;
+    }
+    if (pathname === '/api/deployment/verify-candidate' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 4096);
+        if (Object.keys(body).some((key) => key !== 'candidateId')) {
+          throw requestError(400, 'Only candidateId is accepted.');
+        }
+        const result = await verifyReleaseCandidate(root, body.candidateId);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ verification: result }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
+          'application/json; charset=utf-8', JSON.stringify({
+            error: cause instanceof Error ? cause.message : String(cause),
+          }));
       }
       return;
     }

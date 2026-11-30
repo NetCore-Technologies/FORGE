@@ -160,6 +160,126 @@ export function createReleaseCandidatePlan(projectRoot) {
   };
 }
 
+function readBoundedJson(file, maxBytes = 16 * 1024 * 1024) {
+  const info = lstatSync(file);
+  if (info.isSymbolicLink() || !info.isFile() || info.size > maxBytes) {
+    throw new Error('Release metadata must be a bounded regular file.');
+  }
+  return JSON.parse(readFileSync(file, 'utf8'));
+}
+
+function npmPackageUrl(name, version) {
+  const value = String(name || 'forge');
+  const safeName = value.startsWith('@')
+    ? '%40' + value.slice(1).split('/').map((part) => encodeURIComponent(part)).join('/')
+    : encodeURIComponent(value);
+  return 'pkg:npm/' + safeName + '@' + encodeURIComponent(String(version || '0.0.0'));
+}
+
+function buildCycloneDxSbom(root, manifest, generatedAt) {
+  const lockPath = path.join(root, 'package-lock.json');
+  let lock = null;
+  try { lock = readBoundedJson(lockPath); } catch (cause) {
+    if (cause?.code !== 'ENOENT') throw cause;
+  }
+  const packages = lock && lock.packages && typeof lock.packages === 'object' ? lock.packages : {};
+  const components = [];
+  const dependencyEntries = [];
+  const rootRef = npmPackageUrl(manifest.name || 'forge', manifest.version || '0.0.0');
+  for (const [packagePath, entry] of Object.entries(packages)) {
+    if (!packagePath || !entry || typeof entry !== 'object' || !entry.version) continue;
+    const name = entry.name || packagePath.slice(packagePath.lastIndexOf('node_modules/') + 'node_modules/'.length);
+    if (!name || name === packagePath || !/^(?:@[^/]+\/)?[^/]+$/.test(name)) continue;
+    const purl = npmPackageUrl(name, entry.version);
+    if (purl === rootRef) continue;
+    const component = {
+      type: 'library',
+      name,
+      version: String(entry.version),
+      'bom-ref': purl,
+      purl,
+      scope: entry.dev ? 'optional' : 'required',
+    };
+    if (typeof entry.license === 'string' && entry.license.length <= 128) {
+      component.licenses = [{ license: { name: entry.license } }];
+    }
+    if (typeof entry.resolved === 'string' && /^https:\/\//i.test(entry.resolved)) {
+      component.externalReferences = [{
+        type: 'distribution',
+        url: entry.resolved,
+      }];
+    }
+    if (typeof entry.integrity === 'string') {
+      const sha512 = entry.integrity.split(/\s+/).find((value) => value.startsWith('sha512-'));
+      if (sha512) {
+        try {
+          component.hashes = [{
+            alg: 'SHA-512',
+            content: Buffer.from(sha512.slice(7), 'base64').toString('hex'),
+          }];
+        } catch { /* Invalid optional integrity metadata is omitted from the SBOM. */ }
+      }
+    }
+    components.push(component);
+    const references = [
+      ...Object.keys(entry.dependencies || {}),
+      ...Object.keys(entry.optionalDependencies || {}),
+    ];
+    dependencyEntries.push({
+      ref: purl,
+      dependsOn: references.map((dependencyName) => {
+        const candidate = components.find((item) => item.name === dependencyName);
+        return candidate?.['bom-ref'] || null;
+      }).filter(Boolean),
+    });
+  }
+  const rootDeps = [
+    ...Object.keys(manifest.dependencies || {}),
+    ...Object.keys(manifest.optionalDependencies || {}),
+  ].map((name) => {
+    const entry = components.find((component) => component.name === name);
+    return entry?.['bom-ref'] || null;
+  }).filter(Boolean);
+  dependencyEntries.unshift({ ref: rootRef, dependsOn: rootDeps });
+  return {
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    serialNumber: 'urn:uuid:' + randomUUID(),
+    version: 1,
+    metadata: {
+      timestamp: generatedAt,
+      tools: { components: [{ type: 'application', name: 'FORGE', version: manifest.version || '0.0.0' }] },
+      component: {
+        type: 'application',
+        name: manifest.name || 'forge',
+        version: manifest.version || '0.0.0',
+        'bom-ref': rootRef,
+        purl: rootRef,
+      },
+      properties: [
+        { name: 'forge:candidate:publish-performed', value: 'false' },
+        { name: 'forge:candidate:signed', value: 'false' },
+        { name: 'forge:source:package-lock-present', value: String(Boolean(lock)) },
+      ],
+    },
+    components,
+    dependencies: dependencyEntries,
+  };
+}
+
+async function writeCandidateArtifact(outputDirectory, name, format, data) {
+  const target = path.join(outputDirectory, name);
+  writeFileSync(target, data, { mode: 0o600, flag: 'wx' });
+  const info = lstatSync(target);
+  if (info.isSymbolicLink() || !info.isFile()) throw new Error('Candidate metadata artifact is not a regular file.');
+  return {
+    name,
+    format,
+    sizeBytes: info.size,
+    sha256: await sha256File(target),
+  };
+}
+
 export function listReleaseCandidates(projectRoot, limit = 10) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
     throw new RangeError('release candidate limit must be between 1 and 50');
@@ -200,6 +320,135 @@ export function listReleaseCandidates(projectRoot, limit = 10) {
   }
   return results.sort((left, right) => String(right.generatedAt).localeCompare(String(left.generatedAt)))
     .slice(0, limit);
+}
+
+export async function verifyReleaseCandidate(projectRoot, candidateId) {
+  if (typeof candidateId !== 'string' || !/^[0-9a-f-]{36}$/i.test(candidateId)) {
+    throw new TypeError('A valid release candidate ID is required.');
+  }
+  const suppliedRoot = path.resolve(projectRoot || '');
+  const rootInfo = lstatSync(suppliedRoot);
+  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+    throw new Error('Release candidate workspace must be a real directory, not a symlink.');
+  }
+  const root = realpathSync(suppliedRoot);
+  const candidate = listReleaseCandidates(root, 50).find((entry) => entry.candidateId === candidateId);
+  if (!candidate) throw new Error('Release candidate manifest was not found or did not pass basic validation.');
+
+  const checks = [];
+  const fail = (id, detail) => checks.push({ id, status: 'failed', detail });
+  const pass = (id, detail) => checks.push({ id, status: 'passed', detail });
+  const outputDirectory = path.resolve(root, candidate.outputDirectory);
+  const relative = path.relative(root, outputDirectory);
+  if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
+    throw new Error('Candidate output directory escapes the workspace.');
+  }
+  let current = root;
+  for (const part of relative.split(path.sep)) {
+    current = path.join(current, part);
+    const info = lstatSync(current);
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw new Error('Candidate output directories must be real directories, not symlinks.');
+    }
+  }
+
+  const manifestPath = path.join(outputDirectory, 'candidate.json');
+  const diskManifest = readBoundedJson(manifestPath, 256 * 1024);
+  if (diskManifest.candidateId !== candidate.candidateId
+    || diskManifest.outputDirectory !== candidate.outputDirectory
+    || diskManifest.source?.commit !== candidate.source?.commit
+    || diskManifest.generatedAt !== candidate.generatedAt) {
+    fail('candidate-manifest', 'Candidate manifest identity or source metadata does not match the indexed candidate.');
+  } else {
+    pass('candidate-manifest', 'Candidate manifest identity, version and source commit are consistent.');
+  }
+
+  const verified = [];
+  for (const artifact of candidate.artifacts) {
+    const artifactPath = path.join(outputDirectory, artifact.name);
+    try {
+      const info = lstatSync(artifactPath);
+      if (info.isSymbolicLink() || !info.isFile()) {
+        fail('artifact:' + artifact.name, 'Artifact is not a regular file.');
+        continue;
+      }
+      if (info.size !== artifact.sizeBytes) {
+        fail('artifact:' + artifact.name, 'Artifact size differs from candidate manifest.');
+        continue;
+      }
+      const actualHash = await sha256File(artifactPath);
+      if (actualHash !== artifact.sha256) {
+        fail('artifact:' + artifact.name, 'Artifact SHA-256 differs from candidate manifest.');
+        continue;
+      }
+      verified.push(artifact);
+      pass('artifact:' + artifact.name, 'SHA-256 and byte size verified.');
+    } catch (cause) {
+      fail('artifact:' + artifact.name, cause?.code === 'ENOENT'
+        ? 'Artifact is missing from candidate output.' : 'Artifact could not be safely read.');
+    }
+  }
+
+  const sbomArtifact = verified.find((artifact) => artifact.format === 'cyclonedx-sbom');
+  if (sbomArtifact) {
+    try {
+      const sbom = readBoundedJson(path.join(outputDirectory, sbomArtifact.name), 16 * 1024 * 1024);
+      if (sbom.bomFormat !== 'CycloneDX' || sbom.specVersion !== '1.5'
+        || sbom.metadata?.component?.version !== candidate.package.version
+        || !Array.isArray(sbom.components) || !Array.isArray(sbom.dependencies)) {
+        fail('sbom', 'CycloneDX SBOM is incomplete or describes a different package version.');
+      } else {
+        pass('sbom', 'CycloneDX 1.5 document and package identity verified.');
+      }
+    } catch {
+      fail('sbom', 'CycloneDX SBOM is missing or invalid JSON.');
+    }
+  } else {
+    fail('sbom', 'CycloneDX SBOM artifact is missing or failed checksum verification.');
+  }
+
+  const provenanceArtifact = verified.find((artifact) => artifact.format === 'slsa-provenance');
+  if (provenanceArtifact) {
+    try {
+      const provenance = readBoundedJson(path.join(outputDirectory, provenanceArtifact.name), 2 * 1024 * 1024);
+      const expectedSubjects = candidate.artifacts
+        .filter((artifact) => artifact.format !== 'slsa-provenance')
+        .map((artifact) => artifact.name + ':' + artifact.sha256).sort();
+      const actualSubjects = Array.isArray(provenance.subject)
+        ? provenance.subject.map((item) => item.name + ':' + item.digest?.sha256).sort()
+        : [];
+      const predicate = provenance.predicate;
+      const sourceCommit = predicate?.buildDefinition?.resolvedDependencies?.[0]?.digest?.gitCommit;
+      if (provenance._type !== 'https://in-toto.io/Statement/v1'
+        || provenance.predicateType !== 'https://slsa.dev/provenance/v1'
+        || sourceCommit !== candidate.source.commit
+        || predicate?.buildDefinition?.internalParameters?.signed !== false
+        || predicate?.buildDefinition?.internalParameters?.publishPerformed !== false
+        || !predicate?.runDetails?.builder?.id
+        || JSON.stringify(actualSubjects) !== JSON.stringify(expectedSubjects)) {
+        fail('provenance', 'SLSA provenance source commit, subjects or publication claims do not match the candidate.');
+      } else {
+        pass('provenance', 'SLSA provenance source commit and artifact subject hashes verified.');
+      }
+    } catch {
+      fail('provenance', 'SLSA provenance artifact is missing or invalid JSON.');
+    }
+  } else {
+    fail('provenance', 'SLSA provenance artifact is missing or failed checksum verification.');
+  }
+
+  return {
+    schemaVersion: 1,
+    candidateId: candidate.candidateId,
+    package: candidate.package,
+    source: candidate.source,
+    checkedAt: new Date().toISOString(),
+    valid: checks.length > 0 && checks.every((check) => check.status === 'passed'),
+    signed: false,
+    publishPerformed: false,
+    artifactCount: candidate.artifacts.length,
+    checks,
+  };
 }
 
 export async function buildReleaseCandidate(projectRoot, { confirmed = false, includeDebian = process.platform === 'linux' } = {}) {
@@ -295,6 +544,59 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
         debianStatus = 'built';
       }
     }
+
+    const sbom = buildCycloneDxSbom(root, manifest, generatedAt);
+    const sbomArtifact = await writeCandidateArtifact(
+      outputDirectory,
+      'sbom.cdx.json',
+      'cyclonedx-sbom',
+      JSON.stringify(sbom, null, 2) + '\n'
+    );
+    artifacts.push(sbomArtifact);
+
+    const finishedAt = new Date().toISOString();
+    const provenance = {
+      _type: 'https://in-toto.io/Statement/v1',
+      subject: artifacts.map((artifact) => ({
+        name: artifact.name,
+        digest: { sha256: artifact.sha256 },
+      })),
+      predicateType: 'https://slsa.dev/provenance/v1',
+      predicate: {
+        buildDefinition: {
+          buildType: 'https://netcore-technologies.github.io/FORGE/build-types/local-candidate/v1',
+          externalParameters: {
+            command: 'forge engine package --confirm',
+            includeDebian: Boolean(includeDebian),
+            lifecycleScriptsDisabled: true,
+          },
+          internalParameters: { publishPerformed: false, signed: false },
+          resolvedDependencies: [{
+            uri: 'git+https://github.com/NetCore-Technologies/FORGE',
+            digest: { gitCommit: commit.trim() },
+          }],
+        },
+        runDetails: {
+          builder: { id: 'https://github.com/NetCore-Technologies/FORGE/actions/local-candidate' },
+          metadata: {
+            invocationId: candidateId,
+            startedOn: generatedAt,
+            finishedOn: finishedAt,
+          },
+          byproducts: [{
+            name: 'sbom.cdx.json',
+            digest: { sha256: sbomArtifact.sha256 },
+          }],
+        },
+      },
+    };
+    const provenanceArtifact = await writeCandidateArtifact(
+      outputDirectory,
+      'provenance.slsa.json',
+      'slsa-provenance',
+      JSON.stringify(provenance, null, 2) + '\n'
+    );
+    artifacts.push(provenanceArtifact);
 
     const result = {
       schemaVersion: 1,

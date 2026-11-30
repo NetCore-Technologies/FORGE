@@ -83,6 +83,8 @@ test('Control Center exposes a project script catalogue and executes only confir
       assert.equal(tasksResponse.status, 200);
       const tasks = await tasksResponse.json();
       assert.equal(tasks.packageManager, 'npm');
+      assert.ok(Array.isArray(tasks.scripts));
+      assert.ok(tasks.scripts.some((script) => script.name === 'test'));
       assert.deepEqual(tasks.scripts.map((script) => script.name).sort(), ['lint', 'test']);
       assert.ok(tasks.scripts.every((script) => script.requiresConfirmation));
 

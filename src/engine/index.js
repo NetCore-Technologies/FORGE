@@ -472,4 +472,4 @@ export function createDeploymentPlan(projectRoot) {
   };
 }
 
-export { createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates } from './candidate.js';
+export { createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './candidate.js';

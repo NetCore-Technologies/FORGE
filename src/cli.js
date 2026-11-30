@@ -25,7 +25,7 @@ import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
-import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates } from './engine/index.js';
+import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -70,6 +70,7 @@ Core commands:
   engine deploy --dry-run     Inspect release and signed APT publication readiness
   engine package --confirm    Build a verified local unsigned release candidate
   engine candidates           List local candidate manifests and SHA-256 hashes
+  engine verify-candidate ID  Re-hash and validate candidate artifacts, SBOM and provenance
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -1446,6 +1447,19 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return trace.status === 'passed' || action === 'trace' ? 0 : 1;
       }
+      if (action === 'verify-candidate') {
+        if (positionals.length !== 1) throw new Error('usage: forge engine verify-candidate CANDIDATE_ID');
+        const verification = await verifyReleaseCandidate(projectRoot, positionals[0]);
+        if (flags.json) writeJson(io, verification);
+        else {
+          io.stdout.write('FORGE candidate verification · ' + (verification.valid ? 'VALID' : 'FAILED') + '\n');
+          for (const check of verification.checks) {
+            io.stdout.write('  ' + check.status.toUpperCase().padEnd(8) + check.id + ' — ' + check.detail + '\n');
+          }
+          io.stdout.write('  Signed: no · Published: no\n');
+        }
+        return verification.valid ? 0 : 1;
+      }
       if (action === 'candidates') {
         if (positionals.length) throw new Error('usage: forge engine candidates');
         const candidates = listReleaseCandidates(projectRoot, 20);
@@ -1508,7 +1522,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         return plan.ready ? 0 : 1;
       }
-      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy|package|candidates>');
+      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy|package|candidates|verify-candidate>');
     }
     if (command === 'credentials') return await runCredentials(positionals, flags, projectRoot, io, overrides);
     if (command === 'files') {
