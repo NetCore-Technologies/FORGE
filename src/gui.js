@@ -5,6 +5,8 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, s
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { realpathSync } from 'node:fs';
+import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, createDeploymentPlan } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, normalizePolicy } from './policy.js';
@@ -340,6 +342,8 @@ function publicRun(run) {
     activeCheck: run.activeCheck,
     checks,
     evidenceSaved: run.evidenceSaved,
+    kind: run.kind || 'verification',
+    ...(run.scriptName ? { scriptName: run.scriptName } : {}),
     ...(run.traceId ? { traceId: run.traceId } : {}),
     ...(run.evaluation ? { evaluation: run.evaluation } : {}),
     ...(run.traceWarning ? { traceWarning: run.traceWarning } : {}),
@@ -350,8 +354,12 @@ function publicRun(run) {
 
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
-export function createGuiServer(projectRoot) {
-  const root = path.resolve(projectRoot || process.cwd());
+export function createGuiServer(projectRoot, options = {}) {
+  let root = path.resolve(projectRoot || process.cwd());
+  const auth = createGuiAuth({
+    stateDirectory: options.stateDirectory,
+    workspacePath: root,
+  });
   const runs = new Map();
 
   const trimRunHistory = () => {
@@ -374,7 +382,7 @@ export function createGuiServer(projectRoot) {
         retries: run.retries,
         signal: run.controller.signal,
         traceId: run.id,
-        source: 'control-center',
+        source: run.source || 'control-center',
         onEvent: (event) => {
           const check = run.checks.find((item) => item.name === event.name);
           if (!check) return;
@@ -413,6 +421,37 @@ export function createGuiServer(projectRoot) {
     }
   };
 
+  const queueExecution = ({ profile, steps, timeoutMs, retries = 0, kind = 'verification', scriptName = null, source = 'control-center' }) => {
+    const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
+    if (active) throw requestError(409, 'An execution is already active (' + active.id + ').');
+    const id = randomUUID();
+    const run = {
+      id,
+      status: 'queued',
+      profile,
+      timeoutMs,
+      retries,
+      steps,
+      kind,
+      scriptName,
+      source,
+      controller: new globalThis.AbortController(),
+      checks: steps.map((step) => ({
+        name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
+      })),
+      activeCheck: null,
+      startedAt: null,
+      completedAt: null,
+      evidenceSaved: false,
+      traceId: id,
+      evaluation: null,
+    };
+    runs.set(id, run);
+    trimRunHistory();
+    Promise.resolve().then(() => { void executeRun(run); });
+    return run;
+  };
+
   return createServer(async (request, response) => {
     const method = request.method || 'GET';
     if (!['GET', 'HEAD', 'POST'].includes(method)) {
@@ -436,10 +475,11 @@ export function createGuiServer(projectRoot) {
       && requestSegments[2] === 'verification-runs'
       && /^[0-9a-f-]{36}$/i.test(requestSegments[3])
       && requestSegments[4] === 'cancel';
-    const isVerificationAction = method === 'POST' && (isRunCollection || isRunCancellation);
-    if (isVerificationAction && request.headers.origin !== expectedOrigin) {
+    const isApiMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
+      && requestPath.startsWith('/api/');
+    if (isApiMutation && request.headers.origin !== expectedOrigin) {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
-        error: 'A same-origin browser request is required for local verification actions.',
+        error: 'A same-origin browser request is required for local FORGE actions.',
       }));
       return;
     }
@@ -455,7 +495,7 @@ export function createGuiServer(projectRoot) {
         return;
       }
     }
-    if (isVerificationAction && request.headers['sec-fetch-site']
+    if (isApiMutation && request.headers['sec-fetch-site']
       && request.headers['sec-fetch-site'] !== 'same-origin') {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
         error: 'Cross-site verification requests are not allowed.',
@@ -470,6 +510,135 @@ export function createGuiServer(projectRoot) {
       return;
     }
     const pathname = requestUrl.pathname;
+    if (pathname === '/api/auth/status' && (method === 'GET' || method === 'HEAD')) {
+      const user = auth.getUser(request.headers.cookie);
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        configured: auth.isConfigured(),
+        setupRequired: !auth.isConfigured(),
+        authenticated: Boolean(user),
+        user,
+      }));
+      return;
+    }
+    if (pathname === '/api/auth/setup' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        const user = auth.setup(body);
+        const session = auth.login({
+          username: body.username,
+          password: body.password,
+          remoteAddress: request.socket.remoteAddress || 'local',
+        });
+        response.setHeader('Set-Cookie', session.cookie);
+        send(response, method, 201, 'application/json; charset=utf-8', JSON.stringify({
+          user, settings: auth.getSettings(),
+        }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        const session = auth.login({
+          username: body.username,
+          password: body.password,
+          remoteAddress: request.socket.remoteAddress || 'local',
+        });
+        response.setHeader('Set-Cookie', session.cookie);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          user: session.user, settings: auth.getSettings(),
+        }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, 401, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      response.setHeader('Set-Cookie', auth.logout(request.headers.cookie));
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ loggedOut: true }));
+      return;
+    }
+
+    const session = auth.getUser(request.headers.cookie);
+    if (pathname.startsWith('/api/') && !session) {
+      send(response, method, 401, 'application/json; charset=utf-8', JSON.stringify({
+        error: 'Sign in to the local FORGE Control Center to continue.',
+        authenticationRequired: true,
+      }));
+      return;
+    }
+    if (session) {
+      const refreshed = auth.refreshCookie(request.headers.cookie);
+      if (refreshed) response.setHeader('Set-Cookie', refreshed);
+    }
+    if (pathname === '/api/auth/me' && (method === 'GET' || method === 'HEAD')) {
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        user: session, settings: auth.getSettings(),
+      }));
+      return;
+    }
+    if (pathname === '/api/settings' && (method === 'GET' || method === 'HEAD')) {
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        settings: { ...auth.getSettings(), workspacePath: root },
+      }));
+      return;
+    }
+    if (pathname === '/api/settings' && method === 'PUT') {
+      try {
+        const body = await readJsonRequest(request);
+        const allowed = new Set(['theme', 'morningStart', 'eveningStart', 'sessionTimeoutMinutes', 'workspacePath']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported setting(s): ' + unexpected.join(', '));
+        const current = auth.getSettings();
+        const nextPath = body.workspacePath === undefined ? root : String(body.workspacePath);
+        const pathInfo = (await import('node:fs')).lstatSync(nextPath);
+        if (pathInfo.isSymbolicLink() || !pathInfo.isDirectory()) {
+          throw requestError(400, 'Workspace path must be an existing real directory, not a symbolic link.');
+        }
+        const canonicalPath = realpathSync(nextPath);
+        const settings = auth.updateSettings({
+          ...current,
+          ...body,
+          workspacePath: canonicalPath,
+        });
+        root = canonicalPath;
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          settings: { ...settings, workspacePath: root },
+        }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/auth/password' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        auth.changePassword({ session, ...body });
+        response.setHeader('Set-Cookie', auth.logout(request.headers.cookie));
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          passwordChanged: true, signInRequired: true,
+        }));
+      } catch (cause) {
+        request.resume();
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
     if (pathname === '/api/policy/evaluate' && (method === 'GET' || method === 'HEAD')) {
       try {
         const tool = requestUrl.searchParams.get('tool') || '';
@@ -573,46 +742,66 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    if (pathname === '/api/verification-runs' && (method === 'GET' || method === 'HEAD')) {
-      const latest = [...runs.values()]
-        .sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
-        .slice(0, 10)
-        .map(publicRun);
-      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ runs: latest }));
+    if (pathname === '/api/tasks' && (method === 'GET' || method === 'HEAD')) {
+      const manifest = readPackage(root);
+      const scripts = manifest.scripts && typeof manifest.scripts === 'object' && !Array.isArray(manifest.scripts)
+        ? Object.entries(manifest.scripts)
+          .filter(([name, command]) => /^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(name)
+            && typeof command === 'string' && command.trim().length > 0)
+          .map(([name, command]) => ({ name, command, requiresConfirmation: true }))
+        : [];
+      const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : '';
+      const manager = ['npm', 'pnpm', 'yarn', 'bun'].includes(declared) ? declared
+        : statSync(path.join(root, 'pnpm-lock.yaml'), { throwIfNoEntry: false }) ? 'pnpm'
+          : statSync(path.join(root, 'yarn.lock'), { throwIfNoEntry: false }) ? 'yarn'
+            : statSync(path.join(root, 'bun.lock'), { throwIfNoEntry: false })
+              || statSync(path.join(root, 'bun.lockb'), { throwIfNoEntry: false }) ? 'bun' : 'npm';
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        packageManager: manager,
+        scripts,
+        project: root,
+      }));
       return;
     }
-    if (pathname === '/api/verification-runs' && method === 'POST') {
+    if (pathname === '/api/tasks/run' && method === 'POST') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'only']);
-        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
-        if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
-        const configured = createGuiPlan(root, body);
-        const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
-        if (active) throw requestError(409, 'A verification run is already active (' + active.id + ').');
-        const id = randomUUID();
-        const run = {
-          id,
-          status: 'queued',
-          profile: configured.profile,
-          timeoutMs: configured.timeoutMs,
-          retries: configured.retries,
-          steps: configured.steps,
-          controller: new globalThis.AbortController(),
-          checks: configured.steps.map((step) => ({
-            name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
-          })),
-          activeCheck: null,
-          startedAt: null,
-          completedAt: null,
-          evidenceSaved: false,
-          traceId: id,
-          evaluation: null,
+        if (body.confirmed !== true) throw requestError(400, 'Explicit confirmation is required before running a project script.');
+        if (typeof body.name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9:_-]{0,79}$/.test(body.name)) {
+          throw requestError(400, 'A valid package script name is required.');
+        }
+        const manifest = readPackage(root);
+        const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
+        if (typeof scripts[body.name] !== 'string' || !scripts[body.name].trim()) {
+          throw requestError(404, 'That script is not declared in this project package.json.');
+        }
+        const timeoutSeconds = body.timeoutSeconds === undefined ? 600 : body.timeoutSeconds;
+        const retries = body.retries === undefined ? 0 : body.retries;
+        if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800
+          || !Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
+          throw requestError(400, 'Timeout must be 1–1800 seconds and retries must be 0–3.');
+        }
+        const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : '';
+        const manager = ['npm', 'pnpm', 'yarn', 'bun'].includes(declared) ? declared : 'npm';
+        const step = {
+          adapter: 'node',
+          name: 'script:' + body.name,
+          command: process.platform === 'win32' ? manager + '.cmd' : manager,
+          args: ['run', body.name],
+          shell: process.platform === 'win32',
+          timeoutMs: timeoutSeconds * 1000,
+          retryBudget: retries,
         };
-        runs.set(id, run);
-        trimRunHistory();
+        const run = queueExecution({
+          profile: 'script:' + body.name,
+          steps: [step],
+          timeoutMs: timeoutSeconds * 1000,
+          retries,
+          kind: 'script',
+          scriptName: body.name,
+          source: 'gui-task',
+        });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
-        Promise.resolve().then(() => { void executeRun(run); });
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
@@ -622,92 +811,6 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    const cancelMatch = pathname.match(/^\/api\/verification-runs\/([0-9a-f-]{36})\/cancel$/i);
-    if (cancelMatch && method === 'POST') {
-      request.resume();
-      const run = runs.get(cancelMatch[1]);
-      if (!run) {
-        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'Verification run not found.' }));
-        return;
-      }
-      if (!ACTIVE_RUN_STATUSES.has(run.status)) {
-        send(response, method, 409, 'application/json; charset=utf-8', JSON.stringify({
-          error: 'Verification run has already finished.',
-          run: publicRun(run),
-        }));
-        return;
-      }
-      run.status = 'cancelling';
-      run.controller.abort(new Error('Verification cancelled from the FORGE Control Center.'));
-      send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
-      return;
-    }
-    const runMatch = pathname.match(/^\/api\/verification-runs\/([0-9a-f-]{36})$/i);
-    if (runMatch && (method === 'GET' || method === 'HEAD')) {
-      const run = runs.get(runMatch[1]);
-      if (!run) {
-        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'Verification run not found.' }));
-        return;
-      }
-      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
-      return;
-    }
-    if (method === 'POST') {
-      response.setHeader('Allow', 'GET, HEAD');
-      send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
-      return;
-    }
-    const file = FILES.get(pathname);
-    if (!file) {
-      send(response, method, 404, 'text/plain; charset=utf-8', 'Not found');
-      return;
-    }
-    try {
-      send(response, method, 200, file[1], readFileSync(path.join(GUI_ROOT, file[0])));
-    } catch {
-      send(response, method, 500, 'text/plain; charset=utf-8', 'FORGE dashboard assets are unavailable.');
-    }
-  });
-}
-
-export async function startGui({ projectRoot, port = 4820, stdout = process.stdout } = {}) {
-  const selectedPort = port === undefined || port === true ? 4820 : Number(port);
-  if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535) {
-    throw new Error('--port must be an integer from 0 to 65535');
-  }
-  const server = createGuiServer(projectRoot);
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(selectedPort, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  const url = 'http://127.0.0.1:' + address.port + '/';
-  stdout.write('FORGE Control Center: ' + url + '\n');
-  stdout.write('Local verification controls enabled · loopback only · review project commands before running · press Ctrl+C to stop\n');
-  return { server, url, port: address.port };
-}
-, 'i'));
-    if (traceMatch && (method === 'GET' || method === 'HEAD')) {
-      try {
-        const trace = readExecutionTrace(root, traceMatch[1]);
-        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ trace }));
-      } catch (cause) {
-        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
-        }));
-      }
-      return;
-    }
-    if (pathname === '/api/deployment/plan' && (method === 'GET' || method === 'HEAD')) {
-      try {
-        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(createDeploymentPlan(root)));
-      } catch (cause) {
-        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
-        }));
-      }
-      return;
-    }
     if (pathname === '/api/verification-runs' && (method === 'GET' || method === 'HEAD')) {
       const latest = [...runs.values()]
         .sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
@@ -723,31 +826,13 @@ export async function startGui({ projectRoot, port = 4820, stdout = process.stdo
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
         const configured = createGuiPlan(root, body);
-        const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
-        if (active) throw requestError(409, 'A verification run is already active (' + active.id + ').');
-        const id = randomUUID();
-        const run = {
-          id,
-          status: 'queued',
+        const run = queueExecution({
           profile: configured.profile,
+          steps: configured.steps,
           timeoutMs: configured.timeoutMs,
           retries: configured.retries,
-          steps: configured.steps,
-          controller: new globalThis.AbortController(),
-          checks: configured.steps.map((step) => ({
-            name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
-          })),
-          activeCheck: null,
-          startedAt: null,
-          completedAt: null,
-          evidenceSaved: false,
-          traceId: id,
-          evaluation: null,
-        };
-        runs.set(id, run);
-        trimRunHistory();
+        });
         send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
-        Promise.resolve().then(() => { void executeRun(run); });
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
