@@ -30,3 +30,5 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Structured release-note fragments, deterministic changelog aggregation and migration requirements for declared breaking changes.
 
 - Bounded release-artifact retention policy with fail-closed workflow validation.
+
+- Read-only npm registry version-availability preflight with bounded retries and fail-closed unknown states.

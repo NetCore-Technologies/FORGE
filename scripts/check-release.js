@@ -320,6 +320,27 @@ const ARTIFACT_RETENTION_POLICY = Object.freeze([
   },
 ]);
 
+
+export function inspectRegistryAvailabilityWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) return ['Release readiness workflow is missing for npm availability preflight.'];
+  const marker = 'name: Check npm version availability for an explicit candidate';
+  const start = source.indexOf(marker);
+  if (start === -1) return ['Release readiness workflow must check npm version availability for an explicit candidate.'];
+  const next = source.indexOf('      - name:', start + marker.length);
+  const block = source.slice(start, next === -1 ? source.length : next);
+  if (!block.includes("github.event_name == 'workflow_dispatch'")) {
+    errors.push('npm registry availability check must only run for a manually dispatched candidate.');
+  }
+  if (!block.includes('inputs.candidate_version !=')) {
+    errors.push('npm registry availability check must require an explicit candidate version.');
+  }
+  if (!block.includes('npm run check:registry -- --version "$FORGE_CANDIDATE_VERSION"')) {
+    errors.push('npm registry availability check must pass the candidate version as a quoted argument.');
+  }
+  return errors;
+}
+
 export function inspectArtifactRetentionPolicy({
   releaseReadiness,
   packagingValidation,
@@ -335,15 +356,24 @@ export function inspectArtifactRetentionPolicy({
       continue;
     }
     const lines = source.split(String.fromCharCode(10));
-    const uploadIndexes = [];
-    lines.forEach((line, position) => {
-      if (line.trimStart().startsWith('- uses: actions/upload-artifact@')) uploadIndexes.push(position);
-    });
-    if (uploadIndexes.length !== 1) {
+    const uploadStarts = [];
+    for (let position = 0; position < lines.length; position += 1) {
+      const current = lines[position].trimStart();
+      if (!current.startsWith('uses: actions/upload-artifact@')
+        && !current.startsWith('- uses: actions/upload-artifact@')) continue;
+      let start = position;
+      if (current.startsWith('uses:')) {
+        start = position - 1;
+        while (start >= 0 && !lines[start].trimStart().startsWith('- ')) start -= 1;
+      }
+      if (start < 0) continue;
+      uploadStarts.push(start);
+    }
+    if (uploadStarts.length !== 1) {
       errors.push(specification.label + ' workflow must contain exactly one actions/upload-artifact step.');
       continue;
     }
-    const start = uploadIndexes[0];
+    const start = uploadStarts[0];
     const indent = lines[start].length - lines[start].trimStart().length;
     let end = lines.length;
     for (let position = start + 1; position < lines.length; position += 1) {
@@ -424,6 +454,14 @@ function run() {
   }));
   report.errors.push(...inspectAptCandidateWorkflow(
     readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
+  ));
+  report.errors.push(...inspectArtifactRetentionPolicy({
+    releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+    packagingValidation: readFileSync(path.join(root, '.github/workflows/packaging-validation.yml'), 'utf8'),
+    aptCandidate: readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
+  }));
+  report.errors.push(...inspectRegistryAvailabilityWorkflow(
+    readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
   ));
   report.ok = report.errors.length === 0;
   if (!report.ok) {

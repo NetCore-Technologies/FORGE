@@ -37,6 +37,11 @@ jobs:
         run: npm run check
       - name: Audit the locked dependency tree
         run: npm audit --audit-level=high
+      - name: Check npm version availability for an explicit candidate
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version != '' }}
+        env:
+          FORGE_CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+        run: npm run check:registry -- --version "$FORGE_CANDIDATE_VERSION"
       - name: Verify optional signed annotated release tag
         id: verify-tag
         if: ${{ env.FORGE_RELEASE_TAG != '' }}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -189,6 +189,60 @@ test('release artifact retention policy pins names, durations and fail-closed mi
     .some((message) => message.includes('workflow is missing')));
 });
 
+test('artifact retention parser recognises named GitHub Actions steps with uses and with blocks', () => {
+  const release = [
+    'jobs:',
+    '  candidate:',
+    '    steps:',
+    '      - name: Preserve candidate for review',
+    '        uses: actions/upload-artifact@v6',
+    '        with:',
+    '          name: forge-release-preflight-${{ github.sha }}',
+    '          path: |',
+    '            dist/*.tgz',
+    '          if-no-files-found: error',
+    '          retention-days: 14',
+  ].join(String.fromCharCode(10));
+  const packaging = [
+    'jobs:',
+    '  validate:',
+    '    steps:',
+    '      - name: Preserve packages',
+    '        uses: actions/upload-artifact@v6',
+    '        with:',
+    '          name: forge-deb-apt-validation-${{ github.sha }}',
+    '          path: dist/**',
+    '          if-no-files-found: error',
+    '          retention-days: 7',
+  ].join(String.fromCharCode(10));
+  const apt = [
+    'jobs:',
+    '  apt:',
+    '    steps:',
+    '      - name: Preserve signed repository',
+    '        uses: actions/upload-artifact@v6',
+    '        with:',
+    '          name: forge-apt-repository-candidate-${{ github.sha }}',
+    '          path: dist/apt/**',
+    '          if-no-files-found: error',
+    '          retention-days: 14',
+  ].join(String.fromCharCode(10));
+  assert.deepEqual(inspectArtifactRetentionPolicy({
+    releaseReadiness: release,
+    packagingValidation: packaging,
+    aptCandidate: apt,
+  }), []);
+  const duplicate = release.replace(
+    '          retention-days: 14',
+    '          retention-days: 14\n      - name: Duplicate upload\n        uses: actions/upload-artifact@v6\n        with:\n          name: duplicate\n          path: dist/**\n          if-no-files-found: error\n          retention-days: 14',
+  );
+  assert.ok(inspectArtifactRetentionPolicy({
+    releaseReadiness: duplicate,
+    packagingValidation: packaging,
+    aptCandidate: apt,
+  }).some((message) => message.includes('exactly one actions/upload-artifact step')));
+});
+
 test('APT repository candidate workflow is manual, read-only and artifact-only', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const workflow = readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8');
@@ -230,4 +284,18 @@ test('package size budget rejects missing measurements, inconsistent totals and 
   }, { maxFiles: 2, maxPackedBytes: 2000, maxUnpackedBytes: 2000, maxFileBytes: 1000 });
   assert.ok(report.some((message) => message.includes('budget is 2')));
   assert.ok(report.some((message) => message.includes('does not match the sum')));
+});
+
+test('registry availability workflow is manual-only and requires an explicit candidate version', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const source = readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8');
+  assert.deepEqual(inspectRegistryAvailabilityWorkflow(source), []);
+  assert.ok(inspectRegistryAvailabilityWorkflow(source.replace(
+    "github.event_name == 'workflow_dispatch' && inputs.candidate_version != ''",
+    'always()',
+  )).some((message) => message.includes('manually dispatched')));
+  assert.ok(inspectRegistryAvailabilityWorkflow(source.replace(
+    'inputs.candidate_version !=',
+    'inputs.unchecked_candidate !=',
+  )).some((message) => message.includes('explicit candidate version')));
 });
