@@ -49,8 +49,10 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     lockfilePreflight = manager === 'npm'
       ? inspectProjectNpmLockfile(projectRoot, manifest)
       : {
+        ok: true,
         status: 'not-applicable',
         detail: 'The ' + manager + ' lockfile is managed by its package-manager-specific frozen install mode.',
+        errors: [],
       };
     if (!lockfilePreflight.ok && lockfilePreflight.status !== 'not-present') {
       throw new Error('Lockfile integrity preflight failed: ' + lockfilePreflight.errors.join(' '));

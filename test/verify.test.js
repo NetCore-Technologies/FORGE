@@ -64,6 +64,24 @@ test('npm verification plans fail closed before execution when lockfile integrit
   }
 });
 
+test('non-npm package managers bypass the npm-only lockfile parser cleanly', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-pnpm-fixture',
+      version: '1.0.0',
+      packageManager: 'pnpm@9.0.0',
+      scripts: { lint: 'pnpm exec eslint .' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.equal(plan.lockfilePreflight.status, 'not-applicable');
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint']);
+    assert.equal(plan.steps[0].command, process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm');
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('Python projects add syntax and pytest checks when tests exist', () => {
   const f = fixture();
   try {
