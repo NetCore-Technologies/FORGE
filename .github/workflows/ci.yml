@@ -26,6 +26,8 @@ jobs:
           package-manager-cache: false
       - name: Install the locked project workspace
         run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Validate JavaScript source and repository policy
         run: npm run lint
       - name: Validate documentation and website assets
@@ -71,6 +73,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - run: npm run check
       - name: Run ESLint
         run: npx --yes eslint@10.16.0 bin src scripts test
@@ -177,6 +181,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Install pinned Playwright
         run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.65.1
       - run: ./node_modules/.bin/playwright install --with-deps chromium
@@ -196,6 +202,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Prepare archive workspace
         run: node -e "require('node:fs').mkdirSync('.forge-cross-platform-archive')"
       - name: Build package without lifecycle scripts

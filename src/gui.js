@@ -28,7 +28,34 @@ import {
 import { applyVerificationManifest } from './engine/manifest.js';
 import { selectVerificationSteps } from './verification-manifest.js';
 
-const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
+const PACKAGE_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SOURCE_GUI_ROOT = path.join(PACKAGE_ROOT, 'ui');
+const BUILT_GUI_ROOT = path.join(PACKAGE_ROOT, 'dist', 'ui');
+
+function isRegularFile(file) {
+  try {
+    const info = lstatSync(file);
+    return info.isFile() && !info.isSymbolicLink();
+  } catch (cause) {
+    if (cause?.code === 'ENOENT') return false;
+    throw cause;
+  }
+}
+
+function resolveGuiRoot(override) {
+  const selected = override === undefined
+    ? (isRegularFile(path.join(BUILT_GUI_ROOT, 'asset-manifest.json')) ? BUILT_GUI_ROOT : SOURCE_GUI_ROOT)
+    : override;
+  if (typeof selected !== 'string' || !selected.trim()) {
+    throw new TypeError('GUI asset directory must be a non-empty path.');
+  }
+  const resolved = path.resolve(selected);
+  const info = lstatSync(resolved);
+  if (info.isSymbolicLink() || !info.isDirectory()) {
+    throw new Error('FORGE dashboard assets must be served from a real directory.');
+  }
+  return resolved;
+}
 const FILES = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/index.html', ['index.html', 'text/html; charset=utf-8']],
@@ -697,6 +724,7 @@ export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
 export function createGuiServer(projectRoot, options = {}) {
+  const guiRoot = resolveGuiRoot(options.guiRoot);
   const fetchImplementation = typeof options.fetch === 'function' ? options.fetch : globalThis.fetch;
   const launchRoot = path.resolve(projectRoot || process.cwd());
   let root = launchRoot;
@@ -2098,7 +2126,7 @@ export function createGuiServer(projectRoot, options = {}) {
       return;
     }
     try {
-      send(response, method, 200, file[1], readFileSync(path.join(GUI_ROOT, file[0])));
+      send(response, method, 200, file[1], readFileSync(path.join(guiRoot, file[0])));
     } catch {
       send(response, method, 500, 'text/plain; charset=utf-8', 'FORGE dashboard assets are unavailable.');
     }
@@ -2117,12 +2145,12 @@ export function createGuiServer(projectRoot, options = {}) {
   });
 }
 
-export async function startGui({ projectRoot, port = 4820, stdout = process.stdout } = {}) {
+export async function startGui({ projectRoot, port = 4820, stdout = process.stdout, guiRoot } = {}) {
   const selectedPort = port === undefined || port === true ? 4820 : Number(port);
   if (!Number.isInteger(selectedPort) || selectedPort < 0 || selectedPort > 65535) {
     throw new Error('--port must be an integer from 0 to 65535');
   }
-  const server = createGuiServer(projectRoot);
+  const server = createGuiServer(projectRoot, guiRoot === undefined ? {} : { guiRoot });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(selectedPort, '127.0.0.1', resolve);

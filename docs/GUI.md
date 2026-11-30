@@ -19,6 +19,18 @@ forge gui
 
 The server binds to IPv4 loopback only. The default port is 4820; `--port 0` requests an available port. Press Ctrl+C to stop the server.
 
+## Production asset build
+
+Create the production Control Center assets with:
+
+~~~bash
+npm ci
+npm run build
+forge gui
+~~~
+
+The build copies the checked-in UI into `dist/ui/` and writes a deterministic SHA-256 asset manifest. The packaged CLI serves this production directory when its manifest is present. `npm run dev` always serves the live `ui/` source directory, so edits are visible without rebuilding. The `prepack` lifecycle rebuilds the production assets before package validation and archive creation.
+
 ## First boot and sign-in
 
 The first visit opens the setup wizard. Create the local owner account and select the project directory, theme and idle-session timeout. On subsequent visits, sign in with that account. Sessions use an HttpOnly, SameSite=Strict cookie, are stored in memory by the server, and expire after the configured idle timeout or a 24-hour absolute limit. Restarting FORGE invalidates active sessions. Password changes revoke every session.
