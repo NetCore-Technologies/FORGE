@@ -31,7 +31,8 @@
     "check:package-reproducible": "node scripts/check-reproducible-package.js",
     "release:notes": "node scripts/release-notes.js",
     "check:release-fragments": "node scripts/release-notes.js --check",
-    "check:registry": "node scripts/check-registry-availability.js"
+    "check:registry": "node scripts/check-registry-availability.js",
+    "mirror:artifacts": "node scripts/mirror-release-artifacts.js"
   },
   "keywords": [
     "developer-tools",

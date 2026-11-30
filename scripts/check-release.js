@@ -283,6 +283,60 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   }
   return errors;
 }
+export function inspectNpmTrustedPublishingWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) {
+    return ['npm trusted-publishing workflow is missing.'];
+  }
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === '  publish:');
+  if (start === -1) return ['npm trusted-publishing workflow must define a publish job.'];
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^  [A-Za-z0-9_-]+:\s*$/.test(lines[index])) {
+      end = index;
+      break;
+    }
+  }
+  const job = lines.slice(start, end).join('\n');
+  const root = lines.slice(0, start).join('\n');
+  if (!job.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")) {
+    errors.push('npm publish job must remain behind the explicit release-enabled switch.');
+  }
+  if (!job.includes('environment:\n      name: npm')) {
+    errors.push('npm publishing must use the protected GitHub environment named npm.');
+  }
+  if (!job.includes('permissions:\n      contents: read\n      id-token: write')) {
+    errors.push('npm trusted publishing must grant id-token: write only inside the gated publish job.');
+  }
+  if (root.includes('id-token: write')) {
+    errors.push('OIDC write permission must not be granted globally to the workflow.');
+  }
+  if (!job.includes('uses: actions/setup-node@v7.1.0')
+    || !job.includes('node-version: 24')
+    || !job.includes('registry-url: https://registry.npmjs.org')
+    || !job.includes('package-manager-cache: false')) {
+    errors.push('npm publishing must configure Node.js 24 and the official registry without package-manager caching.');
+  }
+  if (!job.includes('npm install --global npm@latest')) {
+    errors.push('npm publishing must install an npm CLI version with trusted-publisher support.');
+  }
+  if (!job.includes('npm publish dist/*.tgz --access public --tag')
+    || !job.includes('--provenance')) {
+    errors.push('npm publishing must publish the prebuilt archive with provenance and the verified release dist-tag.');
+  }
+  const forbiddenCredentials = [
+    { pattern: /secrets\.(?:NPM_TOKEN|NODE_AUTH_TOKEN|NPM_AUTOMATION_TOKEN)/i, label: 'repository npm token secrets' },
+    { pattern: /(?:^|\n)\s*(?:NPM_TOKEN|NODE_AUTH_TOKEN|NPM_CONFIG_.*AUTH|NPM_CONFIG_USERCONFIG)\s*:/i, label: 'long-lived npm credential environment variables' },
+    { pattern: /_authToken\s*=/i, label: 'npm auth-token configuration' },
+    { pattern: /npm\s+config\s+(?:set|fix)\s+.*(?:token|auth)/i, label: 'npm token configuration commands' },
+  ];
+  for (const item of forbiddenCredentials) {
+    if (item.pattern.test(job)) errors.push('npm trusted publishing must not use ' + item.label + '.');
+  }
+  return errors;
+}
+
 export function inspectAptCandidateWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) return ['Signed APT candidate workflow is missing.'];
@@ -454,6 +508,9 @@ function run() {
   }));
   report.errors.push(...inspectAptCandidateWorkflow(
     readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
+  ));
+  report.errors.push(...inspectNpmTrustedPublishingWorkflow(
+    readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
   ));
   report.errors.push(...inspectArtifactRetentionPolicy({
     releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),

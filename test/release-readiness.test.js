@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -166,6 +166,31 @@ test('release candidate is blocked when versioned release notes are omitted', ()
   assert.ok(report.errors.some((message) => message.includes('version-matched')));
 });
 
+
+test('npm trusted-publisher audit requires protected OIDC and rejects long-lived tokens', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const source = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  assert.deepEqual(inspectNpmTrustedPublishingWorkflow(source), []);
+
+  const missingOidc = source.replace('id-token: write', 'id-token: read');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(missingOidc)
+    .some((message) => message.includes('id-token: write only inside the gated publish job')));
+
+  const wrongRegistry = source.replace('registry-url: https://registry.npmjs.org', 'registry-url: https://registry.example.invalid');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(wrongRegistry)
+    .some((message) => message.includes('official registry')));
+
+  const tagEnvironment = '      FORGE_RELEASE_TAG: ${{ github.ref_name }}';
+  const legacyToken = source.replace(tagEnvironment,
+    tagEnvironment + String.fromCharCode(10) + '      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(legacyToken)
+    .some((message) => message.includes('repository npm token secrets')));
+
+  const globallyGranted = source.replace('permissions:' + String.fromCharCode(10) + '  contents: read',
+    'permissions:' + String.fromCharCode(10) + '  contents: read' + String.fromCharCode(10) + '  id-token: write');
+  assert.ok(inspectNpmTrustedPublishingWorkflow(globallyGranted)
+    .some((message) => message.includes('must not be granted globally')));
+});
 
 test('release artifact retention policy pins names, durations and fail-closed missing-file handling', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
