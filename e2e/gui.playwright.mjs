@@ -64,7 +64,7 @@ try {
   await page.locator('.folder-modal').waitFor();
   assert.match(await page.locator('.folder-current code').textContent(), /forge-browser-e2e-/);
   await page.locator('.folder-modal [data-action="browse-select"]').click();
-  await page.locator('#dialog-root').toBeEmpty();
+  await page.waitForFunction(() => document.querySelector('#dialog-root')?.childElementCount === 0);
   assert.equal(await page.locator('#setup-form [name="workspacePath"]').inputValue(), project);
   await page.locator('#setup-form [name="password"]').fill('browser-test-password-strong');
   await page.locator('#setup-form [name="confirmPassword"]').fill('browser-test-password-strong');

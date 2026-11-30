@@ -106,7 +106,7 @@ jobs:
       - run: python -m pip install --disable-pip-version-check pytest
       - run: python e2e/python_adapter_test.py
       - name: Test the FORGE Python SDK
-        run: python -m unittest discover -s python/tests -v
+        run: python -m unittest discover -s test/python-sdk -v
 
   native-language-adapters:
     name: Go and Rust verification adapters

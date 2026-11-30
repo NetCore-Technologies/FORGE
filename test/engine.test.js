@@ -116,6 +116,7 @@ test('deployment planning is a preflight and never claims to publish', () => {
     assert.equal(plan.releaseVersion, '1.2.3');
     assert.equal(plan.ready, false);
     assert.equal(plan.checks.find((check) => check.id === 'apt-key').status, 'pending');
+    assert.match(plan.checks.find((check) => check.id === 'apt-key').detail, /FORGE_APT_SIGNING_PRIVATE_KEY/);
     assert.equal(plan.checks.find((check) => check.id === 'approval').status, 'pending');
   } finally {
     f.cleanup();
