@@ -78,7 +78,7 @@ export function verifyReproduciblePackage({
     const packed = [];
     for (const directory of directories) {
       mkdirSync(directory, { mode: 0o700 });
-      const result = run(npm, ['pack', '--ignore-scripts', '--json', '--pack-destination', directory], {
+      const result = run(npm, ['pack', '--ignore-scripts', '--no-dry-run', '--json', '--pack-destination', directory], {
         cwd: root,
         encoding: 'utf8',
         stdio: 'pipe',

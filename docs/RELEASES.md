@@ -125,3 +125,38 @@ Run the reproducibility check locally with:
 ```bash
 npm run check:package-reproducible
 ```
+
+## Release note fragments
+
+Place one Markdown file per change in `changes/unreleased/`. Each file starts with a strict metadata block:
+
+```yaml
+---
+type: Added
+summary: Add an auditable package verification report.
+breaking: false
+---
+Optional implementation detail for the release note.
+```
+
+Allowed types are Added, Changed, Fixed, Security, Removed, Deprecated and Breaking. Breaking changes must use `type: Breaking`, set `breaking: true`, and include actionable `migration:` guidance. The parser rejects symlinks, unsupported metadata keys, duplicate fragment names, placeholders and oversized files.
+
+Run `npm run check:release-fragments` as part of normal validation. Preview a versioned entry without changing the changelog:
+
+```bash
+npm run release:notes -- --version 0.2.0 --date 2026-11-28
+```
+
+After reviewing the generated output, explicitly add `--write` to insert it at the top of `CHANGELOG.md`. The generator refuses duplicate versions; CI validation never edits changelog history.
+
+## Candidate artifact retention
+
+The review-artifact retention policy is enforced by `npm run check:release`:
+
+| Workflow | Artifact | Retention |
+|---|---|---:|
+| Release candidate readiness | `forge-release-preflight-<commit>` | 14 days |
+| Packaging validation | `forge-deb-apt-validation-<commit>` | 7 days |
+| Signed APT candidate | `forge-apt-repository-candidate-<commit>` | 14 days |
+
+Every upload must declare its artifact name, explicit paths and `if-no-files-found: error`. The release checker rejects retention extensions beyond the reviewed values, missing upload steps, renamed artifacts or uploads that silently tolerate missing files. Formal GitHub Release assets remain attached to the versioned Release; this policy applies to temporary Actions review artifacts.

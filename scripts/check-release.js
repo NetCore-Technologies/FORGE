@@ -298,6 +298,89 @@ export function inspectAptCandidateWorkflow(source) {
   return errors;
 }
 
+
+const ARTIFACT_RETENTION_POLICY = Object.freeze([
+  {
+    label: 'Release preflight',
+    workflow: 'release-readiness.yml',
+    expectedName: 'forge-release-preflight-${{ github.sha }}',
+    retentionDays: 14,
+  },
+  {
+    label: 'Packaging validation',
+    workflow: 'packaging-validation.yml',
+    expectedName: 'forge-deb-apt-validation-${{ github.sha }}',
+    retentionDays: 7,
+  },
+  {
+    label: 'Signed APT candidate',
+    workflow: 'apt-repository-candidate.yml',
+    expectedName: 'forge-apt-repository-candidate-${{ github.sha }}',
+    retentionDays: 14,
+  },
+]);
+
+export function inspectArtifactRetentionPolicy({
+  releaseReadiness,
+  packagingValidation,
+  aptCandidate,
+} = {}) {
+  const errors = [];
+  const supplied = [releaseReadiness, packagingValidation, aptCandidate];
+  for (let index = 0; index < ARTIFACT_RETENTION_POLICY.length; index += 1) {
+    const specification = ARTIFACT_RETENTION_POLICY[index];
+    const source = supplied[index];
+    if (typeof source !== 'string' || !source.trim()) {
+      errors.push(specification.label + ' workflow is missing for artifact retention validation.');
+      continue;
+    }
+    const lines = source.split(String.fromCharCode(10));
+    const uploadIndexes = [];
+    lines.forEach((line, position) => {
+      if (line.trimStart().startsWith('- uses: actions/upload-artifact@')) uploadIndexes.push(position);
+    });
+    if (uploadIndexes.length !== 1) {
+      errors.push(specification.label + ' workflow must contain exactly one actions/upload-artifact step.');
+      continue;
+    }
+    const start = uploadIndexes[0];
+    const indent = lines[start].length - lines[start].trimStart().length;
+    let end = lines.length;
+    for (let position = start + 1; position < lines.length; position += 1) {
+      const line = lines[position];
+      if (!line.trim()) continue;
+      const lineIndent = line.length - line.trimStart().length;
+      if (lineIndent <= indent && line.trimStart().startsWith('- ')) {
+        end = position;
+        break;
+      }
+    }
+    const block = lines.slice(start, end);
+    const field = (name) => {
+      const prefix = name + ':';
+      const values = block
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith(prefix))
+        .map((line) => line.slice(prefix.length).trim());
+      return values.length === 1 ? values[0] : null;
+    };
+    if (field('name') !== specification.expectedName) {
+      errors.push(specification.label + ' artifact name must be exactly "' + specification.expectedName + '".');
+    }
+    const retention = field('retention-days');
+    if (!retention || !/^[0-9]+$/.test(retention) || Number(retention) !== specification.retentionDays) {
+      errors.push(specification.label + ' artifact retention must be exactly ' + specification.retentionDays + ' days.');
+    }
+    if (field('if-no-files-found') !== 'error') {
+      errors.push(specification.label + ' must fail when its artifact files are missing.');
+    }
+    if (!field('path')) {
+      errors.push(specification.label + ' artifact upload must declare an explicit path.');
+    }
+  }
+  return errors;
+}
+
 export function inspectReleaseCandidate({ manifest, lockfile, packlist, changelog, candidateVersion = '', releaseTag = '' }) {
   const errors = [
     ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 26,
+  "completedFeatures": 33,
   "domains": [
     {
       "number": 1,
@@ -69,27 +69,27 @@
         },
         {
           "id": 13,
-          "complete": false,
+          "complete": true,
           "title": "Changelog fragment aggregation"
         },
         {
           "id": 14,
-          "complete": false,
+          "complete": true,
           "title": "Automated changelog generation"
         },
         {
           "id": 15,
-          "complete": false,
+          "complete": true,
           "title": "Breaking-change declaration checks"
         },
         {
           "id": 16,
-          "complete": false,
+          "complete": true,
           "title": "Package size regression budget"
         },
         {
           "id": 17,
-          "complete": false,
+          "complete": true,
           "title": "Archive reproducibility comparison"
         },
         {
@@ -104,12 +104,12 @@
         },
         {
           "id": 20,
-          "complete": false,
+          "complete": true,
           "title": "Build provenance statement validation"
         },
         {
           "id": 21,
-          "complete": false,
+          "complete": true,
           "title": "SLSA provenance policy evaluation"
         },
         {
