@@ -68,19 +68,21 @@ class ForgeClientTests(unittest.TestCase):
     def test_python_cli_run_and_plan_support_retries_and_check_selection(self):
         parser = build_parser()
         plan = parser.parse_args([
-            "plan", "--profile", "quick", "--timeout", "45", "--retries", "2",
+            "plan", "--profile", "quick", "--timeout", "45", "--retries", "2", "--concurrency", "3",
             "--only", "node:test", "--only", "python:tests",
         ])
         self.assertEqual(plan.timeout, 45)
         self.assertEqual(plan.retries, 2)
+        self.assertEqual(plan.concurrency, 3)
         self.assertEqual(plan.only, ["node:test", "python:tests"])
 
         run = parser.parse_args([
-            "run", "--profile", "quick", "--timeout", "30", "--retries", "1",
+            "run", "--profile", "quick", "--timeout", "30", "--retries", "1", "--concurrency", "2",
             "--only", "node:test", "--only", "python:tests",
         ])
         self.assertFalse(run.no_wait)
         self.assertEqual(run.wait_timeout, 3600)
+        self.assertEqual(run.concurrency, 2)
         self.assertEqual(run.only, ["node:test", "python:tests"])
         immediate = parser.parse_args(["run", "--no-wait"])
         self.assertTrue(immediate.no_wait)
@@ -154,6 +156,9 @@ class ForgeClientTests(unittest.TestCase):
             {"retries": -1},
             {"retries": 4},
             {"retries": True},
+            {"concurrency": 0},
+            {"concurrency": 9},
+            {"concurrency": True},
             {"only": "node:test"},
             {"only": ["node:test", "node:test"]},
             {"only": ["node:test,python:tests"]},
@@ -167,6 +172,8 @@ class ForgeClientTests(unittest.TestCase):
             client.run_verification(timeout_seconds=0)
         with self.assertRaises(ValueError):
             client.run_verification(retries=4)
+        with self.assertRaisesRegex(ValueError, "concurrency"):
+            client.run_verification(concurrency=0)
         client._request.assert_not_called()
 
     def test_plan_and_run_send_the_same_reviewed_check_selection(self):
@@ -176,15 +183,17 @@ class ForgeClientTests(unittest.TestCase):
             {"run": {"id": "run-1", "status": "queued"}},
         ])
         selected = ["node:test", "python:tests"]
-        plan = client.plan(profile="quick", timeout=45, retries=1, only=selected)
+        plan = client.plan(profile="quick", timeout=45, retries=1, concurrency=2, only=selected)
         self.assertEqual(plan["checks"][0]["name"], "node:test")
         self.assertIn("only=node%3Atest%2Cpython%3Atests", client._request.call_args_list[0].args[0])
-        run = client.run_verification(profile="quick", timeout_seconds=45, retries=1, only=selected)
+        self.assertIn("concurrency=2", client._request.call_args_list[0].args[0])
+        run = client.run_verification(profile="quick", timeout_seconds=45, retries=1, concurrency=3, only=selected)
         self.assertEqual(run["id"], "run-1")
         self.assertEqual(client._request.call_args_list[1].kwargs["payload"], {
             "profile": "quick",
             "timeoutSeconds": 45,
             "retries": 1,
+            "concurrency": 3,
             "only": "node:test,python:tests",
         })
 
@@ -217,6 +226,7 @@ class ForgeClientTests(unittest.TestCase):
         self.assertIn("profile=quick", endpoint)
         self.assertIn("timeout=30", endpoint)
         self.assertIn("retries=1", endpoint)
+        self.assertIn("concurrency=1", endpoint)
         self.assertIn("only=node%3Atest%2Cpython%3Atests", endpoint)
 
     def test_only_loopback_endpoint_is_used_for_all_requests(self):

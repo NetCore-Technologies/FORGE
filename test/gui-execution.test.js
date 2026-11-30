@@ -70,12 +70,13 @@ test('Control Center runs project checks and stores correlated evidence without 
       const response = await request(origin + '/api/verification-runs', {
         method: 'POST',
         headers: { Origin: origin, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30, retries: 0 }),
+        body: JSON.stringify({ profile: 'quick', timeoutSeconds: 30, retries: 0, concurrency: 2 }),
       });
       assert.equal(response.status, 202);
       const { run: accepted } = await response.json();
       assert.equal(accepted.status, 'queued');
       assert.equal(accepted.total, 1);
+      assert.equal(accepted.concurrency, 2);
       const completed = await waitForRun(request, origin, accepted.id);
       assert.equal(completed.status, 'passed');
       assert.equal(completed.checks[0].name, 'node:test');
@@ -97,8 +98,9 @@ test('Control Center runs project checks and stores correlated evidence without 
       assert.equal(tracePayload.trace.evaluation.score, 100);
       const traceIndex = await (await request(origin + '/api/traces?limit=5')).json();
       assert.equal(traceIndex.traces[0].traceId, accepted.id);
-      const enginePlan = await (await request(origin + '/api/engine/plan?profile=quick')).json();
+      const enginePlan = await (await request(origin + '/api/engine/plan?profile=quick&concurrency=3')).json();
       assert.equal(enginePlan.engine, 'FORGE Execution Engine');
+      assert.equal(enginePlan.concurrency, 3);
       assert.ok(enginePlan.stages.some((stage) => stage.id === 'trace'));
       const deploymentPlan = await (await request(origin + '/api/deployment/plan')).json();
       assert.equal(deploymentPlan.mode, 'preflight-only');
@@ -135,6 +137,11 @@ test('Control Center rejects cross-origin, origin-less and non-JSON execution re
         body: JSON.stringify({ profile: 'unbounded', shell: 'arbitrary command' }),
       });
       assert.equal(invalid.status, 400);
+      const invalidConcurrency = await request(origin + '/api/verification-runs', {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: 'quick', concurrency: 9 }),
+      });
+      assert.equal(invalidConcurrency.status, 400);
     });
   } finally {
     f.cleanup();

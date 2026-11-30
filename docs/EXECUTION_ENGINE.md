@@ -17,7 +17,8 @@ The engine is the shared local execution path behind `forge engine` and the Cont
 - Captured stdout/stderr has a 2 MiB default byte ceiling. Exceeding the configured limit terminates the command with EOUTPUTLIMIT; successful captures retain only a bounded 4 KiB output tail for the result.
 - Exit outcomes are normalized to passed, failed, error, cancelled or skipped. Non-zero exit codes are failures; spawn, timeout and output-limit errors are errors.
 - Retries apply only to transient process-spawn failures (EAGAIN, EMFILE, ENFILE, ENOMEM, EINTR). Ordinary non-zero exits and timeouts are never retried. Global and per-step budgets are bounded to five retries, and the retry delay grows exponentially with bounded jitter.
-- Structured events report check start, retry, completion, cancellation and skip reasons with timestamps and a correlation ID. The GUI consumes these events to update live execution state while the trace writer persists the same run history.
+- Global concurrency is bounded to 1–8 workers. The default is 1 (sequential); increasing the limit starts independent discovered checks concurrently while preserving the original check order in returned results and traces. With `failFast`, already-running work is allowed to finish, but no new checks are scheduled after a failure is observed.
+- Structured events report check start, retry, completion, cancellation and skip reasons with timestamps and a correlation ID. The GUI consumes these events to update all active workers in live execution state while the trace writer persists the same run history.
 
 The public CLI and Python SDK accept a narrower retry budget (0–3) and timeout ceiling (1–1800 seconds). The Python CLI supports repeated --only CHECK flags for planning and execution; check names must come from the discovered trusted catalog.
 
@@ -32,7 +33,7 @@ forge engine plan . --profile standard
 Run the engine and record an execution trace:
 
 ~~~bash
-forge engine run . --profile standard --timeout 120 --retries 1
+forge engine run . --profile standard --timeout 120 --retries 1 --concurrency 4
 ~~~
 
 Inspect a trace and its evaluation:
@@ -86,8 +87,8 @@ The command writes an exclusive, bounded JSON report containing the SPDX identit
 
 When the local Control Center is running, the same engine exposes:
 
-- `GET /api/engine/plan` — inferred stages and checks.
-- `POST /api/verification-runs` — run selected checks with progress and cancellation.
+- `GET /api/engine/plan?concurrency=2` — inferred stages, checks and validated worker limit (1–8).
+- `POST /api/verification-runs` — run selected checks with progress, cancellation and an optional `concurrency` value (1–8; default 1).
 - `GET /api/traces?limit=20` and `GET /api/traces/<trace-id>` — indexed and detailed traces.
 - `GET /api/traces/compare?baseline=ID&candidate=ID&maxRegressions=0&maxScoreDrop=0&maxRuntimeIncreasePercent=100` — baseline-to-candidate score, runtime and per-check comparison with validated regression budgets.
 - `GET /api/deployment/plan` — public release and signed APT preflight.
