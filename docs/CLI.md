@@ -22,7 +22,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge doctor [--json]` | Inspect Node.js, Git and local FORGE configuration |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
-| `forge inspect [directory] [--json]` | Audit repository readiness without executing project code |
+| `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
 | `forge gui [directory] [--port N]` | Start the local read-only Control Center |
 | `forge verify [directory] [--profile quick|standard|release] [--json]` | Run language-aware project checks that exist |
 | `forge guard check --tool NAME` | Evaluate exact names and wildcard rules against policy |
@@ -50,6 +50,15 @@ Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository check
 ## Repository inspection
 
 `forge inspect` checks common open-source repository standards, package metadata, GitHub Actions, documentation, website pages and Git state. It never executes package scripts or makes network requests. Missing recommendations are warnings, while invalid package metadata is an error.
+
+## Deep repository inspection
+
+Use `forge inspect --deep` to extend the repository-readiness checklist with static checks for GitHub Actions permissions, immutable action references, Playwright/Python CI coverage, container non-root execution, Docker build-context hygiene and Dependabot configuration. The command reads bounded local files only; it does not contact GitHub, install dependencies or execute project code. Version-tagged GitHub Actions references are reported as recommendations because only full commit-SHA references are immutable.
+
+```bash
+forge inspect . --deep
+forge inspect . --deep --json
+```
 
 ## Project verification
 

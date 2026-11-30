@@ -252,6 +252,51 @@ test('inspect returns an actionable repository-readiness report without executin
   } finally { f.cleanup(); }
 });
 
+test('deep inspection checks workflow permissions action pins and container hygiene', async () => {
+  const f = fixture();
+  try {
+    mkdirSync(path.join(f.cwd, '.github', 'workflows'), { recursive: true });
+    mkdirSync(path.join(f.cwd, 'e2e'), { recursive: true });
+    writeFileSync(path.join(f.cwd, '.github', 'workflows', 'ci.yml'), [
+      'name: CI',
+      'permissions:',
+      '  contents: read',
+      'jobs:',
+      '  test:',
+      '    steps:',
+      '      - uses: actions/checkout@v4',
+      '      - run: npx playwright test',
+    ].join('\n'));
+    writeFileSync(path.join(f.cwd, '.github', 'dependabot.yml'), 'version: 2\n');
+    writeFileSync(path.join(f.cwd, 'e2e', 'python_adapter_test.py'), 'print("integration")\n');
+    writeFileSync(path.join(f.cwd, 'Dockerfile'), 'FROM node:24-alpine\nUSER node\n');
+    writeFileSync(path.join(f.cwd, '.dockerignore'), '.git\n.env\n.env.*\n');
+    assert.equal(await main(['inspect', '--deep', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    const check = (name) => report.checks.find((item) => item.name === name);
+    assert.equal(check('Workflow least-privilege permissions').status, 'pass');
+    assert.equal(check('Immutable GitHub Action references').status, 'warn');
+    assert.equal(check('Browser end-to-end coverage').status, 'pass');
+    assert.equal(check('Python adapter integration').status, 'pass');
+    assert.equal(check('Container non-root execution').status, 'pass');
+    assert.equal(check('Container build context hygiene').status, 'pass');
+    assert.equal(check('Automated dependency updates').status, 'pass');
+  } finally { f.cleanup(); }
+});
+
+test('deep inspection warns when Dockerfile runs as root and workflows omit permissions', async () => {
+  const f = fixture();
+  try {
+    mkdirSync(path.join(f.cwd, '.github', 'workflows'), { recursive: true });
+    writeFileSync(path.join(f.cwd, '.github', 'workflows', 'ci.yml'), 'name: CI\njobs: {}\n');
+    writeFileSync(path.join(f.cwd, 'Dockerfile'), 'FROM node:24-alpine\nUSER root:root\n');
+    assert.equal(await main(['inspect', '--deep', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const report = JSON.parse(f.out.value.trim());
+    assert.equal(report.checks.find((item) => item.name === 'Workflow least-privilege permissions').status, 'warn');
+    assert.equal(report.checks.find((item) => item.name === 'Container non-root execution').status, 'warn');
+  } finally { f.cleanup(); }
+});
+
 test('doctor rejects Node.js versions below the supported minimum', async () => {
   const f = fixture();
   try {
