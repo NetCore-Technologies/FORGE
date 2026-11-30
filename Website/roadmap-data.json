@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 37,
+  "completedFeatures": 39,
   "domains": [
     {
       "number": 1,
@@ -134,12 +134,12 @@
         },
         {
           "id": 26,
-          "complete": false,
+          "complete": true,
           "title": "OIDC token audience validation"
         },
         {
           "id": 27,
-          "complete": false,
+          "complete": true,
           "title": "Protected release environment checks"
         },
         {

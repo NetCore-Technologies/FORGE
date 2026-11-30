@@ -1,0 +1,44 @@
+name: Release environment audit
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to inspect
+        required: true
+        type: choice
+        options:
+          - npm
+          - release
+      release_tag:
+        description: Candidate semantic-version tag to check against the policy (no tag is created)
+        required: true
+        default: v0.1.1
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-environment-audit-${{ github.ref }}-${{ inputs.environment }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      FORGE_RELEASE_ENVIRONMENT: ${{ inputs.environment }}
+      FORGE_RELEASE_TAG: ${{ inputs.release_tag }}
+      FORGE_RELEASE_ENVIRONMENT_POLICY: v*.*.*
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Inspect protected environment without modifying settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run verify:environment

@@ -44,8 +44,8 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0023 —** Artifact mirror and replication
 - [x] **F0024 —** Registry availability preflight
 - [x] **F0025 —** npm trusted-publisher configuration audit
-- [ ] **F0026 —** OIDC token audience validation
-- [ ] **F0027 —** Protected release environment checks
+- [x] **F0026 —** OIDC token audience validation
+- [x] **F0027 —** Protected release environment checks
 - [ ] **F0028 —** Required reviewer approval evidence
 - [ ] **F0029 —** Two-person release authorization
 - [ ] **F0030 —** Release freeze windows

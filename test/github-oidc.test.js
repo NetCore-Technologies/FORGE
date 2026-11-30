@@ -135,7 +135,7 @@ test('GitHub OIDC verifier rejects missing or ambiguous JWKS signing keys', asyn
   const token = createSignedToken(validClaims(now), privateKey);
   const publicJwk = publicKey.export({ format: 'jwk' });
   const noKeyFetch = async (url, options = {}) => {
-    if (String(url) === GITHUB_OIDC_JWKS_URL) return { ok: true, text: async () => JSON.stringify({ keys: [] }) };
+    if (String(url) === GITHUB_OIDC_JWKS_URL) return { ok: true, text: async () => JSON.stringify({ keys: [{ kid: 'different-key', kty: 'RSA', use: 'sig', alg: 'RS256' }] }) };
     return fakeFetch(token, publicJwk)(url, options);
   };
   await assert.rejects(
