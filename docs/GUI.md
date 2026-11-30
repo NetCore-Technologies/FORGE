@@ -29,7 +29,7 @@ npm run build
 forge gui
 ~~~
 
-The build copies the checked-in UI into `dist/ui/` and writes a deterministic SHA-256 asset manifest. The packaged CLI serves this production directory when its manifest is present. `npm run dev` always serves the live `ui/` source directory, so edits are visible without rebuilding. The `prepack` lifecycle rebuilds the production assets before package validation and archive creation.
+The build copies the checked-in UI into `dist/ui/` and writes a deterministic SHA-256 asset manifest. The packaged CLI serves this production directory when its manifest is present. The npm package ships this built runtime bundle rather than duplicating the raw `ui/` development source tree. `npm run dev` always serves the live `ui/` source directory, so edits are visible without rebuilding. The `prepack` lifecycle rebuilds the production assets before package validation and archive creation.
 
 ## First boot and sign-in
 

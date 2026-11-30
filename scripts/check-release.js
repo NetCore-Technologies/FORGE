@@ -27,6 +27,9 @@ export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = 
   if (manifest.publishConfig?.access !== 'public') errors.push('The npm package must explicitly declare public access.');
   if (manifest.bin?.forge !== './bin/forge.js') errors.push('The forge executable must resolve to ./bin/forge.js.');
   const declaredFiles = new Set(Array.isArray(manifest.files) ? manifest.files : []);
+  if (declaredFiles.has('ui/')) {
+    errors.push('The npm package must ship the verified production GUI in dist/ui/, not the raw ui/ source tree.');
+  }
   for (const item of ['bin/', 'src/', 'dist/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md']) {
     if (!declaredFiles.has(item)) errors.push('The npm files allowlist must include ' + item + '.');
   }

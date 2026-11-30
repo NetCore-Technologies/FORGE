@@ -6,6 +6,25 @@ import { createVerificationPlan, runVerificationPlan } from '../src/verify.js';
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'forge-native-adapters-'));
 try {
+  const node = path.join(root, 'node');
+  await mkdir(path.join(node, 'test'), { recursive: true });
+  await writeFile(path.join(node, 'package.json'), JSON.stringify({
+    name: 'forge-node-adapter-fixture',
+    version: '1.0.0',
+    type: 'module',
+  }));
+  await writeFile(path.join(node, 'test', 'math.test.mjs'), [
+    "import test from 'node:test';",
+    "import assert from 'node:assert/strict';",
+    "test('the built-in runner executes this fixture', () => assert.equal(6 * 7, 42));",
+    '',
+  ].join('\n'));
+  const nodePlan = createVerificationPlan(node, { profile: 'standard' });
+  assert.deepEqual(nodePlan.steps.map((step) => step.name), ['node:test']);
+  const nodeResults = runVerificationPlan(nodePlan.steps, node, { capture: true, timeoutMs: 30000 });
+  assert.ok(nodeResults.every((result) => result.status === 'passed'),
+    'Node test adapter failed: ' + JSON.stringify(nodeResults));
+
   const go = path.join(root, 'go');
   await mkdir(go);
   await writeFile(path.join(go, 'go.mod'), 'module example.com/forge-fixture\n\ngo 1.22\n');
@@ -43,7 +62,7 @@ try {
   assert.ok(rustResults.every((result) => result.status === 'passed'),
     'Rust adapter failed: ' + JSON.stringify(rustResults));
 
-  process.stdout.write('Go test/vet and Rust test/fmt adapters passed.\n');
+  process.stdout.write('Node test, Go test/vet and Rust test/fmt adapters passed.\n');
 } finally {
   await rm(root, { recursive: true, force: true });
 }
