@@ -264,6 +264,54 @@ class ForgeClient:
             },
         )["run"]
 
+    def files(self, path: str = "") -> dict[str, Any]:
+        """List workspace directories and text files without reading file contents."""
+        return self._request("/api/files?" + urllib.parse.urlencode({"path": path}))
+
+    def read_file(self, path: str) -> dict[str, Any]:
+        """Read a bounded, non-sensitive UTF-8 workspace file."""
+        return self._request("/api/files/read?" + urllib.parse.urlencode({"path": path}))
+
+    def preview_file(
+        self,
+        path: str,
+        content: str,
+        *,
+        expected_sha256: str,
+    ) -> dict[str, Any]:
+        """Ask the server for a diff preview; this never writes the file."""
+        return self._request(
+            "/api/files/preview",
+            method="POST",
+            payload={
+                "path": path,
+                "content": content,
+                "expectedSha256": expected_sha256,
+            },
+        )
+
+    def save_file(
+        self,
+        path: str,
+        content: str,
+        *,
+        expected_sha256: str,
+        confirmed: bool = False,
+    ) -> dict[str, Any]:
+        """Save a previously reviewed text edit with an explicit confirmation."""
+        if not confirmed:
+            raise ValueError("Set confirmed=True only after reviewing preview_file(...).")
+        return self._request(
+            "/api/files/save",
+            method="POST",
+            payload={
+                "path": path,
+                "content": content,
+                "expectedSha256": expected_sha256,
+                "confirmed": True,
+            },
+        )
+
     def ai_status(self) -> dict[str, Any]:
         return self._request("/api/ai/status")
 

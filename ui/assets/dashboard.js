@@ -16,6 +16,7 @@
     runTimer: null,
     traces: [],
     ai: null,
+    fileExplorer: null,
     themeTimer: null,
     workspaceBrowseTarget: null,
     refreshInFlight: false,
@@ -31,6 +32,7 @@
     guardrails: 'GUARDRAILS',
     activity: 'ACTIVITY',
     scripts: 'PROJECT SCRIPTS',
+    files: 'WORKSPACE FILES',
     cli: 'CLI COMMANDS',
     python: 'PYTHON SDK',
     assistant: 'AI ASSISTANT',
@@ -278,6 +280,8 @@
 
   function navigate(route) {
     const target = pageNames[route] ? '/' + route : '/overview';
+    if (routeName() === 'files' && target !== '/files' && state.fileExplorer?.dirty
+      && !window.confirm('Leave the file editor and discard your unsaved draft?')) return;
     if (window.location.pathname !== target) history.pushState({}, '', target);
     renderCurrentPage();
   }
@@ -307,6 +311,7 @@
         case 'guardrails': await renderGuardrails(); break;
         case 'activity': await renderActivity(); break;
         case 'scripts': await renderScripts(); break;
+        case 'files': await renderFiles(); break;
         case 'cli': renderCli(); break;
         case 'python': renderPython(); break;
         case 'assistant': await renderAssistant(); break;
@@ -590,6 +595,151 @@
     }
   }
 
+  function fileExtensionLabel(extension) {
+    const labels = {
+      '.js': 'JavaScript', '.mjs': 'JavaScript', '.cjs': 'JavaScript', '.ts': 'TypeScript',
+      '.tsx': 'TypeScript', '.jsx': 'JavaScript', '.py': 'Python', '.go': 'Go',
+      '.rs': 'Rust', '.java': 'Java', '.md': 'Markdown', '.json': 'JSON', '.yaml': 'YAML',
+      '.yml': 'YAML', '.toml': 'TOML', '.html': 'HTML', '.css': 'CSS', '.sh': 'Shell',
+      '.ps1': 'PowerShell', '.xml': 'XML', '.sql': 'SQL', '.txt': 'Text',
+    };
+    return labels[extension] || (extension ? extension.slice(1).toUpperCase() : 'TEXT');
+  }
+
+  function renderFilesPage() {
+    const explorer = state.fileExplorer;
+    if (!explorer) return;
+    const directory = explorer.path ? explorer.path + '/' : '';
+    const directories = explorer.directories.map((item) =>
+      '<button type="button" class="file-tree-row directory" data-action="open-directory" data-path="'
+      + escapeHtml(item.path) + '"><span>▰</span><strong>' + escapeHtml(item.name)
+      + '</strong><small>FOLDER</small></button>').join('');
+    const files = explorer.files.map((item) =>
+      '<button type="button" class="file-tree-row file ' + (explorer.file?.path === item.path ? 'selected' : '')
+      + '" data-action="open-file" data-path="' + escapeHtml(item.path) + '"><span>◇</span><strong>'
+      + escapeHtml(item.name) + '</strong><small>' + escapeHtml(bytes(item.size)) + '</small></button>').join('');
+    const parentAction = explorer.parent !== null
+      ? '<button type="button" class="button button-quiet button-small" data-action="open-directory" data-path="' + escapeHtml(explorer.parent) + '">↑ UP</button>'
+      : '<span class="muted">WORKSPACE ROOT</span>';
+    let editor;
+    if (!explorer.file) {
+      editor = emptyState('Choose a text file', 'Select a file from the workspace tree. FORGE hides credentials, dependency folders, binary files and symlinks.');
+    } else {
+      const file = explorer.file;
+      editor = '<div class="file-editor-header"><div><div class="eyebrow">' + escapeHtml(fileExtensionLabel(file.extension))
+        + ' / ' + escapeHtml(bytes(file.size)) + '</div><h3>' + escapeHtml(file.path) + '</h3><small>SHA-256 · '
+        + escapeHtml(file.sha256) + '</small></div>' + badge(explorer.dirty ? 'pending' : 'ready', explorer.dirty ? 'UNSAVED CHANGES' : 'IN SYNC') + '</div>'
+        + '<textarea id="file-editor" class="file-editor" spellcheck="false" autocapitalize="off" autocomplete="off" '
+        + 'aria-label="Edit ' + escapeHtml(file.path) + '">' + escapeHtml(explorer.draft) + '</textarea>'
+        + '<div class="file-editor-actions"><span id="file-draft-state" class="muted">'
+        + (explorer.dirty ? 'Draft not saved' : 'Original version loaded') + '</span>'
+        + '<div><button type="button" class="button button-quiet button-small" data-action="discard-file" '
+        + (explorer.dirty ? '' : 'disabled') + '>DISCARD</button> '
+        + '<button type="button" id="preview-file" class="button button-secondary button-small" data-action="preview-file" '
+        + (explorer.dirty ? '' : 'disabled') + '>PREVIEW DIFF</button> '
+        + '<button type="button" id="save-file" class="button button-primary button-small" data-action="save-file" '
+        + (explorer.preview && explorer.dirty ? '' : 'disabled') + '>SAVE CHANGES ↗</button></div></div>'
+        + (explorer.preview ? '<section class="file-diff"><header><div><div class="eyebrow">CHANGE REVIEW</div><strong>'
+          + explorer.preview.changedLines + ' changed line(s)</strong><small>+' + explorer.preview.addedLines
+          + ' / −' + explorer.preview.removedLines + '</small></div>' + badge('pending', 'PREVIEW ONLY') + '</header>'
+          + '<pre>' + escapeHtml(explorer.preview.diff) + '</pre><p>Saving requires a separate confirmation. The original file hash is checked again before writing.</p></section>' : '');
+    }
+    pageContent.innerHTML = pageHeader('14 / PROJECT MAINTENANCE', 'Workspace files', 'Inspect and edit text files in the selected project. Every edit has a diff preview, a version check and a separate save confirmation.')
+      + '<section class="file-explorer-grid"><div class="panel file-tree-panel"><header class="panel-heading"><div><div class="eyebrow">PROJECT EXPLORER</div><h2>Workspace tree</h2></div><button class="icon-button" type="button" data-action="refresh-files" title="Refresh folder">↻</button></header>'
+      + '<div class="file-current-path"><span>LOCATION</span><code>/' + escapeHtml(directory) + '</code></div>'
+      + '<div class="file-tree-toolbar">' + parentAction + '<span class="muted">' + (explorer.directories.length + explorer.files.length) + ' items</span></div>'
+      + '<div class="file-tree-list">' + (directories + files || '<div class="muted">This folder is empty.</div>') + '</div>'
+      + '<p class="file-tree-footnote">Hidden by policy: credentials, .env files, Git internals, dependency/build output, private keys and symlinks.</p></div>'
+      + '<div class="panel file-editor-panel"><header class="panel-heading"><div><div class="eyebrow">TEXT INSPECTOR / EDITOR</div><h2>File workspace</h2></div>'
+      + (explorer.file ? badge('ready', 'LOCAL FILE') : '') + '</header>' + editor + '</div></section>';
+  }
+
+  async function renderFiles(directoryPath, selectedFilePath) {
+    const current = state.fileExplorer;
+    if (current?.dirty && (directoryPath !== undefined || selectedFilePath !== undefined)) {
+      if (!window.confirm('Discard your unsaved draft and open another folder or file?')) return;
+    }
+    const targetDirectory = directoryPath === undefined ? (current?.path || '') : directoryPath;
+    const listing = await api('/api/files?path=' + encodeURIComponent(targetDirectory));
+    const next = {
+      ...listing,
+      file: null,
+      draft: '',
+      dirty: false,
+      preview: null,
+    };
+    const requestedFile = selectedFilePath === undefined ? current?.file?.path : selectedFilePath;
+    const withinDirectory = (candidate) => !candidate || candidate === listing.path
+      || candidate.startsWith(listing.path ? listing.path + '/' : '');
+    const canKeep = requestedFile && withinDirectory(requestedFile)
+      && listing.files.some((item) => item.path === requestedFile);
+    const defaultFile = listing.files.find((item) => item.name.toLowerCase() === 'readme.md')
+      || listing.files.find((item) => item.name === 'package.json')
+      || listing.files[0];
+    const pathToOpen = selectedFilePath === null ? null
+      : canKeep ? requestedFile : defaultFile?.path || null;
+    state.fileExplorer = next;
+    if (pathToOpen) {
+      const file = await api('/api/files/read?path=' + encodeURIComponent(pathToOpen));
+      next.file = file;
+      next.draft = file.content;
+    }
+    renderFilesPage();
+  }
+
+  async function previewFileEdit() {
+    const explorer = state.fileExplorer;
+    if (!explorer?.file || !explorer.dirty) return;
+    const result = await api('/api/files/preview', {
+      method: 'POST',
+      body: {
+        path: explorer.file.path,
+        content: explorer.draft,
+        expectedSha256: explorer.file.sha256,
+      },
+    });
+    explorer.preview = result;
+    renderFilesPage();
+    notify('Diff preview is ready. No file has been changed.');
+  }
+
+  async function saveFileEdit() {
+    const explorer = state.fileExplorer;
+    if (!explorer?.file || !explorer.preview || !explorer.dirty) {
+      notify('Preview your changes before saving.', 'error');
+      return;
+    }
+    const accepted = window.confirm(
+      'Save the reviewed changes to ' + explorer.file.path + '?\n\n'
+      + explorer.preview.addedLines + ' line(s) added, '
+      + explorer.preview.removedLines + ' line(s) removed.\n\n'
+      + 'FORGE will verify the original SHA-256 before replacing the file.'
+    );
+    if (!accepted) return;
+    const button = $('#save-file');
+    if (button) { button.disabled = true; button.textContent = 'SAVING…'; }
+    try {
+      const result = await api('/api/files/save', {
+        method: 'POST',
+        body: {
+          path: explorer.file.path,
+          content: explorer.draft,
+          expectedSha256: explorer.file.sha256,
+          confirmed: true,
+        },
+      });
+      explorer.file = result.file;
+      explorer.draft = result.file.content;
+      explorer.dirty = false;
+      explorer.preview = null;
+      renderFilesPage();
+      notify('Saved ' + result.file.path + '.');
+    } catch (error) {
+      notify(error.message, 'error');
+      if (error.status === 409) await renderFiles(explorer.path, explorer.file.path);
+    }
+  }
+
   function renderCli() {
     const commands = [
       ['Start Control Center', 'forge gui'],
@@ -833,6 +983,23 @@
         await useSuggestedPrompt(actionElement.dataset.prompt);
       } else if (action === 'browse-workspace') {
         await openWorkspaceBrowser('settings-workspace');
+      } else if (action === 'open-directory') {
+        await renderFiles(actionElement.dataset.path, null);
+      } else if (action === 'open-file') {
+        await renderFiles(undefined, actionElement.dataset.path);
+      } else if (action === 'refresh-files') {
+        await renderFiles(state.fileExplorer?.path || '');
+      } else if (action === 'preview-file') {
+        await previewFileEdit();
+      } else if (action === 'save-file') {
+        await saveFileEdit();
+      } else if (action === 'discard-file') {
+        if (state.fileExplorer?.file) {
+          state.fileExplorer.draft = state.fileExplorer.file.content;
+          state.fileExplorer.dirty = false;
+          state.fileExplorer.preview = null;
+          renderFilesPage();
+        }
       } else if (action === 'logout') {
         await signOut();
       }
@@ -848,6 +1015,24 @@
       if (list) list.querySelectorAll('.trace-row').forEach((row) => {
         row.hidden = !row.textContent.toLowerCase().includes(term);
       });
+    }
+    if (event.target.id === 'file-editor' && state.fileExplorer?.file) {
+      state.fileExplorer.draft = event.target.value;
+      state.fileExplorer.dirty = state.fileExplorer.draft !== state.fileExplorer.file.content;
+      state.fileExplorer.preview = null;
+      const stateLabel = $('#file-draft-state');
+      if (stateLabel) stateLabel.textContent = state.fileExplorer.dirty ? 'Draft changed · preview required' : 'Original version loaded';
+      const preview = $('#preview-file');
+      if (preview) preview.disabled = !state.fileExplorer.dirty;
+      const save = $('#save-file');
+      if (save) save.disabled = true;
+      const discard = $('[data-action="discard-file"]');
+      if (discard) discard.disabled = !state.fileExplorer.dirty;
+      const badgeNode = $('.file-editor-header .status-badge');
+      if (badgeNode) {
+        badgeNode.className = 'status-badge ' + (state.fileExplorer.dirty ? 'pending' : 'good');
+        badgeNode.textContent = state.fileExplorer.dirty ? 'UNSAVED CHANGES' : 'IN SYNC';
+      }
     }
   });
 
@@ -926,7 +1111,14 @@
     }
   });
 
-  window.addEventListener('popstate', () => { void renderCurrentPage(); });
+  window.addEventListener('popstate', () => {
+    if (routeName() !== 'files' && state.fileExplorer?.dirty
+      && !window.confirm('Leave the file editor and discard your unsaved draft?')) {
+      history.pushState({}, '', '/files');
+      return;
+    }
+    void renderCurrentPage();
+  });
   $('#setup-form').addEventListener('submit', setupAccount);
   $('#login-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', signOut);

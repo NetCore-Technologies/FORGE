@@ -294,7 +294,11 @@ function safeWorkspaceRelativePath(projectRoot, suppliedPath, { allowRoot = fals
   if (path.isAbsolute(suppliedPath) || /^[A-Za-z]:/.test(suppliedPath)) {
     throw requestError(400, 'Absolute paths are not accepted by the workspace file explorer.');
   }
-  const normalizedInput = suppliedPath.replace(/[\\/]+/g, path.sep);
+  const rawSegments = suppliedPath.split(/[\\/]+/).filter(Boolean);
+  if (rawSegments.some((segment) => segment === '.' || segment === '..')) {
+    throw requestError(403, 'Relative traversal components are not accepted by the workspace file explorer.');
+  }
+  const normalizedInput = rawSegments.join(path.sep);
   const candidate = path.resolve(projectRoot, normalizedInput || '.');
   const relative = path.relative(projectRoot, candidate);
   if (relative === '' && !allowRoot) throw requestError(400, 'Select a file or directory inside the workspace.');
@@ -328,7 +332,7 @@ function safeWorkspaceRelativePath(projectRoot, suppliedPath, { allowRoot = fals
   return { absolutePath: candidate, relativePath: relative, segments };
 }
 
-function workspaceDirectoryListing(projectRoot, suppliedPath = '') {
+export function workspaceDirectoryListing(projectRoot, suppliedPath = '') {
   const selected = safeWorkspaceRelativePath(projectRoot, suppliedPath, { allowRoot: true });
   const info = lstatSync(selected.absolutePath);
   if (!info.isDirectory()) throw requestError(400, 'Select a directory to browse its contents.');
@@ -370,7 +374,7 @@ function workspaceDirectoryListing(projectRoot, suppliedPath = '') {
   };
 }
 
-function readWorkspaceTextFile(projectRoot, suppliedPath) {
+export function readWorkspaceTextFile(projectRoot, suppliedPath) {
   const selected = safeWorkspaceRelativePath(projectRoot, suppliedPath);
   if (isSensitiveWorkspaceName(path.basename(selected.absolutePath))) {
     throw requestError(403, 'This file is hidden by the local file safety policy.');
@@ -403,7 +407,7 @@ function readWorkspaceTextFile(projectRoot, suppliedPath) {
   }
 }
 
-function createTextDiff(before, after, relativePath) {
+export function createTextDiff(before, after, relativePath) {
   const oldLines = before.split('\n');
   const newLines = after.split('\n');
   let prefix = 0;
@@ -435,7 +439,7 @@ function createTextDiff(before, after, relativePath) {
   };
 }
 
-function saveWorkspaceTextFile(projectRoot, suppliedPath, content, expectedSha256) {
+export function saveWorkspaceTextFile(projectRoot, suppliedPath, content, expectedSha256) {
   if (typeof content !== 'string' || Buffer.byteLength(content, 'utf8') > WORKSPACE_MAX_EDIT_BYTES) {
     throw requestError(413, 'Edited text must not exceed 512 KiB.');
   }
