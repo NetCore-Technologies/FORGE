@@ -1,0 +1,473 @@
+import {
+  constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
+  readFileSync, readdirSync, statSync, writeSync,
+} from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createVerificationPlan, runVerificationPlanAsync } from '../verify.js';
+import { appendEvidence } from '../evidence.js';
+
+const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_TRACE_BYTES = 5 * 1024 * 1024;
+const MAX_TRACE_EVENTS = 10000;
+
+function assertProjectRoot(projectRoot) {
+  if (typeof projectRoot !== 'string' || !projectRoot.trim()) {
+    throw new TypeError('projectRoot must be a non-empty path');
+  }
+  return path.resolve(projectRoot);
+}
+
+function ensureRealDirectory(directory) {
+  try {
+    const info = lstatSync(directory);
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw new Error('trace storage path must be a real directory');
+    }
+  } catch (cause) {
+    if (!cause || cause.code !== 'ENOENT') throw cause;
+    mkdirSync(directory, { mode: 0o700 });
+    const info = lstatSync(directory);
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw new Error('trace storage path changed during creation');
+    }
+  }
+}
+
+function traceDirectory(projectRoot) {
+  const root = assertProjectRoot(projectRoot);
+  const state = path.join(root, '.forge');
+  ensureRealDirectory(state);
+  const directory = path.join(state, 'traces');
+  ensureRealDirectory(directory);
+  return directory;
+}
+
+function appendTraceEvent(projectRoot, traceId, sequence, type, data = {}) {
+  if (!TRACE_ID.test(traceId)) throw new TypeError('traceId is invalid');
+  const directory = traceDirectory(projectRoot);
+  const file = path.join(directory, traceId + '.jsonl');
+  const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | (constants.O_NOFOLLOW || 0);
+  const descriptor = openSync(file, flags, 0o600);
+  try {
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size > MAX_TRACE_BYTES) {
+      throw new Error('trace file is not a regular file or exceeds the 5 MiB limit');
+    }
+    const line = Buffer.from(JSON.stringify({
+      traceId,
+      sequence,
+      timestamp: new Date().toISOString(),
+      type,
+      data,
+    }) + '\n', 'utf8');
+    let offset = 0;
+    while (offset < line.length) offset += writeSync(descriptor, line, offset, line.length - offset);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function safeEventData(event) {
+  const data = {};
+  for (const key of ['name', 'status', 'reason', 'durationMs', 'attempt', 'attempts',
+    'retryCount', 'exitCode', 'errorCode', 'signal']) {
+    if (event[key] !== undefined && (typeof event[key] === 'string'
+      || typeof event[key] === 'number' || typeof event[key] === 'boolean' || event[key] === null)) {
+      data[key] = event[key];
+    }
+  }
+  return data;
+}
+
+export function evaluateExecution(results) {
+  if (!Array.isArray(results)) throw new TypeError('execution results must be an array');
+  const counts = {
+    total: results.length,
+    passed: results.filter((item) => item.status === 'passed').length,
+    failed: results.filter((item) => item.status === 'failed').length,
+    errors: results.filter((item) => item.status === 'error').length,
+    cancelled: results.filter((item) => item.status === 'cancelled').length,
+    skipped: results.filter((item) => item.status === 'skipped').length,
+  };
+  const completed = counts.passed + counts.failed + counts.errors;
+  const score = counts.total === 0 ? 0 : Math.round((counts.passed / counts.total) * 100);
+  const verdict = counts.cancelled > 0 ? 'cancelled'
+    : counts.failed > 0 || counts.errors > 0 || counts.skipped > 0 || counts.passed !== counts.total
+      ? 'failed' : 'passed';
+  return {
+    version: 1,
+    verdict,
+    score,
+    counts,
+    completed,
+    qualityGate: verdict === 'passed' && counts.total > 0,
+    evaluatedAt: new Date().toISOString(),
+  };
+}
+
+export function inferExecutionPlan(projectRoot, {
+  profile = 'standard',
+  only = null,
+  timeoutSeconds = 120,
+  retries = 0,
+} = {}) {
+  const root = assertProjectRoot(projectRoot);
+  if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
+    throw new RangeError('timeoutSeconds must be between 1 and 1800');
+  }
+  if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
+    throw new RangeError('retries must be between 0 and 5');
+  }
+  const detected = createVerificationPlan(root, { profile });
+  let steps = detected.steps;
+  if (only !== null && only !== undefined && only !== '') {
+    const names = Array.isArray(only) ? only : String(only).split(',');
+    const selected = names.map((name) => String(name).trim());
+    if (selected.some((name) => !name)) throw new Error('selected check names must not be empty');
+    if (new Set(selected).size !== selected.length) throw new Error('selected check names must not contain duplicates');
+    const available = new Set(steps.map((step) => step.name));
+    const unknown = selected.filter((name) => !available.has(name));
+    if (unknown.length) throw new Error('selected checks are not in the inferred plan: ' + unknown.join(', '));
+    steps = steps.filter((step) => selected.includes(step.name));
+  }
+  steps = steps.map((step) => ({
+    ...step,
+    timeoutMs: timeoutSeconds * 1000,
+    retryBudget: retries,
+  }));
+  return {
+    schemaVersion: 1,
+    engine: 'FORGE Execution Engine',
+    mode: 'local',
+    inference: 'manifest-and-toolchain',
+    profile,
+    timeoutSeconds,
+    retries,
+    stages: [
+      { id: 'discover', label: 'Discover project inputs', mode: 'read-only' },
+      { id: 'infer', label: 'Infer verification workflow', mode: 'deterministic' },
+      { id: 'execute', label: 'Execute approved project checks', mode: 'local-processes' },
+      { id: 'evaluate', label: 'Evaluate quality gates', mode: 'deterministic' },
+      { id: 'trace', label: 'Persist execution trace and evidence', mode: 'local-storage' },
+      { id: 'deploy', label: 'Evaluate deployment readiness', mode: 'preflight-only' },
+    ],
+    total: steps.length,
+    checks: steps.map((step) => ({
+      name: step.name,
+      adapter: step.adapter,
+      command: step.command,
+      args: step.args,
+      timeoutMs: step.timeoutMs,
+      retryBudget: step.retryBudget,
+    })),
+  };
+}
+
+export function createEnginePlan(projectRoot, options = {}) {
+  return inferExecutionPlan(projectRoot, options);
+}
+
+export async function runExecutionEngine({
+  projectRoot,
+  profile = 'standard',
+  timeoutSeconds = 120,
+  timeoutMs,
+  retries = 0,
+  only = null,
+  steps: suppliedSteps,
+  signal,
+  onEvent,
+  traceId = randomUUID(),
+  source = 'cli',
+} = {}) {
+  const root = assertProjectRoot(projectRoot);
+  if (!TRACE_ID.test(traceId)) throw new TypeError('traceId must be a UUID');
+  if (onEvent !== undefined && typeof onEvent !== 'function') throw new TypeError('onEvent must be a function');
+  if (signal !== undefined && (!signal || typeof signal.aborted !== 'boolean'
+    || typeof signal.addEventListener !== 'function')) {
+    throw new TypeError('signal must be an AbortSignal');
+  }
+  if (typeof source !== 'string' || !/^[a-z0-9-]{1,32}$/.test(source)) {
+    throw new TypeError('source must be a short lowercase identifier');
+  }
+  const plannedTimeout = timeoutMs === undefined ? timeoutSeconds : Math.ceil(timeoutMs / 1000);
+  const plan = suppliedSteps
+    ? null
+    : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries });
+  const steps = suppliedSteps || plan.checks.map((item) => ({
+    ...item,
+    timeoutMs: item.timeoutMs,
+    retryBudget: item.retryBudget,
+  }));
+  if (!Array.isArray(steps) || steps.length === 0 || steps.length > 500) {
+    throw new TypeError('execution requires between 1 and 500 planned steps');
+  }
+  const startedAt = new Date().toISOString();
+  let sequence = 0;
+  let traceWarning = null;
+  let evidenceWarning = null;
+  let results = [];
+  let error = null;
+  let status = 'error';
+  let evaluation;
+  const emit = (type, data = {}) => {
+    sequence += 1;
+    try {
+      appendTraceEvent(root, traceId, sequence, type, data);
+    } catch (cause) {
+      traceWarning = traceWarning || (cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  emit('engine.run.started', { profile, source, checkCount: steps.length, startedAt });
+  emit('engine.stage.completed', { stage: 'discover', outcome: 'ready' });
+  emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length });
+  try {
+    results = await runVerificationPlanAsync(steps, root, {
+      capture: false,
+      timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
+      retries,
+      signal,
+      correlationId: traceId,
+      onEvent: (event) => {
+        emit(event.type, safeEventData(event));
+        if (onEvent) onEvent(event);
+      },
+    });
+    status = results.some((item) => item.status === 'cancelled') ? 'cancelled'
+      : results.some((item) => item.status === 'failed' || item.status === 'error') ? 'failed' : 'passed';
+  } catch (cause) {
+    error = cause instanceof Error ? cause.message : String(cause);
+    status = signal?.aborted ? 'cancelled' : 'error';
+    emit('engine.execution.error', { message: error });
+  }
+  const completedAt = new Date().toISOString();
+  evaluation = evaluateExecution(results);
+  if (status === 'error') evaluation = { ...evaluation, verdict: 'error', qualityGate: false };
+  else if (status === 'cancelled') evaluation = { ...evaluation, verdict: 'cancelled', qualityGate: false };
+  emit('engine.stage.completed', { stage: 'execute', outcome: status });
+  emit('engine.stage.completed', { stage: 'evaluate', outcome: evaluation.verdict, score: evaluation.score });
+  emit('engine.evaluation.completed', evaluation);
+  try {
+    appendEvidence(root, {
+      id: randomUUID(),
+      timestamp: completedAt,
+      platform: process.platform,
+      node: process.versions.node,
+      correlationId: traceId,
+      traceId,
+      type: 'verification',
+      status,
+      profile,
+      source,
+      evaluation,
+      checks: results.map((item) => ({
+        name: item.name,
+        status: item.status,
+        durationMs: item.durationMs || 0,
+        attempts: item.attempts || 0,
+      })),
+    });
+  } catch (cause) {
+    evidenceWarning = cause instanceof Error ? cause.message : String(cause);
+  }
+  emit('engine.stage.completed', { stage: 'trace', outcome: traceWarning ? 'degraded' : 'saved' });
+  emit('engine.run.completed', {
+    status,
+    completedAt,
+    durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(startedAt)),
+    evidenceSaved: !evidenceWarning,
+  });
+  return {
+    id: traceId,
+    traceId,
+    status,
+    profile,
+    source,
+    startedAt,
+    completedAt,
+    durationMs: Math.max(0, Date.parse(completedAt) - Date.parse(startedAt)),
+    checks: results.map((item) => ({
+      name: item.name,
+      status: item.status,
+      durationMs: item.durationMs || 0,
+      attempts: item.attempts || 0,
+      retryCount: item.retryCount || 0,
+      exitCode: item.exitCode ?? null,
+      errorCode: item.errorCode || null,
+      ...(item.error ? { error: item.error } : {}),
+    })),
+    evaluation,
+    evidenceSaved: !evidenceWarning,
+    ...(traceWarning ? { traceWarning } : {}),
+    ...(evidenceWarning ? { evidenceWarning } : {}),
+    ...(error ? { error } : {}),
+  };
+}
+
+export function readExecutionTrace(projectRoot, traceId) {
+  if (typeof traceId !== 'string' || !TRACE_ID.test(traceId)) {
+    throw new TypeError('traceId must be a UUID');
+  }
+  const file = path.join(traceDirectory(projectRoot), traceId + '.jsonl');
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  try {
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size > MAX_TRACE_BYTES) throw new Error('trace must be a regular file below 5 MiB');
+    const content = readFileSync(descriptor, 'utf8');
+    const events = content.split(/\r?\n/).filter(Boolean);
+    if (events.length > MAX_TRACE_EVENTS) throw new Error('trace contains too many events');
+    const parsed = events.map((line) => JSON.parse(line));
+    if (parsed.some((event) => event.traceId !== traceId)) throw new Error('trace identity does not match its filename');
+    const evaluationEvent = [...parsed].reverse().find((event) => event.type === 'engine.evaluation.completed');
+    const started = parsed.find((event) => event.type === 'engine.run.started');
+    const completed = [...parsed].reverse().find((event) => event.type === 'engine.run.completed');
+    return {
+      traceId,
+      events: parsed,
+      evaluation: evaluationEvent ? evaluationEvent.data : null,
+      startedAt: started ? started.timestamp : null,
+      completedAt: completed ? completed.timestamp : null,
+      status: completed ? completed.data.status : 'incomplete',
+    };
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+export function listExecutionTraces(projectRoot, limit = 20) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) {
+    throw new RangeError('trace limit must be between 1 and 100');
+  }
+  const directory = traceDirectory(projectRoot);
+  return readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /^[0-9a-f-]{36}\.jsonl$/i.test(entry.name))
+    .map((entry) => {
+      const traceId = entry.name.slice(0, -6);
+      const info = statSync(path.join(directory, entry.name));
+      return { traceId, modifiedAt: info.mtime.toISOString(), sizeBytes: info.size };
+    })
+    .sort((left, right) => right.modifiedAt.localeCompare(left.modifiedAt))
+    .slice(0, limit)
+    .map((item) => {
+      try {
+        const trace = readExecutionTrace(projectRoot, item.traceId);
+        return {
+          ...item,
+          startedAt: trace.startedAt,
+          completedAt: trace.completedAt,
+          status: trace.status,
+          score: trace.evaluation ? trace.evaluation.score : null,
+          counts: trace.evaluation ? trace.evaluation.counts : null,
+        };
+      } catch {
+        return { ...item, status: 'unreadable', score: null, counts: null };
+      }
+    });
+}
+
+function regularFile(root, relativePath) {
+  try {
+    const info = lstatSync(path.join(root, relativePath));
+    return info.isFile() && !info.isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+export function createDeploymentPlan(projectRoot) {
+  const root = assertProjectRoot(projectRoot);
+  let manifest = null;
+  let manifestError = null;
+  try {
+    manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  } catch (cause) {
+    manifestError = cause instanceof Error ? cause.message : String(cause);
+  }
+  const versionValid = typeof manifest?.version === 'string'
+    && /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(manifest.version);
+  const keyInfoFile = path.join(root, 'Website', 'apt', 'key-info.json');
+  let aptMetadata = null;
+  try { aptMetadata = JSON.parse(readFileSync(keyInfoFile, 'utf8')); } catch { /* APT may not be configured yet. */ }
+  const traces = (() => {
+    try { return listExecutionTraces(root, 1); } catch { return []; }
+  })();
+  let latestEvaluation = null;
+  if (traces[0]) {
+    try { latestEvaluation = readExecutionTrace(root, traces[0].traceId).evaluation; } catch { /* Keep the preflight blocked. */ }
+  }
+  let gitState = { available: false, clean: false, detail: 'Git worktree could not be inspected.' };
+  const git = spawnSync('git', ['status', '--porcelain', '--untracked-files=no'], {
+    cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 5000, windowsHide: true,
+  });
+  if (!git.error && git.status === 0) {
+    gitState = {
+      available: true,
+      clean: (git.stdout || '').trim().length === 0,
+      detail: (git.stdout || '').trim().length === 0 ? 'No tracked changes' : 'Tracked changes must be reviewed and committed',
+    };
+  }
+  const checks = [
+    {
+      id: 'manifest',
+      label: 'Versioned package manifest',
+      status: versionValid && manifest?.bin?.forge ? 'ready' : 'blocked',
+      detail: versionValid && manifest?.bin?.forge ? ('FORGE ' + manifest.version) : (manifestError || 'A valid semantic version and forge bin entry are required.'),
+    },
+    {
+      id: 'runtime',
+      label: 'Runtime compatibility',
+      status: manifest?.engines?.node ? 'ready' : 'blocked',
+      detail: manifest?.engines?.node ? ('Node.js ' + manifest.engines.node) : 'A Node.js engine range is required.',
+    },
+    {
+      id: 'release-pipeline',
+      label: 'Release build and signing workflow',
+      status: regularFile(root, '.github/workflows/release-assets.yml') && regularFile(root, 'scripts/build-deb.sh') ? 'ready' : 'blocked',
+      detail: 'GitHub Release workflow and Debian package builder',
+    },
+    {
+      id: 'apt-pipeline',
+      label: 'Signed APT repository pipeline',
+      status: regularFile(root, '.github/workflows/deploy-pages.yml') && regularFile(root, 'scripts/build-apt-repo.sh') ? 'ready' : 'blocked',
+      detail: 'Pages deployment and detached InRelease signatures',
+    },
+    {
+      id: 'verification',
+      label: 'Latest engine evaluation',
+      status: latestEvaluation?.qualityGate === true ? 'ready' : 'blocked',
+      detail: latestEvaluation ? ('Latest quality score: ' + latestEvaluation.score + '/100 (' + latestEvaluation.verdict + ')') : 'Run the engine and pass every check before promoting a release.',
+    },
+    {
+      id: 'git',
+      label: 'Clean Git worktree',
+      status: gitState.available && gitState.clean ? 'ready' : 'blocked',
+      detail: gitState.detail,
+    },
+    {
+      id: 'apt-key',
+      label: 'Published APT signing pins',
+      status: aptMetadata?.status === 'active' && /^[a-f0-9]{64}$/i.test(aptMetadata.keySha256 || '')
+        && /^[a-f0-9]{40,64}$/i.test(aptMetadata.keyFingerprint || '') ? 'ready' : 'pending',
+      detail: aptMetadata?.status === 'active'
+        ? 'Archive key fingerprint and SHA-256 pins are published.'
+        : 'APT stays disabled until the protected signing key is configured and a signed Pages deployment completes.',
+    },
+    {
+      id: 'approval',
+      label: 'Protected release approval',
+      status: 'pending',
+      detail: 'A human must approve the protected GitHub Release and Pages environments.',
+    },
+  ];
+  return {
+    schemaVersion: 1,
+    mode: 'preflight-only',
+    publishPerformed: false,
+    ready: checks.every((check) => check.status === 'ready'),
+    releaseVersion: versionValid ? manifest.version : null,
+    checks,
+    nextAction: 'Pass the blocked checks, configure the protected APT signing secret and key pins, then use the reviewed GitHub Release workflow.',
+  };
+}
