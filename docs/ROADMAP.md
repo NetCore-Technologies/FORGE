@@ -143,7 +143,7 @@ First-class project understanding and tested adapters for real development stack
 - [ ] **F0112 —** Yarn workspace adapter
 - [ ] **F0113 —** Bun workspace adapter
 - [x] **F0114 —** Python pytest adapter
-- [ ] **F0115 —** Python unittest adapter
+- [x] **F0115 —** Python unittest adapter
 - [ ] **F0116 —** Ruff lint adapter
 - [ ] **F0117 —** Mypy type-check adapter
 - [ ] **F0118 —** Pyright type-check adapter
@@ -162,7 +162,7 @@ First-class project understanding and tested adapters for real development stack
 - [ ] **F0131 —** Golang workspace discovery
 - [x] **F0132 —** Rust Cargo test adapter
 - [x] **F0133 —** Cargo fmt adapter
-- [ ] **F0134 —** Clippy lint adapter
+- [x] **F0134 —** Clippy lint adapter
 - [ ] **F0135 —** Cargo audit adapter
 - [x] **F0136 —** Java Maven test adapter
 - [x] **F0137 —** Gradle verification adapter
