@@ -10,7 +10,7 @@ function plan() {
     timeoutSeconds: 90,
     retries: 1,
     concurrency: 3,
-    resourceBudget: { maxConcurrency: 4, maxChecksPerRun: 40 },
+    resourceBudget: { maxConcurrency: 4, maxChecksPerRun: 40, signingSecret: 'must-not-export' },
     stages: [{ id: 'discover', label: 'Discover', mode: 'read-only' }],
     checks: [{
       name: 'node:test',
@@ -73,6 +73,8 @@ test('plan export preserves deterministic stage, check and worker settings', () 
   assert.deepEqual(parsed.checks.map((item) => item.name), ['node:test']);
   assert.equal(parsed.checks[0].timeoutMs, 90000);
   assert.equal(parsed.stages[0].id, 'discover');
+  assert.deepEqual(parsed.resourceBudget, { maxConcurrency: 4, maxChecksPerRun: 40 });
+  assert.equal(JSON.stringify(parsed).includes('must-not-export'), false);
 });
 
 test('plan export redacts credential-like command arguments', () => {
@@ -100,6 +102,13 @@ test('CSV trace export contains stable per-check columns and escaped values', ()
   assert.match(exported, /node:test/);
   assert.match(exported, /node:lint/);
   assert.equal(exported.includes('very-secret-value'), false);
+});
+
+test('CSV export neutralizes spreadsheet formula prefixes in check names', () => {
+  const value = trace();
+  value.events[0].data.name = '=HYPERLINK("https://attacker.invalid","click")';
+  const exported = serializeExecutionTrace(value, 'csv');
+  assert.match(exported, /"'=HYPERLINK\(/);
 });
 
 test('JUnit trace export escapes names and records failures without raw diagnostic text', () => {

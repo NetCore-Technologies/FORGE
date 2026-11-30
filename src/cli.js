@@ -1441,9 +1441,20 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       if (action === 'plan') {
         if (positionals.length > 1) throw new Error('usage: forge export plan [directory] [--profile quick|standard|release] [--output FILE]');
         const profile = flags.profile || 'standard';
-        const timeoutSeconds = Number(flags.timeout === undefined ? 120 : flags.timeout);
-        const retries = Number(flags.retries === undefined ? 0 : flags.retries);
-        const concurrency = Number(flags.concurrency === undefined ? 1 : flags.concurrency);
+        const parseExportInteger = (name, fallback, minimum, maximum) => {
+          if (flags[name] === undefined) return fallback;
+          if (typeof flags[name] === 'boolean' || !/^[0-9]+$/.test(String(flags[name]))) {
+            throw new Error('--' + name + ' must be a whole number');
+          }
+          const value = Number(flags[name]);
+          if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+            throw new Error('--' + name + ' must be between ' + minimum + ' and ' + maximum);
+          }
+          return value;
+        };
+        const timeoutSeconds = parseExportInteger('timeout', 120, 1, 1800);
+        const retries = parseExportInteger('retries', 0, 0, 5);
+        const concurrency = parseExportInteger('concurrency', 1, 1, 8);
         const only = flags.only === undefined ? null
           : typeof flags.only === 'string' ? flags.only.split(',').map((item) => item.trim()) : [];
         if (flags.format !== undefined && flags.format !== 'json') {

@@ -122,6 +122,12 @@ export function inferExecutionPlan(projectRoot, {
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   const resourceBudget = getProjectResourceBudget(root);
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+    throw new RangeError('concurrency must be between 1 and 8');
+  }
+  if (concurrency > resourceBudget.maxConcurrency) {
+    throw new RangeError('concurrency exceeds this project\'s resource budget of ' + resourceBudget.maxConcurrency + ' workers.');
+  }
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
     throw new RangeError('timeoutSeconds must be between 1 and 1800');
   }
@@ -130,12 +136,6 @@ export function inferExecutionPlan(projectRoot, {
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
     throw new RangeError('retries must be between 0 and 5');
-  }
-  if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
-    throw new RangeError('concurrency must be between 1 and 8');
-  }
-  if (concurrency > resourceBudget.maxConcurrency) {
-    throw new RangeError('concurrency exceeds this project\'s resource budget of ' + resourceBudget.maxConcurrency + ' workers.');
   }
   const detected = createVerificationPlan(root, { profile });
   let steps = detected.steps;

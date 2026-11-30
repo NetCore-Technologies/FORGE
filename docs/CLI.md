@@ -134,6 +134,19 @@ forge engine compare BASELINE_TRACE_ID CANDIDATE_TRACE_ID \
 
 The comparison reports quality-score and runtime deltas, per-check regressions and improvements, and checks added or removed from the plan. The default budget allows no check regressions or score drop and permits up to a 100% runtime increase. The three threshold flags let a project explicitly change those limits. Invalid values are rejected; a non-zero exit code means at least one configured budget was exceeded.
 
+## Portable execution exports
+
+Export the deterministic plan for a workspace or export a stored execution trace for an external report system:
+
+~~~bash
+forge export plan . --profile release --concurrency 4 --output .forge/exports/plan.json
+forge export trace TRACE_UUID --format json --output .forge/exports/result.json
+forge export trace TRACE_UUID --format csv --output .forge/exports/result.csv
+forge export trace TRACE_UUID --format junit --output .forge/exports/junit.xml
+~~~
+
+Omit --output (or pass --output -) to write the document to standard output. Plan exports include the inferred stages, discovered check identifiers, commands, arguments, timeout/retry budgets and worker/resource caps. Trace exports include summary, check status, durations, retry counts and quality-gate data. JSON, CSV and JUnit omit raw process output and environment variables; diagnostic fields are passed through the same redaction rules used by trace analysis. The authenticated Control Center exposes matching downloads from the Verify planner and Trace explorer. Python callers can use `ForgeClient.export_plan(...)` and `ForgeClient.export_trace(trace_id, format="junit")`; `forge-sdk export` writes the resulting content to standard output.
+
 ## Workspace file operations
 
 The file explorer and the CLI use the same bounded local file services. The explorer hides environment files, token/credential/key names, Git metadata, dependency/build folders and symlinks. Only regular UTF-8 text files up to 512 KiB can be read or edited. Saving uses an atomic replacement and verifies that the original file still matches the supplied SHA-256.

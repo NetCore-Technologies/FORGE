@@ -326,6 +326,10 @@ try {
   await page.locator('#planner-form [name="profile"]').selectOption('quick');
   await page.locator('#planner-form button[type="submit"]').click();
   await page.locator('input[name="selected-check"]').first().waitFor();
+  const planDownloadPromise = page.waitForEvent('download');
+  await page.locator('[data-action="export-plan"]').click();
+  const planDownload = await planDownloadPromise;
+  assert.equal(planDownload.suggestedFilename(), 'forge-execution-plan.json');
   const runsBeforeFirstPlannerRun = await existingRunIds(page);
   await page.locator('[data-action="run-plan"]').click();
   await page.waitForURL('**/execution');
@@ -364,6 +368,13 @@ try {
   await completedTraceRow.click();
   await page.locator('.event-stream').waitFor();
   assert.match(await page.locator('#trace-detail').innerText(), /engine\.run\.completed/);
+  for (const format of ['json', 'csv', 'junit']) {
+    const downloadPromise = page.waitForEvent('download');
+    await page.locator('[data-action="export-trace"][data-format="' + format + '"]').click();
+    const download = await downloadPromise;
+    const extension = format === 'junit' ? '.xml' : '.' + format;
+    assert.ok(download.suggestedFilename().endsWith(extension), 'trace export should use the format-specific filename');
+  }
   await page.waitForFunction(() => (
     document.querySelectorAll('#trace-baseline option').length >= 2
   ), null, { timeout: 10000 });
