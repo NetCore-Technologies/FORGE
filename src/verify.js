@@ -362,7 +362,7 @@ export async function runVerificationPlanAsync(steps, projectRoot, {
     for (let index = 0; index < steps.length; index += 1) {
       const name = steps[index]?.name;
       if (typeof name !== 'string' || !name.trim() || name.length > 160
-        || /[\\u0000-\\u001f]/.test(name) || nameToIndex.has(name)) {
+        || /[\u0000-\u001f]/.test(name) || nameToIndex.has(name)) {
         throw new TypeError('Dependency-aware checks must have unique, valid names.');
       }
       nameToIndex.set(name, index);

@@ -5,7 +5,7 @@ const PROFILES = new Set(['quick', 'standard', 'release']);
 const PROFILE_NAMES = [...PROFILES];
 const SCRIPT_NAME = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/;
 const CHECK_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const CHECK_NAME = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/;
+const CHECK_NAME = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,159}$/;
 const PLATFORM_NAMES = new Set([
   'aix', 'darwin', 'freebsd', 'linux', 'openbsd', 'sunos', 'win32',
 ]);
@@ -255,10 +255,10 @@ export function selectVerificationSteps(steps, names = null) {
   const requested = names === null || names === undefined
     ? [...byName.keys()]
     : names;
-  if (!Array.isArray(requested) || requested.length < 1 || requested.length > 100
+  if (!Array.isArray(requested) || requested.length < 1 || requested.length > 500
     || requested.some((name) => typeof name !== 'string' || !CHECK_NAME.test(name))
     || new Set(requested).size !== requested.length) {
-    throw new TypeError('Selected verification checks must be a unique list of 1–100 valid check names.');
+    throw new TypeError('Selected verification checks must be a unique list of 1–500 valid check names.');
   }
   const included = new Set();
   const visiting = new Set();

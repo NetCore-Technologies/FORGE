@@ -37,6 +37,8 @@ import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget } from './resource-budget.js';
+import { applyVerificationManifest } from './engine/manifest.js';
+import { selectVerificationSteps } from './verification-manifest.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -550,7 +552,9 @@ function runInit(projectRoot, flags, io) {
 
 function runBackends(projectRoot, flags, io) {
   const profile = flags.profile || 'standard';
-  const plan = createVerificationPlan(projectRoot, { profile });
+  const detected = createVerificationPlan(projectRoot, { profile });
+  const manifest = applyVerificationManifest(projectRoot, detected.steps);
+  const plan = { ...detected, steps: manifest.steps, manifest };
   const labels = {
     node: 'Node.js',
     typescript: 'TypeScript',
@@ -577,6 +581,8 @@ function runBackends(projectRoot, flags, io) {
       args: step.args,
       shell: step.shell,
       timeoutMs: step.timeoutMs,
+      ...(step.dependsOn?.length ? { dependsOn: [...step.dependsOn] } : {}),
+      ...(step.runWhen ? { runWhen: { ...step.runWhen } } : {}),
     });
   }
   const backends = [...groups.values()];
@@ -586,6 +592,7 @@ function runBackends(projectRoot, flags, io) {
     profile,
     backendCount: backends.length,
     checkCount: plan.steps.length,
+    manifest: { applied: manifest.applied, path: manifest.path, checkCount: plan.steps.length },
     backends,
   };
   if (flags.json) {
@@ -656,7 +663,9 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     throw new Error('--timeout exceeds this project\'s budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
   }
   const effectiveTimeoutMs = timeoutMs || Math.min(120, resourceBudget.maxCheckTimeoutSeconds) * 1000;
-  const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
+  const detectedPlan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
+  const manifest = applyVerificationManifest(projectRoot, detectedPlan.steps);
+  const plan = { ...detectedPlan, steps: manifest.steps, manifest };
   const hooks = discoverVerificationHooks(projectRoot, { timeoutSeconds: Math.ceil(effectiveTimeoutMs / 1000) });
   if (flags.approve !== undefined && flags.approve !== true) throw new Error('--approve does not accept a value.');
   const approval = flags.approve
@@ -714,8 +723,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     if (unknown.length) {
       throw new Error('Selected check(s) are no longer in this project plan: ' + unknown.join(', ') + '. Available: ' + [...available].join(', '));
     }
-    const selection = new Set(selectedNames);
-    selectedSteps = plan.steps.filter((step) => selection.has(step.name));
+    selectedSteps = selectVerificationSteps(plan.steps, selectedNames);
   }
   const knownSteps = new Set(plan.steps.map((step) => step.name));
   const unknownRetryBudgets = [...retryBudgets.keys()].filter((name) => !knownSteps.has(name));
@@ -734,6 +742,10 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     const result = {
       command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true, concurrency,
       approvalRequired: hooks.requireApproval === true,
+      manifest: { applied: manifest.applied, path: manifest.path, checkCount: plan.steps.length },
+      prerequisiteChecks: selectedNames
+        ? selectedSteps.filter((step) => !selectedNames.includes(step.name)).map((step) => step.name)
+        : [],
       hooks: {
         preVerification: hooks.preVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
         postVerification: hooks.postVerification.map(({ name, scriptName, command, args }) => ({ name, scriptName, command, args })),
@@ -745,6 +757,11 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
         args: step.args,
         timeoutMs: Math.min(effectiveTimeoutMs, resourceBudget.maxCheckTimeoutSeconds * 1000) || step.timeoutMs || 120_000,
         retryBudget: step.retryBudget,
+        enabled: step.enabled !== false,
+        ...(step.skipReason ? { skipReason: step.skipReason } : {}),
+        ...(step.condition ? { condition: step.condition } : {}),
+        ...(step.runWhen ? { runWhen: { ...step.runWhen } } : {}),
+        ...(step.dependsOn?.length ? { dependsOn: [...step.dependsOn] } : {}),
       })),
       selectedChecks: selectedNames,
       selectionMode,
@@ -777,7 +794,11 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
     status: cancelled ? 'cancelled' : passed ? 'passed' : 'failed', durationMs: Date.now() - started,
+    manifest: { applied: manifest.applied, path: manifest.path, checkCount: plan.steps.length },
     selectedChecks: selectedNames,
+    prerequisiteChecks: selectedNames
+      ? selectedSteps.filter((step) => !selectedNames.includes(step.name)).map((step) => step.name)
+      : [],
     selectionMode,
     ...(approval ? { approval } : {}),
     checks: checks.map(({ output, ...check }) => check),
