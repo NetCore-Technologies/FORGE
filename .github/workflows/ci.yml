@@ -30,6 +30,21 @@ jobs:
       - run: npm pack --dry-run
 
 
+  shell-installers:
+    name: POSIX installers and Debian packaging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Check shell syntax
+        run: |
+          bash -n scripts/install.sh scripts/install-apt.sh scripts/build-deb.sh scripts/build-apt-repo.sh
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+      - name: Lint shell installers and packaging scripts
+        run: shellcheck scripts/install.sh scripts/install-apt.sh scripts/build-deb.sh scripts/build-apt-repo.sh
+
   python-integration:
     name: Python verification adapter
     runs-on: ubuntu-latest

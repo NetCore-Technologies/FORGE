@@ -9,7 +9,7 @@ if [[ ! "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-
   echo "package.json contains an invalid Debian-compatible semantic version." >&2
   exit 1
 fi
-ARCH="$(dpkg --print-architecture)"
+ARCH="all"
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/forge-deb.XXXXXXXX")"
