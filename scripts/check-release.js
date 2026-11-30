@@ -299,10 +299,12 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
   };
   const metadata = stepBlock(publish, 'Generate image metadata');
   const build = stepBlock(publish, 'Build, attest and publish');
+  const manifestVerification = stepBlock(publish, 'Verify multi-platform manifest');
   const signing = stepBlock(publish, 'Sign immutable OCI digest with GitHub Actions OIDC');
   const signatureVerification = stepBlock(publish, 'Verify signature against the exact workflow identity');
   const promotion = stepBlock(publish, 'Promote immutable build digest to verified release tags');
   const buildIndex = publish.indexOf('      - name: Build, attest and publish');
+  const manifestIndex = publish.indexOf('      - name: Verify multi-platform manifest');
   const signingIndex = publish.indexOf('      - name: Sign immutable OCI digest with GitHub Actions OIDC');
   const verificationIndex = publish.indexOf('      - name: Verify signature against the exact workflow identity');
   const promotionIndex = publish.indexOf('      - name: Promote immutable build digest to verified release tags');
@@ -319,6 +321,12 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
   if (!build.includes('id: build') || !build.includes('push: true')
     || !build.includes('platforms: linux/amd64,linux/arm64')) {
     errors.push('OCI image build must expose its pushed multi-architecture manifest digest.');
+  }
+  if (buildIndex < 0 || manifestIndex <= buildIndex || signingIndex <= manifestIndex
+    || !manifestVerification.includes(digestOutput)
+    || !manifestVerification.includes('--platforms linux/amd64,linux/arm64')
+    || !manifestVerification.includes('node scripts/verify-container-manifest.js')) {
+    errors.push('OCI manifest validation must inspect the exact digest and require linux/amd64 and linux/arm64 before signing.');
   }
   if (buildIndex < 0 || signingIndex <= buildIndex || verificationIndex <= signingIndex
     || promotionIndex <= verificationIndex

@@ -30,6 +30,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
 | `forge guard policy show` | Show policy |
 | `forge container verify IMAGE@DIGEST --identity URL` | Verify the official FORGE OCI digest with a pinned GitHub Actions identity using Cosign |
+| `forge container manifest verify IMAGE@DIGEST --platforms OS/ARCH,...` | Verify the published OCI index contains every required platform |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
 | `forge trace list [options]` | Filter local evidence and export table, JSON or CSV |
 | `forge trace prune [--keep N]` | Safely retain the newest N event records |
@@ -106,6 +107,20 @@ When automatic retention is exceeded, FORGE keeps the newest configured records.
 ## Policy behaviour
 
 The policy evaluator accepts version 1 exact-match files and normalises them in memory to version 2. Version 2 supports constrained `*` and `?` wildcard rules; matching is anchored to the entire tool identifier, and any matching deny rule overrides allow rules. `forge guard explain --tool NAME` reports the winning rule. Policy evaluation reports a decision but does not intercept tools or enforce process isolation.
+
+## Multi-architecture manifest verification
+
+Use the manifest command to inspect the actual registry index by immutable digest and require the expected operating-system and CPU architecture descriptors:
+
+~~~bash
+forge container manifest verify \
+  'ghcr.io/netcore-technologies/forge@sha256:<64-lowercase-hex-characters>' \
+  --platforms linux/amd64,linux/arm64
+~~~
+
+The command runs Docker Buildx with raw manifest output, validates the OCI image index or Docker manifest-list structure, rejects malformed and duplicate platform descriptors, and fails when any requested platform is missing. Buildx provenance/SBOM attestation descriptors are counted separately and are not mistaken for runnable architectures. The default platform set is linux/amd64 and linux/arm64.
+
+Docker with Buildx and registry-read access are required. Verification reads the registry manifest; it does not pull layers or execute the image. The same validation runs in the publishing workflow before the immutable digest is signed.
 
 ## Container signature verification
 
