@@ -806,6 +806,10 @@
       ['Read a project text file', 'forge files read README.md'],
       ['Preview a proposed edit', 'forge files preview README.md --content-file ./proposed-README.md --json'],
       ['Save a reviewed edit', 'forge files write README.md --content-file ./proposed-README.md --expected-sha SHA256_FROM_READ --apply'],
+      ['List encrypted credentials', 'forge credentials list'],
+      ['Add an encrypted credential', 'forge credentials add "Deployment token" --username release-bot'],
+      ['Reveal one credential', 'forge credentials reveal CREDENTIAL_ID'],
+      ['Delete one credential', 'forge credentials delete CREDENTIAL_ID'],
       ['List execution evidence', 'forge trace list --format table'],
       ['Inspect verification adapters', 'forge backends . --profile standard'],
       ['Evaluate a guardrail', 'forge guard check --tool filesystem.read'],
@@ -821,7 +825,7 @@
       + '<section class="content-grid"><div class="stack">'
       + panel('Install from this checkout', 'PYTHON PACKAGE', commandBox('python -m pip install -e ./python') + '<p class="panel-copy">No requests dependency is required. The SDK uses Python standard-library HTTP and cookie handling.</p>')
       + panel('Connect and run', 'PYTHON EXAMPLE', '<pre class="code-sample">from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login("forge-owner", "your-password")\n\nplan = client.plan(profile="standard")\nprint(plan["checks"])\n\nrun = client.run_verification(profile="standard")\nprint(run["traceId"])\n\ntrace = client.trace(run["traceId"])\nprint(trace["evaluation"])\nclient.logout()</pre><button class="button button-secondary button-small" data-action="copy" data-copy="from forge_sdk import ForgeClient\n\nclient = ForgeClient()\nclient.login(&quot;forge-owner&quot;, &quot;your-password&quot;)\nplan = client.plan(profile=&quot;standard&quot;)\nrun = client.run_verification(profile=&quot;standard&quot;)\nprint(client.trace(run[&quot;traceId&quot;]))">COPY EXAMPLE</button>')
-      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Trace listing and event inspection','Deployment preflight and settings','Local Ollama assistant endpoint'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
+      + '</div><div class="stack">' + panel('SDK capabilities', 'LOCAL HTTP API', '<div class="feature-list">' + ['First-boot account setup and login','Cookie-backed local session','Plan inference and verification execution','Project-script execution with explicit confirmation','Workspace file listing and text reading','Diff preview and SHA-256 guarded file saves','Encrypted credential vault with owner re-authentication','Vault add, reveal and delete operations','Trace listing and event inspection','Deployment preflight and settings','Local Ollama assistant endpoint'].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
       + panel('Security model', 'PYTHON CLIENT', '<p class="panel-copy">The SDK accepts a loopback Control Center URL only. Do not put passwords into source files. Read credentials from a prompt or a secure secret manager, and call <code>logout()</code> when finished.</p>') + '</div></section>';
   }
 
@@ -1337,7 +1341,16 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && $('#dialog-root').firstChild) closeWorkspaceBrowser();
+    if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
   });
+
+  document.addEventListener('pointerdown', () => {
+    if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
+  }, { passive: true });
+
+  document.addEventListener('input', () => {
+    if (routeName() === 'credentials' && state.vaultPassword) scheduleCredentialVaultLock();
+  }, { passive: true });
 
   document.addEventListener('click', (event) => {
     const route = event.target.closest('[data-route]');

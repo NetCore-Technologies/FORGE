@@ -379,6 +379,17 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
         || parsed.entries.length > MAX_CREDENTIALS) {
         throw new Error('Invalid decrypted vault contents.');
       }
+      const validEntries = parsed.entries.every((entry) => (
+        entry && typeof entry.id === 'string' && /^[0-9a-f-]{36}$/i.test(entry.id)
+        && typeof entry.label === 'string' && entry.label.length >= 1 && entry.label.length <= 80
+        && typeof entry.username === 'string' && entry.username.length <= 160
+        && typeof entry.secret === 'string' && entry.secret.length >= 1 && entry.secret.length <= 4096
+        && typeof entry.notes === 'string' && entry.notes.length <= 500
+        && typeof entry.createdAt === 'string' && typeof entry.updatedAt === 'string'
+      ));
+      if (!validEntries || new Set(parsed.entries.map((entry) => entry.id)).size !== parsed.entries.length) {
+        throw new Error('Invalid credential entry metadata.');
+      }
       return parsed.entries;
     } catch {
       throw new Error('Credential vault could not be unlocked. Check the owner password or restore the encrypted vault backup.');
@@ -464,7 +475,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     const session = { id: verified.id, username: verified.username, role: 'owner' };
     return Object.freeze({
       list: () => listCredentials({ session, currentPassword: password }),
-      save: (entry) => saveCredential({ session, currentPassword: password, ...entry }),
+      save: (entry) => saveCredential({ ...entry, session, currentPassword: password }),
       reveal: (id) => revealCredential({ session, currentPassword: password, id }),
       delete: (id) => deleteCredential({ session, currentPassword: password, id }),
     });

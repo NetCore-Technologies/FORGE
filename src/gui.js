@@ -704,6 +704,7 @@ export function createGuiServer(projectRoot, options = {}) {
 
   return createServer(async (request, response) => {
     const method = request.method || 'GET';
+    try {
     if (!['GET', 'HEAD', 'POST', 'PUT'].includes(method)) {
       response.setHeader('Allow', 'GET, HEAD, POST');
       send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
@@ -1334,7 +1335,15 @@ export function createGuiServer(projectRoot, options = {}) {
       return;
     }
     if (pathname === '/api/overview' && (method === 'GET' || method === 'HEAD')) {
-      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
+      try {
+        const overview = getGuiOverview(root);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(overview));
+      } catch (cause) {
+        console.error('[FORGE GUI] Overview generation failed:', cause instanceof Error ? cause.stack : String(cause));
+        send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
       return;
     }
     if (pathname === '/api/plan' && (method === 'GET' || method === 'HEAD')) {
@@ -1489,6 +1498,18 @@ export function createGuiServer(projectRoot, options = {}) {
       send(response, method, 200, file[1], readFileSync(path.join(GUI_ROOT, file[0])));
     } catch {
       send(response, method, 500, 'text/plain; charset=utf-8', 'FORGE dashboard assets are unavailable.');
+    }
+    } catch (cause) {
+      console.error('[FORGE GUI] Request failed:', method, request.url,
+        cause instanceof Error ? cause.stack : String(cause));
+      if (!response.headersSent && !response.destroyed) {
+        send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
+          error: 'The local FORGE request failed. Check the server terminal for diagnostic details.',
+          request: request.url,
+        }));
+      } else if (!response.destroyed) {
+        response.destroy(cause instanceof Error ? cause : undefined);
+      }
     }
   });
 }
