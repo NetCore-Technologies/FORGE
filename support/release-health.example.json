@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "observationWindowSeconds": 300,
+  "intervalSeconds": 30,
+  "timeoutMs": 8000,
+  "minimumAvailabilityPercent": 100,
+  "maximumP95LatencyMs": 5000,
+  "checks": [
+    {
+      "id": "npm-package",
+      "url": "https://registry.npmjs.org/@netcore-technologies%2Fforge",
+      "expectedStatus": 200,
+      "maxLatencyMs": 5000
+    },
+    {
+      "id": "github-release",
+      "url": "https://api.github.com/repos/NetCore-Technologies/FORGE/releases/latest",
+      "expectedStatus": 200,
+      "maxLatencyMs": 5000
+    },
+    {
+      "id": "project-website",
+      "url": "https://netcore-technologies.github.io/FORGE/",
+      "expectedStatus": 200,
+      "maxLatencyMs": 5000
+    }
+  ]
+}

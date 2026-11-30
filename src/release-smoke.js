@@ -26,8 +26,15 @@ function validateArtifactNames(names, version) {
   return { archive: archives[0], sbom: sboms[0], signatures };
 }
 
-function step(id, title, command, args, expected, { required = true, category = 'artifact' } = {}) {
-  return { id, title, command, args, expected, required, category };
+function step(id, title, command, args, expected, {
+  required = true,
+  category = 'artifact',
+  environment,
+} = {}) {
+  return {
+    id, title, command, args, expected, required, category,
+    ...(environment ? { environment } : {}),
+  };
 }
 
 export function createPostReleaseSmokePlan({
@@ -61,10 +68,19 @@ export function createPostReleaseSmokePlan({
   const steps = [
     step('artifact-integrity', 'Verify archive, SPDX SBOM, checksums and detached signatures',
       'node', ['scripts/verify-release-artifacts.js', '<download-directory>'],
-      'All expected files and SHA-256 digests match; GPG signatures use the pinned release fingerprint.'),
+      'All expected files and SHA-256 digests match; GPG signatures use the pinned release fingerprint.',
+      { environment: {
+        FORGE_RELEASE_SIGNING_FINGERPRINT: '<pinned-full-fingerprint>',
+        FORGE_REQUIRE_ARTIFACT_SIGNATURES: 'true',
+      } }),
     step('artifact-provenance', 'Verify GitHub SLSA provenance for every downloaded release subject',
       'node', ['scripts/verify-build-provenance.js', '<download-directory>'],
-      'Every file has a verified SLSA v1 attestation from ' + repository + '/' + workflow + ' at ' + tagRef + '.'),
+      'Every file has a verified SLSA v1 attestation from ' + repository + '/' + workflow + ' at ' + tagRef + '.',
+      { environment: {
+        GITHUB_REPOSITORY: repository,
+        GITHUB_REF: tagRef,
+        FORGE_PROVENANCE_SIGNER_WORKFLOW: workflow,
+      } }),
     step('registry-metadata', 'Confirm the exact npm version is available',
       'npm', ['view', packageSpec, 'version', 'dist.tarball', 'dist.integrity', '--json'],
       'Registry metadata reports the expected version and a valid integrity digest.'),

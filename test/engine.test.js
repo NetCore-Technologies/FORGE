@@ -375,3 +375,71 @@ test('execution engine enforces project-specific worker, timeout and output budg
     f.cleanup();
   }
 });
+
+
+test('deployment dashboard distinguishes wired release controls from per-release approval and execution', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: '@netcore-technologies/forge',
+      version: '1.2.3',
+      bin: { forge: './bin/forge.js' },
+      engines: { node: '>=22.14.0' },
+    }));
+    const files = [
+      '.github/workflows/release-assets.yml',
+      '.github/workflows/container-publish.yml',
+      'scripts/verify-container-manifest.js',
+      'scripts/check-sbom-vulnerabilities.js',
+      'scripts/check-license-policy.js',
+      'scripts/scan-release-artifacts.js',
+      'scripts/verify-build-provenance.js',
+      'scripts/post-release-smoke-plan.js',
+      'scripts/observe-release-health.js',
+      'src/artifact-malware.js',
+      'src/release-smoke.js',
+      'src/release-health.js',
+      'support/license-policy.json',
+      'support/release-health.example.json',
+      'test/sbom-vulnerability-gate.test.js',
+      'test/license-policy.test.js',
+      'test/artifact-malware.test.js',
+      'test/downloaded-release-provenance.test.js',
+      'test/release-smoke-plan.test.js',
+      'test/release-health.test.js',
+    ];
+    for (const file of files) {
+      const target = path.join(f.root, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      if (file.endsWith('release-assets.yml')) {
+        writeFileSync(target, [
+          'scripts/check-sbom-vulnerabilities.js',
+          'scripts/check-license-policy.js',
+          'scripts/scan-release-artifacts.js',
+          'freshclam',
+          'verify:provenance',
+        ].join('\n'));
+      } else if (file.endsWith('container-publish.yml')) {
+        writeFileSync(target, 'platforms: linux/amd64,linux/arm64\nverify-container-manifest.js\n');
+      } else writeFileSync(target, '{}\n');
+    }
+
+    const plan = createDeploymentPlan(f.root);
+    for (const id of [
+      'multi-architecture',
+      'sbom-vulnerability',
+      'sbom-license',
+      'artifact-malware',
+      'downloaded-provenance',
+      'post-release-smoke',
+      'release-health-window',
+    ]) {
+      assert.equal(plan.checks.find((item) => item.id === id)?.status, 'configured', id);
+    }
+    assert.equal(plan.checks.find((item) => item.id === 'approval')?.status, 'pending');
+    assert.equal(plan.ready, false);
+    assert.equal(plan.publishPerformed, false);
+  } finally {
+    f.cleanup();
+  }
+});

@@ -93,6 +93,17 @@ forge ai evaluate --model qwen2.5-coder:7b --cases ./benchmarks/smoke.json --jso
 
 Evaluation reports per-case outcomes, score, average/P50/P95 latency and a thresholded quality gate. The command exits with status 0 when the gate passes and 1 when it fails. Evaluation inputs and outputs are not saved to the execution trace journal. The score measures only the cases and matching rules in the supplied dataset; it is not a general model-safety or factuality certification.
 
+## Release smoke planning and health observation
+
+The release pipeline provides operator tools for after-publication verification. Both scripts are read-only with respect to project artifacts and registries; the health observer writes only the requested report file.
+
+~~~bash
+node scripts/post-release-smoke-plan.js --directory ./downloaded-release/dist --repository NetCore-Technologies/FORGE --tag v1.2.3 --json
+node scripts/observe-release-health.js --config support/release-health.example.json --report ./release-health.json
+~~~
+
+The smoke planner validates the downloaded bundle names and version, then emits ordered commands for artifact signatures, SLSA provenance, npm registry availability, isolated installation, CLI/GUI checks, multi-architecture container verification and APT status. The health observer accepts up to 16 HTTPS checks on approved release hosts and enforces a 60-second to six-hour observation window, bounded polling, HTTP status, latency and availability thresholds.
+
 ## Container manifest verification
 
 The container publishing workflow builds an OCI index for `linux/amd64` and `linux/arm64`, then inspects the immutable digest before it is signed or promoted. The CLI can independently verify a published digest:

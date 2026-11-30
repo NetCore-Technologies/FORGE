@@ -83,6 +83,30 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. The staged
 7. Confirm each publishing job verifies GitHub SLSA provenance for every archive, SBOM, checksum and detached signature, with the signer workflow and source tag pinned. Check the GitHub Release assets and verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
+## Post-release smoke and health observation
+
+Generate a release-specific smoke-test plan after downloading the six-file npm artifact bundle:
+
+~~~bash
+node scripts/post-release-smoke-plan.js \
+  --directory ./downloaded-release/dist \
+  --repository NetCore-Technologies/FORGE \
+  --tag v1.2.3 \
+  --json
+~~~
+
+The plan is read-only: it does not install packages, start a server, contact registries or publish a release. It lists the expected artifact/signature checks, GitHub SLSA provenance checks, exact npm version lookup, isolated package installation, installed CLI checks, a loopback Control Center check, container manifest verification and the APT state check. Review the generated commands and prepare a disposable runner before executing them. The APT check is required only when public APT distribution is enabled.
+
+After the required smoke checks pass, monitor public distribution endpoints with the bounded health observer. Start from the example policy and adjust the URLs/status expectations only for the endpoints enabled by the release:
+
+~~~bash
+node scripts/observe-release-health.js \
+  --config support/release-health.example.json \
+  --report ./release-health-v1.2.3.json
+~~~
+
+The observer polls approved HTTPS endpoints for a configured window, rejects redirects and unapproved hosts, and reports per-endpoint availability, P50/P95 latency and failed samples. Its default policy requires 100% successful observations and a maximum P95 latency of 5 seconds over a five-minute window. Cancelled, incomplete, unavailable or degraded windows do not pass. Reports are local files; they are not uploaded or used to roll back a release automatically.
+
 ## Verify a downloaded release attestation bundle
 
 After downloading the npm archive, SPDX SBOM, checksum manifest and their three detached signatures from a GitHub Release, verify the bundle against GitHub's SLSA provenance before installing it. Use a source checkout of the exact release tag and authenticate the GitHub CLI first:
