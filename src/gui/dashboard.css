@@ -188,3 +188,27 @@ button,a,input,select{font:inherit}
   .welcome h1 span{animation:none}
   .panel:hover,.commands .command:hover,.primary-action:hover,.secondary-action:hover{transform:none}
 }
+
+
+/* Read-only policy simulator. */
+.policy-playground{margin-top:17px;padding:13px;border:1px solid #75d8bd28;border-radius:8px;background:linear-gradient(115deg,#75d8bd0c,#ed874409)}
+.policy-playground>div:first-child strong{display:block;color:var(--teal);font:700 8px var(--mono);letter-spacing:.12em}
+.policy-playground>div:first-child small{display:block;margin-top:5px;color:#809388;font-size:9px;line-height:1.6}
+.policy-evaluator{margin-top:12px}
+.policy-evaluator label{display:block;margin-bottom:6px;color:#8b9e91;font:8px var(--mono);letter-spacing:.08em}
+.policy-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px}
+.policy-input-row input{min-width:0;border:1px solid var(--line);border-radius:6px;background:#0b1311;color:#e3eee2;padding:9px 10px;font:10px var(--mono)}
+.policy-input-row input:focus{border-color:var(--teal);outline:0;box-shadow:0 0 0 2px #75d8bd22}
+.policy-input-row button{padding:8px 10px;border:1px solid #75d8bd55;border-radius:6px;background:#75d8bd12;color:var(--teal);font:700 8px var(--mono);white-space:nowrap;cursor:pointer}
+.policy-input-row button:hover{border-color:var(--ember);color:var(--gold)}
+.policy-input-row button:disabled{opacity:.5;cursor:wait}
+.policy-result{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:9px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:#0a100f}
+.policy-result span{color:#a3b4a6;font:700 9px var(--mono);letter-spacing:.08em}
+.policy-result small{min-width:0;overflow-wrap:anywhere;color:#72867a;font:8px var(--mono);text-align:right}
+.policy-result.is-allow{border-color:#75d8bd44;background:#75d8bd0b}
+.policy-result.is-allow span{color:var(--teal)}
+.policy-result.is-deny{border-color:#e78b4b55;background:#e78b4b0b}
+.policy-result.is-deny span,.policy-result.is-error span{color:#f0a36b}
+.policy-result.is-pending span{color:var(--gold)}
+.policy-result.is-error{border-color:#e78b4b55}
+@media(max-width:560px){.policy-result{align-items:flex-start;flex-direction:column;gap:5px}.policy-result small{text-align:left}.policy-input-row{grid-template-columns:1fr}.policy-input-row button{min-height:36px}}

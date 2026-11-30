@@ -38,7 +38,7 @@ Start with a static repository inspection, then run real project checks. Keep ac
 | `forge doctor` | Checks Node.js, Git, Python, Go, Rust, Docker and FORGE config/policy validity. | Available in source |
 | `forge config migrate` / `config set` | Migrates settings and configures verification profiles and evidence retention. | Available in source |
 | `forge inspect . --deep` | Audits repository readiness, CI permissions, immutable action pins and container security posture without executing code or making network calls. | Available in source |
-| `forge gui` | Starts the read-only local Control Center with readiness, Git state, searchable evidence and dry-run verification planning. | Available in source |
+| `forge gui` | Starts the read-only local Control Center with readiness, Git state, searchable evidence, dry-run verification planning and a read-only policy playground. | Available in source |
 | `forge verify . --profile standard` | Runs language-aware quality plans for Node.js, Python, Go and Rust projects. | Available in source |
 | `forge guard explain --tool NAME` | Explains the matching policy rule and decision without mutating policy. | Available in source |
 | `forge guard check --tool NAME` | Evaluates a tool name against explicit allow/deny lists; deny takes precedence. | Available in source |
