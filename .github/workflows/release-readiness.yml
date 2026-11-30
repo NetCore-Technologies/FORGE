@@ -44,6 +44,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Verify pinned public release key and archived detached signatures
         env:
           FORGE_RELEASE_SIGNING_FINGERPRINT: EA8A6BD418452BE32CEFE253BA75335BF0BC7084
@@ -124,7 +126,7 @@ jobs:
           git fetch --no-tags origin "refs/tags/$FORGE_RELEASE_TAG:refs/tags/$FORGE_RELEASE_TAG"
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Build package archive without lifecycle scripts
-        run: rm -rf -- dist && mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
+        run: rm -rf -- dist && mkdir -p dist && npm run build && npm pack --ignore-scripts --pack-destination dist
       - name: Generate SPDX software bill of materials
         run: npm sbom --sbom-format spdx > dist/forge.spdx.json
       - name: Enforce SPDX dependency vulnerability policy

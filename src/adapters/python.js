@@ -42,6 +42,29 @@ export function hasPythonTests(projectRoot) {
   return false;
 }
 
+export function hasUnittestTests(projectRoot) {
+  const pending = [{ directory: projectRoot, depth: 0 }];
+  while (pending.length) {
+    const current = pending.pop();
+    let entries = [];
+    try {
+      entries = readdirSync(current.directory, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory() && current.depth < 5 && !IGNORED_DIRECTORIES.has(entry.name)) {
+        pending.push({ directory: path.join(current.directory, entry.name), depth: current.depth + 1 });
+      } else if (entry.isFile() && entry.name.endsWith('.py')
+        && (/^test_.*\.py$/.test(entry.name) || /.*_test\.py$/.test(entry.name))) {
+        const source = readFileSync(path.join(current.directory, entry.name), 'utf8').slice(0, 256 * 1024);
+        if (/\bclass\s+[A-Za-z_]\w*\s*\([^)]*\bTestCase\b[^)]*\)/.test(source)) return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function findPythonExecutable(projectRoot, {
   platform = process.platform,
   spawn = spawnSync,
@@ -73,6 +96,9 @@ export function createPythonChecks(projectRoot, {
   ];
   if (profile !== 'quick' && hasPythonTests(projectRoot)) {
     steps.push(makeVerificationStep('python', 'tests', python, ['-m', 'pytest', '-q']));
+  }
+  if (profile !== 'quick' && hasUnittestTests(projectRoot)) {
+    steps.push(makeVerificationStep('python', 'unittest', python, ['-m', 'unittest', 'discover', '-v']));
   }
   const pyprojectPath = path.join(projectRoot, 'pyproject.toml');
   if (profile === 'release' && existsSync(pyprojectPath)) {

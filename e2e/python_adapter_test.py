@@ -18,8 +18,14 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (root / "tests").mkdir()
+            (root / "tests" / "__init__.py").write_text("", encoding="utf-8")
             (root / "tests" / "test_sample.py").write_text(
                 "def test_policy():\n    assert 2 + 2 == 4\n",
+                encoding="utf-8",
+            )
+            (root / "tests" / "test_unittest.py").write_text(
+                "import unittest\n\nclass PolicyTests(unittest.TestCase):\n"
+                "    def test_policy(self):\n        self.assertEqual(2 + 2, 4)\n",
                 encoding="utf-8",
             )
             env = dict(os.environ)
@@ -39,7 +45,7 @@ class PythonAdapterIntegrationTests(unittest.TestCase):
             self.assertEqual(report["status"], "passed")
             self.assertEqual(
                 [step["name"] for step in report["checks"]],
-                ["python:syntax", "python:tests"],
+                ["python:syntax", "python:tests", "python:unittest"],
             )
 
 

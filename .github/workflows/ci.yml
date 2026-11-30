@@ -26,6 +26,8 @@ jobs:
           package-manager-cache: false
       - name: Install the locked project workspace
         run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Validate JavaScript source and repository policy
         run: npm run lint
       - name: Validate documentation and website assets
@@ -71,6 +73,8 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - run: npm run check
       - name: Run ESLint
         run: npx --yes eslint@10.16.0 bin src scripts test
@@ -93,16 +97,21 @@ jobs:
         run: shellcheck scripts/install.sh scripts/install-apt.sh scripts/build-deb.sh scripts/build-apt-repo.sh
 
   python-integration:
-    name: Python verification adapter
+    name: Python ${{ matrix.python }} · verification adapter and SDK
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.12', '3.14']
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: actions/setup-python@v6.0.0
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - run: python -m pip install --disable-pip-version-check pytest
       - run: python e2e/python_adapter_test.py
       - name: Test the FORGE Python SDK
@@ -118,10 +127,26 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Install Go, Rust and formatting toolchains
+      - name: Install pinned Go stable toolchain
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.0.0
+        with:
+          go-version: '1.27.4'
+          check-latest: true
+          cache: false
+      - name: Install current stable Rust and strict components
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: stable
+          components: clippy,rustfmt
+          rustflags: '-D warnings'
+      - name: Verify native toolchain versions and components
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes golang-go rustc cargo rustfmt
+          go version
+          test "$(go env GOVERSION)" = "go1.27.4"
+          rustc --version --verbose
+          cargo --version
+          rustfmt --version
+          cargo clippy --version
       - name: Execute Go and Rust integration fixtures
         run: node e2e/native_adapters_test.mjs
 
@@ -155,6 +180,8 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Install pinned Playwright
         run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.65.1
       - run: ./node_modules/.bin/playwright install --with-deps chromium
@@ -174,6 +201,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Prepare archive workspace
         run: node -e "require('node:fs').mkdirSync('.forge-cross-platform-archive')"
       - name: Build package without lifecycle scripts

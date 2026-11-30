@@ -11,8 +11,9 @@ try {
   await writeFile(path.join(go, 'go.mod'), 'module example.com/forge-fixture\n\ngo 1.22\n');
   await writeFile(path.join(go, 'math.go'), 'package fixture\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n');
   await writeFile(path.join(go, 'math_test.go'), 'package fixture\n\nimport "testing"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(2, 3) != 5 {\n\t\tt.Fatal("unexpected sum")\n\t}\n}\n');
-  const goPlan = createVerificationPlan(go, { profile: 'standard' });
+  const goPlan = createVerificationPlan(go, { profile: 'release' });
   assert.deepEqual(goPlan.steps.map((step) => step.name), ['go:tests', 'go:vet']);
+  assert.deepEqual(goPlan.steps[0].args, ['test', '-race', './...']);
   const goResults = runVerificationPlan(goPlan.steps, go, { capture: true, timeoutMs: 120000 });
   assert.ok(goResults.every((result) => result.status === 'passed'),
     'Go adapter failed: ' + JSON.stringify(goResults));
@@ -36,8 +37,8 @@ try {
     '}',
     '',
   ].join('\n'));
-  const rustPlan = createVerificationPlan(rust, { profile: 'standard' });
-  assert.deepEqual(rustPlan.steps.map((step) => step.name), ['rust:tests', 'rust:format']);
+  const rustPlan = createVerificationPlan(rust, { profile: 'release' });
+  assert.deepEqual(rustPlan.steps.map((step) => step.name), ['rust:tests', 'rust:format', 'rust:clippy']);
   const rustResults = runVerificationPlan(rustPlan.steps, rust, { capture: true, timeoutMs: 180000 });
   assert.ok(rustResults.every((result) => result.status === 'passed'),
     'Rust adapter failed: ' + JSON.stringify(rustResults));

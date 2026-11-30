@@ -18,5 +18,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Build production Control Center assets
+        run: npm run build
       - run: npm run check
       - run: npm pack --dry-run

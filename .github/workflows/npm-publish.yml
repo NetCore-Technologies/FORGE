@@ -129,6 +129,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run verify:approvals
+      - name: Build production Control Center assets
+        run: npm run build
       - name: Run release checks and verify the tag, version and archive
         run: npm run check
       - name: Build the exact npm archive to publish and its SBOM
