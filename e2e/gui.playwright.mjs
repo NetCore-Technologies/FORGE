@@ -70,12 +70,26 @@ try {
   const page = await browser.newPage();
   const failures = [];
   const credentialResponses = [];
+  const expectedAuthUnauthorizedResponses = [];
   page.on('pageerror', (error) => failures.push(error.message));
   page.on('response', (response) => {
-    if (response.url().includes('/api/credentials')) credentialResponses.push({ url: response.url(), status: response.status() });
+    const url = new URL(response.url());
+    if (url.pathname.startsWith('/api/') && response.status() === 401 && url.pathname === '/api/auth/me') {
+      expectedAuthUnauthorizedResponses.push(url.pathname);
+    } else if (url.pathname.startsWith('/api/') && response.status() >= 400) {
+      failures.push('api: ' + response.status() + ' ' + url.pathname);
+    }
+    if (url.pathname.startsWith('/api/credentials')) credentialResponses.push({ url: url.pathname, status: response.status() });
   });
   page.on('console', (message) => {
-    if (message.type() === 'error') failures.push('console: ' + message.text());
+    if (message.type() === 'error') {
+      const output = message.text();
+      if (output.includes('401 (Unauthorized)') && expectedAuthUnauthorizedResponses.length) {
+        expectedAuthUnauthorizedResponses.shift();
+        return;
+      }
+      failures.push('console: ' + output);
+    }
   });
   page.on('dialog', async (dialog) => {
     if (dialog.type() === 'confirm') await dialog.accept();
@@ -248,14 +262,18 @@ try {
   await page.locator('.trace-row').first().click();
   await page.locator('.event-stream').waitFor();
   assert.match(await page.locator('#trace-detail').innerText(), /engine\.run\.completed/);
-  await page.locator('#trace-baseline option').nth(1).waitFor();
+  await page.waitForFunction(() => (
+    document.querySelectorAll('#trace-baseline option').length >= 2
+  ), null, { timeout: 10000 });
+  assert.ok(await page.locator('#trace-baseline option').count() >= 2,
+    'the trace explorer must expose two persisted runs for comparison');
   await page.locator('#trace-candidate').selectOption({ index: 0 });
   await page.locator('#trace-baseline').selectOption({ index: 1 });
   await page.locator('#trace-max-runtime-increase').fill('10000');
   await page.locator('[data-action="compare-traces"]').click();
   await page.locator('.comparison-summary').waitFor();
   assert.match(await page.locator('#trace-comparison-result').innerText(), /QUALITY SCORE/);
-  assert.match(await page.locator('#trace-comparison-result').innerText(), /Regressions/);
+  assert.match(await page.locator('#trace-comparison-result').innerText(), /REGRESSIONS/i);
   assert.match(await page.locator('#trace-comparison-result').innerText(), /REGRESSION BUDGETS PASSED/);
 
   // AI is optional and explicitly local. CI does not need an Ollama daemon.
@@ -270,8 +288,9 @@ try {
   await page.locator('#login-form [name="password"]').fill('browser-test-password-strong');
   await page.locator('#login-form button[type="submit"]').click();
   await page.locator('#app-shell').waitFor({ state: 'visible' });
-  await page.locator('.project-strip').waitFor();
+  await page.locator('.page-heading h1').waitFor();
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER MAINTAINER');
+  await page.waitForURL('**/assistant');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('a[data-route="/activity"]').first().click();
