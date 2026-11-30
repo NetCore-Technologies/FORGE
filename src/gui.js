@@ -269,7 +269,7 @@ function createGuiPlan(projectRoot, options = {}) {
   const timeoutSeconds = options.timeoutSeconds === undefined ? 120 : options.timeoutSeconds;
   const retries = options.retries === undefined ? 0 : options.retries;
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
-    throw new Error('timeoutSeconds must be an integer between 1 and 1800');
+    throw new Error('timeout must be an integer between 1 and 1800 seconds');
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
     throw new Error('retries must be an integer between 0 and 3');
@@ -448,7 +448,11 @@ export function createGuiServer(projectRoot) {
       send(response, method, 421, 'text/plain; charset=utf-8', 'Use the local FORGE address printed in the terminal.');
       return;
     }
-    if (method === 'POST' && request.headers.origin !== expectedOrigin) {
+    const isVerificationAction = method === 'POST' && (
+      request.url === '/api/verification-runs'
+      || /^\\/api\\/verification-runs\\/[0-9a-f-]{36}\\/cancel(?:\\?.*)?$/i.test(request.url || '')
+    );
+    if (isVerificationAction && request.headers.origin !== expectedOrigin) {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
         error: 'A same-origin browser request is required for local verification actions.',
       }));
@@ -466,7 +470,7 @@ export function createGuiServer(projectRoot) {
         return;
       }
     }
-    if (method === 'POST' && request.headers['sec-fetch-site']
+    if (isVerificationAction && request.headers['sec-fetch-site']
       && request.headers['sec-fetch-site'] !== 'same-origin') {
       send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
         error: 'Cross-site verification requests are not allowed.',
@@ -481,7 +485,7 @@ export function createGuiServer(projectRoot) {
       return;
     }
     const pathname = requestUrl.pathname;
-    if (pathname === '/api/policy/evaluate') {
+    if (pathname === '/api/policy/evaluate' && (method === 'GET' || method === 'HEAD')) {
       try {
         const tool = requestUrl.searchParams.get('tool') || '';
         if (tool.length > 128) throw new Error('tool identifier must be no longer than 128 characters');
@@ -503,7 +507,7 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    if (pathname === '/api/overview') {
+    if (pathname === '/api/overview' && (method === 'GET' || method === 'HEAD')) {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
       return;
     }
@@ -603,6 +607,11 @@ export function createGuiServer(projectRoot) {
         return;
       }
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      return;
+    }
+    if (method === 'POST') {
+      response.setHeader('Allow', 'GET, HEAD');
+      send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
     }
     const file = FILES.get(pathname);
