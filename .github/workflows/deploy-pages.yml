@@ -156,14 +156,17 @@ jobs:
           }
           const file = 'Website/install.html';
           let html = fs.readFileSync(file, 'utf8');
-          for (const [token, value] of [
-            ['@@FORGE_APT_KEY_SHA256@@', keySha256],
-            ['@@FORGE_APT_KEY_FINGERPRINT@@', keyFingerprint],
+          for (const [token, value, exactCount] of [
+            ['@@FORGE_APT_KEY_SHA256@@', keySha256, 1],
+            ['@@FORGE_APT_KEY_FINGERPRINT@@', keyFingerprint, 1],
             ['@@FORGE_RELEASE_TAG@@', releaseTag],
             ['@@FORGE_RELEASE_VERSION@@', releaseVersion]
           ]) {
-            if (html.split(token).length !== 2) throw new Error('Expected exactly one ' + token + ' placeholder.');
-            html = html.replace(token, value);
+            const count = html.split(token).length - 1;
+            if (!count || (exactCount !== undefined && count !== exactCount)) {
+              throw new Error('Unexpected count for ' + token + ' placeholder: ' + count);
+            }
+            html = html.replaceAll(token, value);
           }
           fs.writeFileSync(file, html, { mode: 0o644 });
           NODE

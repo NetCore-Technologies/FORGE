@@ -97,7 +97,7 @@ The repository's compatibility record and release history are the source of trut
 | [Project website](https://netcore-technologies.github.io/FORGE/) | Product overview and platform information |
 | [CLI reference](docs/CLI.md) | Command surface and supported operations |
 | [Control Center](docs/GUI.md) | Local interface and access model |
-| [Installation and compatibility](docs/INSTALLATION.md) · [Compatibility](docs/COMPATIBILITY.md) | Supported runtimes, platforms and distribution status |
+| [Installation and compatibility](docs/INSTALLATION.md) · [Compatibility](docs/COMPATIBILITY.md) · [Language backends](docs/BACKENDS.md) | Supported runtimes, platforms, distribution status and adapter architecture |
 | [Security model](docs/SECURITY_MODEL.md) · [Security policy](SECURITY.md) | Trust boundaries and vulnerability reporting |
 | [Release process](docs/RELEASES.md) · [Rollback model](docs/ROLLBACK.md) | Release authorization, signing and recovery |
 | [Roadmap](ROADMAP.md) | Product scope and implementation status |
