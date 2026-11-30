@@ -60,7 +60,7 @@ sudo env \
 
 The two key pins must be copied from the release and the published `apt/key-info.json`. The installer refuses to add an apt source unless the downloaded ASCII-armored archive key matches both the exact SHA-256 and full OpenPGP fingerprint. It converts the key to a repository-scoped keyring and uses `signed-by=`; it never relies on the deprecated global `apt-key` trust store.
 
-When the public APT endpoint is unavailable, install the `.deb` asset directly after verifying its detached GPG signature and checksum. Do not add a repository source using an unverified key.
+When the public APT endpoint is unavailable, install the `.deb` asset directly after verifying `SHA256SUMS-extra.asc`, `SHA256SUMS-extra`, and the package's own detached GPG signature. Do not add a repository source using an unverified key.
 
 ## npm
 
@@ -75,13 +75,15 @@ The registry command is not usable before the matching npm publication has compl
 
 ## Verify release downloads
 
-Download the release's `SHA256SUMS`, the detached signature `SHA256SUMS.asc`, and the public release-signing key. Import the public key only after independently checking its fingerprint against the fingerprint published by the project:
+Download the release's `SHA256SUMS` and `SHA256SUMS-extra` manifests, their detached signatures, and the public release-signing key. Import the public key only after independently checking its fingerprint against the fingerprint published by the project:
 
 ~~~bash
 gpg --import forge-release-signing-public-key.asc
 gpg --fingerprint
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check SHA256SUMS
+gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
+sha256sum --check SHA256SUMS-extra
 ~~~
 
 The release also provides detached `.asc` signatures for the npm archive, SPDX SBOM, Debian package and installer scripts. Verify each detached signature against the exact original file. A valid signature is trusted only when its signing fingerprint matches the project's pinned release key.
