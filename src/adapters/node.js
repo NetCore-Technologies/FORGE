@@ -70,6 +70,9 @@ export function createNodeChecks(projectRoot, {
   } catch (cause) {
     throw new Error('package.json is not valid JSON (' + cause.message + ')');
   }
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    throw new Error('package.json must contain a JSON object.');
+  }
   const testScript = manifest.scripts?.test;
   if (typeof testScript === 'string' && testScript.trim()) return [];
 

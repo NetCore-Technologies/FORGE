@@ -99,8 +99,8 @@ test('Node backend discovers built-in tests without duplicating a declared packa
       "import assert from 'node:assert/strict';",
       "test('adds numbers', () => assert.equal(2 + 2, 4));",
       '',
-    ].join('\\n'));
-    writeFileSync(path.join(f.root, 'node_modules', 'ignored', 'vendor.test.js'), 'throw new Error("must not run");\\n');
+    ].join('\n'));
+    writeFileSync(path.join(f.root, 'node_modules', 'ignored', 'vendor.test.js'), 'throw new Error("must not run");\n');
     const checks = createLanguageVerificationChecks(f.root, { profile: 'quick' });
     assert.deepEqual(checks.map((step) => step.name), ['node:test']);
     assert.equal(checks[0].command, process.execPath);

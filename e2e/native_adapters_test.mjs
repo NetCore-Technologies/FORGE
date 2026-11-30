@@ -18,7 +18,7 @@ try {
     "import assert from 'node:assert/strict';",
     "test('the built-in runner executes this fixture', () => assert.equal(6 * 7, 42));",
     '',
-  ].join('\\n'));
+  ].join('\n'));
   const nodePlan = createVerificationPlan(node, { profile: 'standard' });
   assert.deepEqual(nodePlan.steps.map((step) => step.name), ['node:test']);
   const nodeResults = runVerificationPlan(nodePlan.steps, node, { capture: true, timeoutMs: 30000 });
