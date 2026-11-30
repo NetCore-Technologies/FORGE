@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 const OLLAMA_URL = 'http://127.0.0.1:11434';
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
+const MODEL_ID = /^(?!https?:\/\/)[A-Za-z0-9][A-Za-z0-9._:/-]{0,255}$/;
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const MAX_OUTPUT_CHARS = 128 * 1024;
 
