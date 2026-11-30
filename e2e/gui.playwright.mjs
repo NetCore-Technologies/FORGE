@@ -250,7 +250,7 @@ try {
   ]) {
     await page.locator('#page-content').getByText(heading, { exact: true }).first().waitFor();
   }
-  await page.locator('#page-content').getByText('Dependency lockfile integrity', { exact: true }).waitFor();
+  await page.locator('#page-content').getByText('Dependency lockfile integrity', { exact: true }).first().waitFor();
   assert.match(await page.locator('.deployment-hero').innerText(), /Public promotion is currently blocked|Ready for human review/);
   await page.locator('[data-action="refresh-github-deployments"]').click();
   await page.getByText('GitHub deployment history unavailable', { exact: false }).waitFor();

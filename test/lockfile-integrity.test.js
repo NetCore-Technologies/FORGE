@@ -84,7 +84,7 @@ test('npm lockfile preflight requires HTTPS tarballs and canonical strong integr
   assert.ok(insecureResult.errors.some((message) => message.includes('insecure HTTP')));
 });
 
-test('file-based preflight rejects missing, malformed and symlinked lockfiles', (t) => {
+test('file-based preflight rejects missing and malformed lockfiles', () => {
   const f = fixture();
   try {
     const valid = checkLockfileIntegrity(f.root);

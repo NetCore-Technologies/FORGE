@@ -56,7 +56,7 @@ test('release preflight accepts matching package metadata and runtime files', ()
     manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles(), size: 16000, unpackedSize: 1900 },
     candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: releaseNotes(),
   });
-  assert.equal(report.ok, true);
+  assert.equal(report.ok, true, report.errors.join('\n'));
   assert.deepEqual(report.errors, []);
 });
 
