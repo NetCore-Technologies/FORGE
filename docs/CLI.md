@@ -421,6 +421,19 @@ Keep the replay cache with the project state and protect it from manual modifica
 
 Verification runs asynchronously so SIGINT, SIGTERM, caller abort signals and per-step timeouts terminate the active child process tree. Checks not started after cancellation are recorded as skipped. Captured child output is bounded; exceeding the limit terminates the step with an explicit execution error.
 
+## Lockfile integrity preflight
+
+Before FORGE returns an npm verification plan, it checks an existing `npm-shrinkwrap.json` or `package-lock.json` without installing packages or contacting a registry. The preflight validates lockfile v3 metadata, root package identity and dependency declarations, bounded package paths, dependency graph resolution, HTTPS tarball sources and canonical SHA-256-or-stronger Subresource Integrity digests. A malformed or inconsistent npm lockfile blocks planning before any project command starts.
+
+Run the repository-level check directly:
+
+~~~bash
+npm run check:lockfile
+node scripts/check-lockfile.js
+~~~
+
+This preflight does not replace `npm ci`: npm still verifies downloaded tarball bytes against the lockfile integrity values during installation. pnpm, Yarn and Bun remain under their package-manager-specific frozen-install checks.
+
 ## Manifest-driven verification checks
 
 Projects can extend automatic check discovery in **package.json** without defining raw executable commands. FORGE resolves each declared check to an existing package script and requires the selected profile to explicitly allow that script.

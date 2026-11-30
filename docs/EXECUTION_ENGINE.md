@@ -11,6 +11,12 @@ The engine is the shared local execution path behind `forge engine` and the Cont
 5. **Trace** — append ordered, timestamped events to `.forge/traces/<trace-id>.jsonl` and write one summary record to `.forge/events.jsonl`.
 6. **Deploy preflight** — inspect package metadata, verification evidence, worktree state, release workflow, APT pipeline, published signing pins and approval requirements.
 
+## Lockfile integrity preflight
+
+For npm workspaces, FORGE inspects an existing `npm-shrinkwrap.json` or `package-lock.json` while constructing the verification plan. It compares the root package name, version and dependency declarations, validates package paths and dependency resolution, and requires strong SRI digests for remote HTTPS tarballs. A failed preflight stops planning before the execution scheduler can spawn checks or lifecycle hooks. Inspection is local, bounded and does not install packages or contact a registry.
+
+The release deployment plan also includes lockfile integrity as a required gate for npm, Debian, OCI and APT targets. Public publication remains a separate protected, human-approved operation.
+
 ## Manual approval checkpoints
 
 A workspace may require an explicit owner decision before any verification check or lifecycle hook starts. Set the policy in `package.json`:

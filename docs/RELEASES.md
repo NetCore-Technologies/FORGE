@@ -11,6 +11,10 @@ When the variable is absent or any other value, the tag workflow records a clear
 
 The repository also runs CI, dedicated documentation validation, dependency review, scheduled dependency audits, nightly verification, GitHub Pages deployment and OpenSSF Scorecard.
 
+## Lockfile integrity preflight
+
+The main quality check runs `npm run check:lockfile`; the non-publishing release-readiness workflow runs the same check before `npm ci`. It validates local lockfile v3 metadata, the root dependency declarations, package graph resolution, safe package paths, HTTPS tarball URLs and strong SRI digests. It fails closed on malformed JSON, symlinks, missing required lockfiles, inconsistent dependency graphs and invalid integrity metadata. The subsequent `npm ci` still verifies downloaded tarball bytes; this offline preflight does not claim to replace that verification.
+
 ## Non-publishing release candidate preflight
 
 Run the **Release candidate readiness (no publish)** GitHub Actions workflow from the Actions tab, optionally supplying the exact candidate version. It runs the full project checks, validates package, lockfile and version-matched changelog metadata, inspects the npm archive allowlist and runtime files, audits dependencies, builds the archive and SPDX SBOM, verifies SHA-256 checksums and stores the outputs as a short-lived workflow artifact.
