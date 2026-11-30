@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { request as httpRequest } from 'node:http';
@@ -105,6 +105,57 @@ test('verify dry-run prints a plan without executing scripts or recording a veri
     assert.equal(report.profile, 'standard');
     assert.deepEqual(report.checks.map((check) => check.name), ['node:lint', 'node:test']);
     assert.equal(readFileSync(path.join(f.cwd, '.forge/events.jsonl'), 'utf8'), '');
+  } finally { f.cleanup(); }
+});
+
+test('verify writes JUnit XML for successful checks and includes it in JSON metadata', async () => {
+  const f = fixture();
+  try {
+    await main(['init'], { cwd: f.cwd, ...f.io });
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'junit-success-fixture',
+      scripts: { test: 'node -e "process.stdout.write(\'passed\')"' },
+    }));
+    f.out.value = '';
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--junit', 'reports/junit.xml', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.status, 'passed');
+    assert.equal(result.junitReport, 'reports/junit.xml');
+    const xml = readFileSync(path.join(f.cwd, 'reports/junit.xml'), 'utf8');
+    assert.match(xml, /<testsuite name="FORGE verification \(quick\)" tests="1" failures="0" errors="0"/);
+    assert.match(xml, /<testcase classname="node" name="node:test"/);
+    assert.match(xml, /<\/testsuite>/);
+  } finally { f.cleanup(); }
+});
+
+test('verify writes failing checks as JUnit failures without leaking command output', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'junit-failure-fixture',
+      scripts: { test: 'node -e "process.stdout.write(\'private-output\'); process.exit(7)"' },
+    }));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--junit', 'junit.xml'], { cwd: f.cwd, ...f.io }), 1);
+    const xml = readFileSync(path.join(f.cwd, 'junit.xml'), 'utf8');
+    assert.match(xml, /failures="1"/);
+    assert.match(xml, /<failure message="exit code 7" type="verification-failure"/);
+    assert.doesNotMatch(xml, /private-output/);
+  } finally { f.cleanup(); }
+});
+
+test('verify JUnit output refuses symlink targets and dry-run report requests', async () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.cwd, 'package.json'), JSON.stringify({
+      name: 'junit-safe-fixture', scripts: { test: 'node -e "process.exit(0)"' },
+    }));
+    const target = path.join(f.cwd, 'outside.xml');
+    writeFileSync(target, 'keep-me');
+    symlinkSync(target, path.join(f.cwd, 'linked.xml'));
+    assert.equal(await main(['verify', '.', '--profile', 'quick', '--junit', 'linked.xml'], { cwd: f.cwd, ...f.io }), 2);
+    assert.equal(readFileSync(target, 'utf8'), 'keep-me');
+    assert.equal(await main(['verify', '.', '--dry-run', '--junit', 'preview.xml'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /cannot be combined with --dry-run/);
   } finally { f.cleanup(); }
 });
 

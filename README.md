@@ -51,6 +51,8 @@ The CLI is intentionally dependency-free at runtime. It requires Node.js 22.14 o
 
 The package metadata and npm release workflow are configured. The public npm release is not yet published; use the repository source until a release is announced.
 
+Maintainers can run the **Release candidate readiness (no publish)** workflow to validate the package manifest and lockfile, inspect the npm archive contents, run the dependency audit, and preserve an SBOM plus verified checksums as a review artifact. This workflow does not publish. Tag-based GitHub Release and npm publishing remain disabled unless the repository variable `FORGE_RELEASE_ENABLED` is explicitly set to `true` after approval.
+
 ```bash
 git clone https://github.com/NetCore-Technologies/FORGE.git
 cd FORGE
@@ -76,11 +78,11 @@ npm install --global @netcore-technologies/forge
 ### Verify a Node.js project
 
 ```bash
-forge verify .
+forge verify . --junit .forge/reports/verification.xml
 forge trace list --limit 10
 ```
 
-`forge verify` creates a deterministic plan from the detected project manifests. Node.js projects run declared profile scripts; Python projects receive a source syntax pass and, where tests exist, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, format checks and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. **Review every project command before running verification:** checks execute with the invoking user's privileges.
+`forge verify` creates a deterministic plan from the detected project manifests. Supply `--junit .forge/reports/verification.xml` to emit a CI-compatible JUnit XML report; failures and process errors are distinguished, command output is excluded from the report, and symlink destinations are rejected. Node.js projects run declared profile scripts; Python projects receive a source syntax pass and, where tests exist, `pytest`; Go projects use `go test` and `go vet`; Rust projects use `cargo test`, format checks and release-profile `clippy`. Profiles are `quick`, `standard` (default) and `release`. FORGE does not install toolchains or dependencies. **Review every project command before running verification:** checks execute with the invoking user's privileges.
 
 ### Make tool access explicit
 

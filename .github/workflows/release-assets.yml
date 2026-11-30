@@ -4,13 +4,24 @@ on:
     tags:
       - 'v*.*.*'
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: github-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  release:
+  release-disabled:
+    if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}
     runs-on: ubuntu-latest
+    steps:
+      - name: Keep GitHub releases disabled
+        run: echo "GitHub Release creation skipped; set repository variable FORGE_RELEASE_ENABLED=true only after an approved release review."
+  release:
+    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      FORGE_RELEASE_TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -19,16 +30,17 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Run release quality gates
+      - name: Run release quality and archive safety gates
         run: npm run check
-      - name: Verify tag matches package version
-        run: node -e 'if (`v${require("./package.json").version}` !== process.env.GITHUB_REF_NAME) process.exit(1)'
       - name: Build npm archive
-        run: mkdir -p dist && npm pack --pack-destination dist
+        run: mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
       - name: Generate SPDX SBOM
         run: npm sbom --sbom-format spdx > dist/forge.spdx.json
-      - name: Generate SHA-256 checksums
-        run: cd dist && sha256sum * > SHA256SUMS
+      - name: Generate and verify SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum *.tgz *.spdx.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:

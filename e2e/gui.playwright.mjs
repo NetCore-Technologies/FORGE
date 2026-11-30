@@ -54,11 +54,11 @@ try {
   const toolchains = await page.locator('#toolchains').innerText();
   assert.match(toolchains, /Node\.js/);
   assert.match(toolchains, /Python/);
-  await page.locator('#policy-result').getByText('ALLOW').waitFor();
+  await page.locator('#policy-result > span').getByText('ALLOW', { exact: true }).waitFor();
   assert.match(await page.locator('#allow-rules').innerText(), /filesystem\.read/);
   await page.locator('#policy-tool').fill('network.fetch');
   await page.locator('#policy-evaluate').click();
-  await page.locator('#policy-result').getByText('DENY').waitFor();
+  await page.locator('#policy-result > span').getByText('DENY', { exact: true }).waitFor();
   await page.locator('#plan-summary').waitFor();
   assert.match(await page.locator('#plan-summary').textContent(), /standard profile · no commands executed/);
   assert.match(await page.locator('#plan-steps').innerText(), /node:test/);

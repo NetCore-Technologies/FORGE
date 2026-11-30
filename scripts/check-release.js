@@ -1,0 +1,169 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const PACKAGE_NAME = '@netcore-technologies/forge';
+const REQUIRED_FILES = [
+  'package.json', 'README.md', 'LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
+  'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js',
+  'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
+];
+const VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+const FORBIDDEN_PATH = /(?:^|\/)(?:\.forge|\.github|tests?|e2e|coverage|dist|node_modules)(?:\/|$)|(?:^|\/)\.env(?:\.|$)|(?:^|\/)\.npmrc$|\.(?:pem|key|p12|pfx)$/i;
+
+export function inspectReleaseMetadata({ manifest, lockfile, candidateVersion = '', releaseTag = '' }) {
+  const errors = [];
+  if (!manifest || typeof manifest !== 'object') return ['package.json is missing or invalid.'];
+  if (!lockfile || typeof lockfile !== 'object') return ['package-lock.json is missing or invalid.'];
+  if (manifest.name !== PACKAGE_NAME) errors.push('Package name must remain ' + PACKAGE_NAME + '.');
+  if (typeof manifest.version !== 'string' || !VERSION_PATTERN.test(manifest.version)) errors.push('package.json version must be a valid semantic version.');
+  if (lockfile.name !== manifest.name) errors.push('package-lock.json package name does not match package.json.');
+  if (lockfile.version !== manifest.version) errors.push('package-lock.json version does not match package.json.');
+  if (!Number.isSafeInteger(lockfile.lockfileVersion) || lockfile.lockfileVersion < 3) errors.push('package-lock.json must use lockfileVersion 3 or later.');
+  if (manifest.engines?.node !== '>=22.14.0') errors.push('The supported Node.js engine range must be declared as >=22.14.0.');
+  if (manifest.publishConfig?.access !== 'public') errors.push('The npm package must explicitly declare public access.');
+  if (manifest.bin?.forge !== './bin/forge.js') errors.push('The forge executable must resolve to ./bin/forge.js.');
+  const declaredFiles = new Set(Array.isArray(manifest.files) ? manifest.files : []);
+  for (const item of ['bin/', 'src/', 'README.md', 'LICENSE']) {
+    if (!declaredFiles.has(item)) errors.push('The npm files allowlist must include ' + item + '.');
+  }
+  if (typeof manifest.scripts?.prepack !== 'string' || !manifest.scripts.prepack.includes('npm run check')) {
+    errors.push('The prepack lifecycle must run the full npm quality check.');
+  }
+  if (candidateVersion) {
+    if (!VERSION_PATTERN.test(candidateVersion)) errors.push('The requested candidate version is not valid semantic versioning.');
+    else if (candidateVersion !== manifest.version) errors.push('The requested candidate version does not match package.json.');
+  }
+  if (releaseTag) {
+    const versionFromTag = releaseTag.startsWith('v') ? releaseTag.slice(1) : releaseTag;
+    if (!VERSION_PATTERN.test(versionFromTag)) errors.push('The release tag is not a valid v-prefixed semantic version.');
+    else if (versionFromTag !== manifest.version) errors.push('The release tag does not match package.json.');
+  }
+  return errors;
+}
+
+export function inspectPackageFiles(files) {
+  const errors = [];
+  if (!Array.isArray(files) || files.length === 0) return ['npm pack did not return a package file list.'];
+  if (files.length > 250) errors.push('Package contains ' + files.length + ' entries; the safety limit is 250.');
+  const paths = new Set();
+  for (const entry of files) {
+    const name = entry && typeof entry.path === 'string' ? entry.path : '';
+    if (!name) {
+      errors.push('Package contains an entry without a relative path.');
+      continue;
+    }
+    if (name.startsWith('/') || name.includes('\\') || name.split('/').some((part) => part === '..' || part === '.')) {
+      errors.push('Package contains an unsafe path: ' + name + '.');
+      continue;
+    }
+    if (FORBIDDEN_PATH.test(name)) errors.push('Package contains a forbidden development or secret path: ' + name + '.');
+    if (paths.has(name)) errors.push('Package contains a duplicate path: ' + name + '.');
+    paths.add(name);
+  }
+  for (const name of REQUIRED_FILES) {
+    if (!paths.has(name)) errors.push('Package is missing required runtime file: ' + name + '.');
+  }
+  return errors;
+}
+
+export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
+  const errors = [];
+  const specifications = [
+    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish --access public --provenance' },
+    { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
+  ];
+  for (const specification of specifications) {
+    if (typeof specification.source !== 'string' || !specification.source.trim()) {
+      errors.push(specification.name + ' workflow is missing.');
+      continue;
+    }
+    const lines = specification.source.split(/\r?\n/);
+    const jobBlock = (jobName) => {
+      const start = lines.findIndex((line) => line === '  ' + jobName + ':');
+      if (start === -1) return '';
+      let end = lines.length;
+      for (let index = start + 1; index < lines.length; index += 1) {
+        if (/^  [A-Za-z0-9_-]+:\s*$/.test(lines[index])) { end = index; break; }
+      }
+      return lines.slice(start, end).join('\n');
+    };
+    const publishing = jobBlock(specification.job);
+    const disabled = jobBlock(specification.disabledJob);
+    const expectedGate = "if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}";
+    const expectedDisabledGate = "if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}";
+    if (!publishing.split('\n').some((line, index) => index === 1 && line.trim() === expectedGate)) {
+      errors.push(specification.name + ' must be gated at job level by FORGE_RELEASE_ENABLED == true.');
+    }
+    if (!disabled.split('\n').some((line, index) => index === 1 && line.trim() === expectedDisabledGate)) {
+      errors.push(specification.name + ' must provide a visible disabled-by-default job.');
+    }
+    if (!publishing.includes(specification.publishLine)) {
+      errors.push(specification.name + ' job is missing its expected publishing action.');
+    }
+    if (!specification.source.includes("- 'v*.*.*'")) {
+      errors.push(specification.name + ' must be restricted to semantic-version tags.');
+    }
+  }
+  if (typeof npmPublish === 'string' && (!npmPublish.includes('id-token: write') || !npmPublish.includes('name: npm'))) {
+    errors.push('npm publishing must use the protected npm environment and OIDC trusted publishing.');
+  }
+  if (typeof releaseAssets === 'string' && !releaseAssets.includes('permissions:\n      contents: write')) {
+    errors.push('GitHub Release write permission must be scoped to the gated release job.');
+  }
+  return errors;
+}
+export function inspectReleaseCandidate({ manifest, lockfile, packlist, candidateVersion = '', releaseTag = '' }) {
+  const errors = [
+    ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),
+    ...inspectPackageFiles(packlist?.files),
+  ];
+  return { ok: errors.length === 0, errors };
+}
+
+function parsePackOutput(output) {
+  const first = output.indexOf('[');
+  const last = output.lastIndexOf(']');
+  if (first < 0 || last < first) throw new Error('npm pack did not return the expected JSON file manifest.');
+  const parsed = JSON.parse(output.slice(first, last + 1));
+  if (!Array.isArray(parsed) || parsed.length !== 1) throw new Error('npm pack must produce exactly one package archive.');
+  return parsed[0];
+}
+
+function run() {
+  const root = process.cwd();
+  const manifest = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const lockfile = JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const packed = spawnSync(npm, ['pack', '--dry-run', '--ignore-scripts', '--json', '--loglevel=error'], {
+    cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 2 * 1024 * 1024, windowsHide: true, shell: process.platform === 'win32',
+  });
+  if (packed.error) throw packed.error;
+  if (packed.status !== 0) throw new Error((packed.stderr || packed.stdout || 'npm pack preflight failed').trim());
+  const packlist = parsePackOutput(packed.stdout || '');
+  const report = inspectReleaseCandidate({
+    manifest, lockfile, packlist,
+    candidateVersion: process.env.FORGE_CANDIDATE_VERSION || '',
+    releaseTag: process.env.FORGE_RELEASE_TAG || '',
+  });
+  report.errors.push(...inspectReleaseWorkflowGuards({
+    npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
+    releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
+  }));
+  report.ok = report.errors.length === 0;
+  if (!report.ok) {
+    process.stderr.write(report.errors.join('\n') + '\n');
+    process.exitCode = 1;
+    return;
+  }
+  process.stdout.write('Release preflight passed for ' + manifest.name + '@' + manifest.version + ': ' + packlist.files.length + ' package files inspected. No release was created or published.\n');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { run(); }
+  catch (cause) {
+    process.stderr.write('Release preflight failed: ' + cause.message + '\n');
+    process.exitCode = 1;
+  }
+}

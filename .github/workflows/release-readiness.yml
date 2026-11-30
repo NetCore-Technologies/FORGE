@@ -1,0 +1,53 @@
+name: Release candidate readiness (no publish)
+on:
+  push:
+    branches: ['latest/development']
+  workflow_dispatch:
+    inputs:
+      candidate_version:
+        description: 'Expected package version to validate (must match package.json)'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-readiness-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preflight:
+    name: Build and verify candidate artifacts without publishing
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FORGE_CANDIDATE_VERSION: ${{ github.event.inputs.candidate_version }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run full project and release readiness checks
+        run: npm run check
+      - name: Audit the locked dependency tree
+        run: npm audit --audit-level=high
+      - name: Build package archive without lifecycle scripts
+        run: mkdir -p dist && npm pack --ignore-scripts --pack-destination dist
+      - name: Generate SPDX software bill of materials
+        run: npm sbom --sbom-format spdx > dist/forge.spdx.json
+      - name: Verify archive checksums
+        run: |
+          cd dist
+          sha256sum *.tgz *.spdx.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Preserve candidate artifacts for review (not a release)
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: forge-release-preflight-${{ github.sha }}
+          path: |
+            dist/*.tgz
+            dist/*.spdx.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
