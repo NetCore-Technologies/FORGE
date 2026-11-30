@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -100,6 +100,30 @@ test('file-based preflight rejects missing and malformed lockfiles', () => {
     const missing = checkLockfileIntegrity(f.root);
     assert.equal(missing.ok, false);
     assert.ok(missing.errors.some((message) => message.includes('required')));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('lockfile preflight refuses symbolic-link lockfiles', (t) => {
+  const f = fixture();
+  try {
+    const link = path.join(f.root, 'package-lock.json');
+    const target = path.join(f.root, 'lockfile-target.json');
+    rmSync(link);
+    writeFileSync(target, JSON.stringify(lockfile()));
+    try {
+      symlinkSync(target, link);
+    } catch (cause) {
+      if (process.platform === 'win32' && ['EPERM', 'EACCES', 'ENOSYS'].includes(cause?.code)) {
+        t.skip('The Windows runner does not permit symbolic-link creation.');
+        return;
+      }
+      throw cause;
+    }
+    const result = checkLockfileIntegrity(f.root);
+    assert.equal(result.ok, false);
+    assert.ok(result.errors.some((message) => message.includes('symbolic link')));
   } finally {
     f.cleanup();
   }
