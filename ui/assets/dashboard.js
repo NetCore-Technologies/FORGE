@@ -622,6 +622,33 @@
   }
 
 
+
+  function profileCheckMarkup(checks, selected = null) {
+    return checks.map((check, index) => {
+      const checked = selected ? selected.has(check.name) : index < 100;
+      return '<label class="plan-check"><input type="checkbox" name="profile-check" value="' + escapeHtml(check.name) + '"'
+        + (checked ? ' checked' : '') + '><span class="check-number">' + String(index + 1).padStart(2, '0')
+        + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>'
+        + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>'
+        + escapeHtml(check.adapter) + '</em></label>';
+    }).join('');
+  }
+
+  async function refreshProfileChecks(form) {
+    if (!(form instanceof HTMLFormElement) || form.id !== 'execution-profile-form') return;
+    const previouslySelected = new Set($('input[name="profile-check"]:checked', form).map((input) => input.value));
+    const timeout = Number(form.elements.timeoutSeconds.value) || 120;
+    const retries = Number(form.elements.retries.value) || 0;
+    const concurrency = Number(form.elements.concurrency.value) || 1;
+    const plan = await loadPlan(form.elements.profile.value, timeout, retries, concurrency);
+    const sharesSelection = plan.checks.some((check) => previouslySelected.has(check.name));
+    const selected = sharesSelection ? previouslySelected : null;
+    const list = $('#profile-check-list', form);
+    if (list) list.innerHTML = profileCheckMarkup(plan.checks, selected);
+    const count = $('#profile-check-count', form);
+    if (count) count.textContent = plan.total + ' discovered check(s) · up to 100 per saved profile';
+  }
+
   async function renderProfiles() {
     const [saved, plan] = await Promise.all([
       api('/api/profiles'),
@@ -642,9 +669,9 @@
       + '<label>RETRIES<input name="retries" type="number" min="0" max="3" value="0" required></label>'
       + '<label>PARALLEL WORKERS<input name="concurrency" type="number" min="1" max="8" value="1" required><small>Maximum checks running at once</small></label>'
       + '</div><label>DESCRIPTION<input name="description" maxlength="240" placeholder="Fast checks before opening a pull request"></label>'
-      + '<div class="form-actions"><strong class="eyebrow">CHECK SELECTION</strong><span class="muted">' + plan.total + ' discovered check(s)</span>'
+      + '<div class="form-actions"><strong class="eyebrow">CHECK SELECTION</strong><span class="muted" id="profile-check-count">' + plan.total + ' discovered check(s) · up to 100 per saved profile</span>'
       + '<button class="button button-quiet" type="button" data-action="profile-select-all">SELECT ALL</button></div>'
-      + '<div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="profile-check" value="' + escapeHtml(check.name) + '" checked><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>'
+      + '<div class="plan-check-list" id="profile-check-list">' + profileCheckMarkup(plan.checks) + '</div>'
       + '<div class="form-actions"><span class="muted">Profiles are local to this workspace · maximum ' + saved.maximumProfiles + '</span><button class="button button-quiet" type="button" data-action="cancel-profile-edit" ' + (state.profileEditName ? '' : 'hidden') + '>CANCEL EDIT</button><button class="button button-primary" type="submit">' + (state.profileEditName ? 'UPDATE PROFILE ↗' : 'SAVE EXECUTION PROFILE ↗') + '</button></div></form></section>'
       + '</div><div class="stack">' + panel('Saved workflows', 'LOCAL PROFILE LIBRARY', profiles.length
         ? '<div class="row-list">' + profiles.map((profile) => '<article class="trace-row profile-row"><div class="trace-row-main"><strong>' + escapeHtml(profile.name) + '</strong><small>' + escapeHtml(profile.description || 'No description') + '</small><small>' + escapeHtml(profile.profile.toUpperCase()) + ' · ' + profile.only.length + ' checks · ' + profile.timeoutSeconds + 's timeout · ' + profile.retries + ' retries · ' + (profile.concurrency || 1) + ' worker(s)</small><small>Updated ' + escapeHtml(formatDate(profile.updatedAt)) + '</small></div><div class="profile-actions"><button class="button button-primary" type="button" data-action="edit-profile" data-name="' + escapeHtml(profile.name) + '">EDIT</button><button class="button button-primary" type="button" data-action="run-profile" data-name="' + escapeHtml(profile.name) + '">RUN ↗</button><button class="button button-quiet" type="button" data-action="delete-profile" data-name="' + escapeHtml(profile.name) + '">DELETE</button></div></article>').join('') + '</div>'
@@ -653,16 +680,11 @@
   }
 
 
-  function editSavedProfile(name) {
+  async function editSavedProfile(name) {
     const profile = state.profileList.find((item) => item.name === name);
     if (!profile) throw new Error('Saved profile not found. Refresh the page and try again.');
     const form = $('#execution-profile-form');
     if (!form) throw new Error('Execution profile form is unavailable.');
-    const available = new Set($('input[name="profile-check"]', form).map((input) => input.value));
-    const missing = profile.only.filter((check) => !available.has(check));
-    if (missing.length) {
-      notify('This profile contains checks no longer discovered in the current workspace: ' + missing.join(', ') + '. Update its selection before running it.', 'error');
-    }
     form.elements.name.value = profile.name;
     form.elements.name.readOnly = true;
     form.elements.description.value = profile.description || '';
@@ -670,7 +692,13 @@
     form.elements.timeoutSeconds.value = String(profile.timeoutSeconds);
     form.elements.retries.value = String(profile.retries);
     form.elements.concurrency.value = String(profile.concurrency || 1);
-    $('input[name="profile-check"]', form).forEach((input) => {
+    await refreshProfileChecks(form);
+    const available = new Set($$('input[name="profile-check"]', form).map((input) => input.value));
+    const missing = profile.only.filter((check) => !available.has(check));
+    if (missing.length) {
+      notify('This profile contains checks no longer discovered in its base profile: ' + missing.join(', ') + '. They will be omitted from the updated selection.', 'error');
+    }
+    $$('input[name="profile-check"]', form).forEach((input) => {
       input.checked = profile.only.includes(input.value);
     });
     state.profileEditName = profile.name;
@@ -679,7 +707,6 @@
     $('[data-action="cancel-profile-edit"]', form).hidden = false;
     form.elements.name.focus();
   }
-
   async function cancelProfileEdit() {
     state.profileEditName = null;
     await renderProfiles();
@@ -693,6 +720,7 @@
     const data = new FormData(form);
     const only = $('input[name="profile-check"]:checked', form).map((input) => input.value);
     if (!only.length) throw new Error('Select at least one discovered check.');
+    if (only.length > 100) throw new Error('A saved execution profile can include at most 100 checks.');
     const name = String(data.get('name') || '');
     const exists = state.profileList.some((profile) => profile.name === name);
     if (exists && state.profileEditName !== name
@@ -1756,9 +1784,10 @@
         await startVerification();
       } else if (action === 'profile-select-all') {
         const form = $('#execution-profile-form');
-        if (form) $('input[name="profile-check"]', form).forEach((input) => { input.checked = true; });
+        if (form) $('input[name="profile-check"]', form).forEach((input, index) => { input.checked = index < 100; });
+        if (form && $('input[name="profile-check"]', form).length > 100) notify('Selected the first 100 discovered checks. A saved profile is limited to 100.', 'info');
       } else if (action === 'edit-profile') {
-        editSavedProfile(actionElement.dataset.name);
+        await editSavedProfile(actionElement.dataset.name);
       } else if (action === 'cancel-profile-edit') {
         await cancelProfileEdit();
       } else if (action === 'run-profile') {
@@ -1868,6 +1897,9 @@
   });
 
   pageContent.addEventListener('change', (event) => {
+    if (event.target.name === 'profile' && event.target.form?.id === 'execution-profile-form') {
+      void refreshProfileChecks(event.target.form).catch((error) => notify(error.message, 'error'));
+    }
     if (event.target.id === 'roadmap-status' || event.target.id === 'roadmap-domain') {
       window.clearTimeout(state.roadmapTimer);
       void refreshRoadmapResults();

@@ -14,6 +14,7 @@ import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
+import { getProjectResourceBudget, updateProjectResourceBudget } from './resource-budget.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -1004,6 +1005,32 @@ export function createGuiServer(projectRoot, options = {}) {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
         user: session, settings: auth.getSettings(),
       }));
+      return;
+    }
+    if (pathname === '/api/resource-budget' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          resourceBudget: getProjectResourceBudget(root),
+        }));
+      } catch (cause) {
+        send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/resource-budget' && method === 'PUT') {
+      try {
+        const body = await readJsonRequest(request);
+        const resourceBudget = updateProjectResourceBudget(root, body);
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ resourceBudget }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
       return;
     }
     if (pathname === '/api/settings' && (method === 'GET' || method === 'HEAD')) {

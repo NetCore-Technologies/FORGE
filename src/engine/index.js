@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createVerificationPlan, runVerificationPlanAsync } from '../verify.js';
 import { sanitizeDiagnosticText } from '../trace-analysis.js';
 import { appendEvidence } from '../evidence.js';
+import { getProjectResourceBudget } from '../resource-budget.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TRACE_BYTES = 5 * 1024 * 1024;
@@ -120,14 +121,21 @@ export function inferExecutionPlan(projectRoot, {
   concurrency = 1,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
+  const resourceBudget = getProjectResourceBudget(root);
   if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
     throw new RangeError('timeoutSeconds must be between 1 and 1800');
+  }
+  if (timeoutSeconds > resourceBudget.maxCheckTimeoutSeconds) {
+    throw new RangeError('timeoutSeconds exceeds this project\'s resource budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
   }
   if (!Number.isSafeInteger(retries) || retries < 0 || retries > 5) {
     throw new RangeError('retries must be between 0 and 5');
   }
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
     throw new RangeError('concurrency must be between 1 and 8');
+  }
+  if (concurrency > resourceBudget.maxConcurrency) {
+    throw new RangeError('concurrency exceeds this project\'s resource budget of ' + resourceBudget.maxConcurrency + ' workers.');
   }
   const detected = createVerificationPlan(root, { profile });
   let steps = detected.steps;
@@ -140,6 +148,9 @@ export function inferExecutionPlan(projectRoot, {
     const unknown = selected.filter((name) => !available.has(name));
     if (unknown.length) throw new Error('selected checks are not in the inferred plan: ' + unknown.join(', '));
     steps = steps.filter((step) => selected.includes(step.name));
+  }
+  if (steps.length > resourceBudget.maxChecksPerRun) {
+    throw new RangeError('selected checks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
   }
   steps = steps.map((step) => ({
     ...step,
@@ -155,6 +166,7 @@ export function inferExecutionPlan(projectRoot, {
     timeoutSeconds,
     retries,
     concurrency,
+    resourceBudget,
     stages: [
       { id: 'discover', label: 'Discover project inputs', mode: 'read-only' },
       { id: 'infer', label: 'Infer verification workflow', mode: 'deterministic' },
@@ -193,6 +205,7 @@ export async function runExecutionEngine({
   traceId = randomUUID(),
   source = 'cli',
   captureOutput = false,
+  maxOutputBytes,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   if (!TRACE_ID.test(traceId)) throw new TypeError('traceId must be a UUID');
@@ -206,6 +219,7 @@ export async function runExecutionEngine({
     throw new TypeError('source must be a short lowercase identifier');
   }
   const plannedTimeout = timeoutMs === undefined ? timeoutSeconds : Math.ceil(timeoutMs / 1000);
+  const resourceBudget = getProjectResourceBudget(root);
   const plan = suppliedSteps
     ? null
     : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency });
@@ -217,8 +231,25 @@ export async function runExecutionEngine({
   if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
     throw new RangeError('concurrency must be between 1 and 8');
   }
+  if (concurrency > resourceBudget.maxConcurrency) {
+    throw new RangeError('concurrency exceeds this project\'s resource budget of ' + resourceBudget.maxConcurrency + ' workers.');
+  }
+  if (!Number.isSafeInteger(plannedTimeout) || plannedTimeout < 1 || plannedTimeout > resourceBudget.maxCheckTimeoutSeconds) {
+    throw new RangeError('timeout exceeds this project\'s resource budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
+  }
   if (!Array.isArray(steps) || steps.length === 0 || steps.length > 500) {
     throw new TypeError('execution requires between 1 and 500 planned steps');
+  }
+  if (steps.length > resourceBudget.maxChecksPerRun) {
+    throw new RangeError('planned checks exceed this project\'s resource budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
+  }
+  const outputLimit = maxOutputBytes === undefined ? Math.min(2 * 1024 * 1024, resourceBudget.maxOutputBytes) : maxOutputBytes;
+  if (!Number.isSafeInteger(outputLimit) || outputLimit < 1024 || outputLimit > resourceBudget.maxOutputBytes) {
+    throw new RangeError('maxOutputBytes must be between 1024 and this project\'s resource budget (' + resourceBudget.maxOutputBytes + ').');
+  }
+  const longestStepTimeout = Math.max(...steps.map((step) => step.timeoutMs || plannedTimeout * 1000));
+  if (longestStepTimeout > resourceBudget.maxCheckTimeoutSeconds * 1000) {
+    throw new RangeError('a check timeout exceeds this project\'s resource budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
   }
   const startedAt = new Date().toISOString();
   let sequence = 0;
@@ -236,7 +267,7 @@ export async function runExecutionEngine({
       traceWarning = traceWarning || (cause instanceof Error ? cause.message : String(cause));
     }
   };
-  emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, startedAt });
+  emit('engine.run.started', { profile, source, checkCount: steps.length, concurrency, resourceBudget, maxOutputBytes: outputLimit, startedAt });
   emit('engine.stage.completed', { stage: 'discover', outcome: 'ready' });
   emit('engine.stage.completed', { stage: 'infer', outcome: 'ready', checkCount: steps.length });
   try {
@@ -245,6 +276,7 @@ export async function runExecutionEngine({
       timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
       retries,
       concurrency,
+      maxOutputBytes: outputLimit,
       signal,
       correlationId: traceId,
       onEvent: (event) => {

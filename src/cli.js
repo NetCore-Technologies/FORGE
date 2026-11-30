@@ -30,6 +30,7 @@ import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
+import { getProjectResourceBudget } from './resource-budget.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -403,14 +404,14 @@ function runConfig(projectRoot, positionals, flags, io) {
   if (!existsSync(file)) throw new Error('FORGE is not initialised here; run forge init first');
   const config = readJson(file, '.forge/config.json');
   if (action === 'show') {
-    writeJson(io, config);
+    writeJson(io, { ...config, verification: { ...config.verification, resourceBudget: getProjectResourceBudget(projectRoot) } });
     return 0;
   }
   if (action === 'set') {
     const key = positionals.shift();
     const value = positionals.shift();
     if (positionals.length || typeof key !== 'string' || typeof value !== 'string') {
-      throw new Error('usage: forge config set <verification.profile|retention.maxEvents> <value>');
+      throw new Error('usage: forge config set <verification.profile|verification.resourceBudget.*|retention.maxEvents> <value>');
     }
     if (config.version !== 2) throw new Error('configuration must be schema version 2; run forge config migrate first');
     if (!config.verification || typeof config.verification !== 'object' || !config.retention || typeof config.retention !== 'object') {
@@ -423,6 +424,24 @@ function runConfig(projectRoot, positionals, flags, io) {
       }
       config.verification.profile = value;
       normalized = value;
+    } else if (key.startsWith('verification.resourceBudget.')) {
+      const budgetKey = key.slice('verification.resourceBudget.'.length);
+      const bounds = {
+        maxConcurrency: [1, 8],
+        maxCheckTimeoutSeconds: [1, 1800],
+        maxOutputBytes: [1024, 16 * 1024 * 1024],
+        maxChecksPerRun: [1, 500],
+      }[budgetKey];
+      const count = Number(value);
+      if (!bounds || !/^[0-9]+$/.test(value) || !Number.isSafeInteger(count)
+        || count < bounds[0] || count > bounds[1]) {
+        throw new Error('resource budget value is invalid or outside its supported range');
+      }
+      config.verification.resourceBudget = {
+        ...getProjectResourceBudget(projectRoot),
+        [budgetKey]: count,
+      };
+      normalized = count;
     } else if (key === 'retention.maxEvents') {
       const count = Number(value);
       if (!Number.isSafeInteger(count) || count < 100 || count > 50000) {
@@ -431,7 +450,7 @@ function runConfig(projectRoot, positionals, flags, io) {
       config.retention.maxEvents = count;
       normalized = count;
     } else {
-      throw new Error('unsupported configuration key; supported keys: verification.profile, retention.maxEvents');
+      throw new Error('unsupported configuration key; supported keys: verification.profile, verification.resourceBudget.maxConcurrency, verification.resourceBudget.maxCheckTimeoutSeconds, verification.resourceBudget.maxOutputBytes, verification.resourceBudget.maxChecksPerRun, retention.maxEvents');
     }
     writeJsonAtomic(file, config);
     const result = { command: 'config set', key, value: normalized, status: 'updated' };
@@ -616,6 +635,14 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const config = existsSync(configFile) ? readJson(configFile, '.forge/config.json') : {};
   const configuredProfile = config.version === 2 && config.verification && typeof config.verification.profile === 'string'
     ? config.verification.profile : 'standard';
+  const resourceBudget = getProjectResourceBudget(projectRoot);
+  if (concurrency > resourceBudget.maxConcurrency) {
+    throw new Error('--concurrency exceeds this project\'s budget of ' + resourceBudget.maxConcurrency + ' workers.');
+  }
+  if (timeoutMs !== undefined && timeoutMs > resourceBudget.maxCheckTimeoutSeconds * 1000) {
+    throw new Error('--timeout exceeds this project\'s budget of ' + resourceBudget.maxCheckTimeoutSeconds + ' seconds.');
+  }
+  const effectiveTimeoutMs = timeoutMs || Math.min(120, resourceBudget.maxCheckTimeoutSeconds) * 1000;
   const plan = createVerificationPlan(projectRoot, { profile: flags.profile || configuredProfile });
   let selectedSteps = plan.steps;
   let selectedNames = null;
@@ -677,8 +704,12 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   if (unknownRetryBudgets.length) {
     throw new Error('--retry-budget references unknown check(s): ' + unknownRetryBudgets.join(', ') + '. Available: ' + [...knownSteps].join(', '));
   }
+  if (selectedSteps.length > resourceBudget.maxChecksPerRun) {
+    throw new Error('selected checks exceed this project\'s budget of ' + resourceBudget.maxChecksPerRun + ' checks per run.');
+  }
   selectedSteps = selectedSteps.map((step) => ({
     ...step,
+    timeoutMs: Math.min(step.timeoutMs || effectiveTimeoutMs, resourceBudget.maxCheckTimeoutSeconds * 1000),
     retryBudget: retryBudgets.has(step.name) ? retryBudgets.get(step.name) : retries,
   }));
   if (flags['dry-run']) {
@@ -689,7 +720,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
         name: step.name,
         command: step.command,
         args: step.args,
-        timeoutMs: timeoutMs || step.timeoutMs || 120_000,
+        timeoutMs: Math.min(effectiveTimeoutMs, resourceBudget.maxCheckTimeoutSeconds * 1000) || step.timeoutMs || 120_000,
         retryBudget: step.retryBudget,
       })),
       selectedChecks: selectedNames,
@@ -707,8 +738,8 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const started = Date.now();
   const onEvent = flags['stream-json'] ? (event) => io.stdout.write(JSON.stringify(event) + String.fromCharCode(10)) : undefined;
   const checks = await runVerificationPlanAsync(selectedSteps, projectRoot, {
-    capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs, retries,
-    concurrency, onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
+    capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs: effectiveTimeoutMs, retries,
+    concurrency, maxOutputBytes: resourceBudget.maxOutputBytes, onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
   });
   const cancelled = Boolean(signal?.aborted) || checks.some((check) => check.status === 'cancelled');
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
