@@ -22,11 +22,13 @@
     "check:website": "node scripts/check-website.js",
     "check:roadmap": "node scripts/check-roadmap.js",
     "check:release": "node scripts/check-release.js",
-    "check": "npm run lint && npm run check:docs && npm run check:website && npm run check:roadmap && npm run check:release && npm test",
+    "check": "npm run lint && npm run check:docs && npm run check:website && npm run check:roadmap && npm run check:release && npm run check:package-reproducible && npm test",
     "prepack": "npm run check",
     "check:docs": "node scripts/check-docs.js",
     "verify:artifacts": "node scripts/verify-release-artifacts.js",
-    "sign:artifacts": "node scripts/sign-release-artifacts.js"
+    "sign:artifacts": "node scripts/sign-release-artifacts.js",
+    "verify:provenance": "node scripts/verify-build-provenance.js",
+    "check:package-reproducible": "node scripts/check-reproducible-package.js"
   },
   "keywords": [
     "developer-tools",

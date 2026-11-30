@@ -27,16 +27,16 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0006 —** Signed release-tag verification
 - [x] **F0007 —** Annotated tag policy enforcement
 - [x] **F0008 —** Release-branch ancestry validation
-- [ ] **F0009 —** Version monotonicity checks
-- [ ] **F0010 —** Prerelease channel classification
-- [ ] **F0011 —** Stable versus prerelease policy
-- [ ] **F0012 —** Release notes completeness gate
+- [x] **F0009 —** Version monotonicity checks
+- [x] **F0010 —** Prerelease channel classification
+- [x] **F0011 —** Stable versus prerelease policy
+- [x] **F0012 —** Release notes completeness gate
 - [ ] **F0013 —** Changelog fragment aggregation
 - [ ] **F0014 —** Automated changelog generation
 - [ ] **F0015 —** Breaking-change declaration checks
 - [ ] **F0016 —** Package size regression budget
 - [ ] **F0017 —** Archive reproducibility comparison
-- [ ] **F0018 —** Artifact digest manifest format
+- [x] **F0018 —** Artifact digest manifest format
 - [x] **F0019 —** Detached checksum signature generation
 - [ ] **F0020 —** Build provenance statement validation
 - [ ] **F0021 —** SLSA provenance policy evaluation

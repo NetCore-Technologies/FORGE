@@ -33,6 +33,7 @@ jobs:
           node-version: 24
           cache: npm
       - name: Verify signed annotated release tag
+        id: verify-tag
         env:
           FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
@@ -84,10 +85,19 @@ jobs:
         uses: actions/attest-build-provenance@v3
         with:
           subject-path: 'dist/*'
+      - name: Verify provenance identity and SLSA predicate for every release subject
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/release-assets.yml
+        run: npm run verify:provenance -- dist
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:
           generate_release_notes: true
+          prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}
+          make_latest: ${{ steps.verify-tag.outputs.github_prerelease != 'true' }}
           fail_on_unmatched_files: true
           files: |
             dist/*.tgz

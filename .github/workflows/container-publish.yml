@@ -30,6 +30,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Verify signed annotated release tag
+        id: verify-tag
         if: github.ref_type == 'tag'
         env:
           FORGE_RELEASE_TAG: ${{ github.ref_name }}
@@ -59,6 +60,7 @@ jobs:
           tags: |
             type=ref,event=branch
             type=ref,event=tag
+            type=raw,value=${{ steps.verify-tag.outputs.container_tag }},enable=${{ github.ref_type == 'tag' }}
             type=sha,format=short,prefix=sha-
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Authenticate with GitHub Container Registry

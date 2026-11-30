@@ -24,3 +24,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Tag-based npm and GitHub Release publishing are disabled unless the explicit repository variable FORGE_RELEASE_ENABLED is set to true.
 - Package archive preflight rejects traversal paths, development-only files and common secret-file extensions.
 - Release workflows use scoped permissions, a protected npm environment and OIDC trusted publishing rather than a stored npm write token.
+
+- SLSA build provenance is independently verified for each signed release subject against its source tag and publishing workflow.
+
+- Package size regression budgets and independent byte-for-byte npm archive reproducibility checks.

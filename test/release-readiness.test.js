@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -45,7 +45,7 @@ function releaseNotes() {
 
 test('release preflight accepts matching package metadata and runtime files', () => {
   const report = inspectReleaseCandidate({
-    manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles() },
+    manifest: manifest(), lockfile: lockfile(), packlist: { files: packageFiles(), size: 12000, unpackedSize: 1300 },
     candidateVersion: '0.1.0', releaseTag: 'v0.1.0', changelog: releaseNotes(),
   });
   assert.equal(report.ok, true);
@@ -122,12 +122,27 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const unsignedArtifacts = releaseAssets.replace('npm run sign:artifacts -- dist', 'echo no artifact signatures');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unsignedArtifacts, containerPublish })
     .some((message) => message.includes('detached ASCII-armored signatures')));
+  const wrongNpmChannel = npmPublish.replace('steps.verify-tag.outputs.npm_tag', 'steps.other.outputs.npm_tag');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: wrongNpmChannel, releaseAssets, containerPublish })
+    .some((message) => message.includes('channel-specific dist-tag')));
+  const unclassifiedRelease = releaseAssets.replace("prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}", 'prerelease: false');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unclassifiedRelease, containerPublish })
+    .some((message) => message.includes('classify prereleases')));
+  const unclassifiedImage = containerPublish.replace('steps.verify-tag.outputs.container_tag', 'steps.other.outputs.container_tag');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish: unclassifiedImage })
+    .some((message) => message.includes('verified release channel')));
   const unguardedContainer = containerPublish.replace(
     "if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')",
     'if: always()',
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish: unguardedContainer })
     .some((message) => message.includes('Versioned container publishing must be disabled')));
+  const provenanceNotChecked = npmPublish.replace(
+    'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/npm-publish.yml',
+    'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/other.yml',
+  );
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: provenanceNotChecked, releaseAssets, containerPublish })
+    .some((message) => message.includes('exact workflow identity')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {
@@ -144,7 +159,7 @@ test('release candidate is blocked when versioned release notes are omitted', ()
   const report = inspectReleaseCandidate({
     manifest: manifest(),
     lockfile: lockfile(),
-    packlist: { files: packageFiles() },
+    packlist: { files: packageFiles(), size: 12000, unpackedSize: 1300 },
     changelog: '# Changelog\n\n## [0.2.0] - Unreleased\n\n### Added\n- Different version notes.\n',
   });
   assert.equal(report.ok, false);
@@ -161,3 +176,35 @@ test('APT repository candidate workflow is manual, read-only and artifact-only',
     .some((message) => message.includes('must not publish')));
 });
 
+
+test('package size budget accepts a measured pack below compressed, unpacked and per-file ceilings', () => {
+  const report = inspectPackageBudget({
+    size: 90_000,
+    unpackedSize: 12_000,
+    files: [{ path: 'bin/forge.js', size: 7000 }, { path: 'README.md', size: 5000 }],
+  });
+  assert.deepEqual(report, []);
+});
+
+test('package size budget rejects packed, unpacked and individual file regressions', () => {
+  const limits = { maxFiles: 3, maxPackedBytes: 1000, maxUnpackedBytes: 3000, maxFileBytes: 1500 };
+  const report = inspectPackageBudget({
+    size: 1001,
+    unpackedSize: 3001,
+    files: [{ path: 'bin/forge.js', size: 2000 }, { path: 'README.md', size: 1001 }],
+  }, limits);
+  assert.ok(report.some((message) => message.includes('packed size')));
+  assert.ok(report.some((message) => message.includes('unpacked size')));
+  assert.ok(report.some((message) => message.includes('per-file budget')));
+});
+
+test('package size budget rejects missing measurements, inconsistent totals and too many files', () => {
+  assert.ok(inspectPackageBudget({ files: packageFiles() }).some((message) => message.includes('valid packed package size')));
+  const report = inspectPackageBudget({
+    size: 1000,
+    unpackedSize: 999,
+    files: [{ path: 'one.js', size: 100 }, { path: 'two.js', size: 100 }, { path: 'three.js', size: 100 }],
+  }, { maxFiles: 2, maxPackedBytes: 2000, maxUnpackedBytes: 2000, maxFileBytes: 1000 });
+  assert.ok(report.some((message) => message.includes('exceeds 2')));
+  assert.ok(report.some((message) => message.includes('does not match the sum')));
+});

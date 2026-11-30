@@ -38,6 +38,7 @@ jobs:
       - name: Audit the locked dependency tree
         run: npm audit --audit-level=high
       - name: Verify optional signed annotated release tag
+        id: verify-tag
         if: ${{ env.FORGE_RELEASE_TAG != '' }}
         env:
           FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}

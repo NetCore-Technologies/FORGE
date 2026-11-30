@@ -50,7 +50,7 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 4. Obtain the required maintainer approvals, then set the repository variable `FORGE_RELEASE_ENABLED=true`.
 5. Create and push the exact matching tag, for example: `git tag v0.1.1 && git push origin v0.1.1`.
 6. Confirm **Build and publish GitHub release assets** and **Publish npm package** both pass.
-7. Check that the GitHub Release contains the tarball, SPDX SBOM and `SHA256SUMS`; verify npm provenance after publish.
+7. Confirm each publishing job verifies GitHub SLSA provenance for every archive, SBOM, checksum and detached signature, with the signer workflow and source tag pinned. Check the GitHub Release assets and verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
 ## Detached artifact signatures (.asc)
@@ -97,6 +97,8 @@ npm run sign:artifacts -- dist
 FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
 ```
 
+Release channels are derived from the tag itself and are emitted as verified workflow outputs. Stable tags (for example `v0.1.1`) publish to npm `latest`, receive the OCI `latest` alias and create a normal GitHub Release. `-alpha.N` and `-beta.N` tags use their matching npm and OCI channels; `-rc.N` uses `rc`; `-preview.N` uses npm `next` and OCI `preview`; `-nightly.N` and `-dev.N` use `nightly`; any other prerelease identifier uses `next`. Every prerelease creates a GitHub prerelease and is explicitly prevented from replacing the stable `latest` release. The channel policy is tested independently of GitHub Actions and the release preflight checks that all three publishing workflows consume its outputs.
+
 Version monotonicity follows Semantic Versioning precedence, including prerelease identifiers (for example, `0.1.0-rc.10` is later than `0.1.0-rc.2`, and final `0.1.0` is later than any `0.1.0-*` prerelease). Build metadata does not change precedence. The check considers tags merged into `main`, excludes the candidate tag itself, and fails closed if tag history cannot be read. Do not tag a version until the npm scope and trusted publisher match the workflow. Every publishing workflow pins `refs/remotes/origin/main` and uses `git merge-base --is-ancestor` before continuing. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
 
 ## PyPI
@@ -108,3 +110,18 @@ A future real Python SDK would need a maintained package, `pyproject.toml`, whee
 ## Versioning
 
 FORGE is pre-1.0. Use semantic versioning with `0.y.z`: increment `z` for compatible fixes and `y` for new functionality that may change the pre-1.0 API. Document breaking CLI, GUI or configuration changes in release notes.
+
+
+For a local or downloaded candidate bundle, `npm run verify:provenance -- dist .github/workflows/release-assets.yml` verifies each subject with GitHub CLI against its repository, SLSA v1 predicate, signer workflow and source tag. It requires `GH_TOKEN`, `GITHUB_REPOSITORY`, and `GITHUB_REF` (or equivalent local environment values) and does not publish.
+
+## Package size and reproducibility policy
+
+Every release candidate is checked against npm's measured archive metadata. The hard limits are 10 MiB compressed, 30 MiB unpacked, 5 MiB per file and 250 files. The checker validates `size`, `unpackedSize` and each file's byte count, and fails closed when npm omits measurements or the unpacked total is inconsistent. Any increase to these limits should be justified by a reviewed change to the release budget and changelog.
+
+The reproducibility gate runs `npm pack --ignore-scripts` twice into separate private temporary directories and compares the complete archive bytes and SHA-256 digests. The archive must be a regular non-symlink file under the 250 MiB safety ceiling. Temporary directories are removed even when packing or comparison fails. This runs as part of `npm run check`, including the non-publishing candidate workflow and both gated publishing jobs.
+
+Run the reproducibility check locally with:
+
+```bash
+npm run check:package-reproducible
+```

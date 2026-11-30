@@ -103,10 +103,62 @@ export function inspectPackageFiles(files) {
   return errors;
 }
 
+const PACKAGE_BUDGET = Object.freeze({
+  maxFiles: 250,
+  maxPackedBytes: 10 * 1024 * 1024,
+  maxUnpackedBytes: 30 * 1024 * 1024,
+  maxFileBytes: 5 * 1024 * 1024,
+});
+
+export function inspectPackageBudget(packlist, limits = PACKAGE_BUDGET) {
+  const errors = [];
+  if (!packlist || typeof packlist !== 'object' || !Array.isArray(packlist.files)) {
+    return ['Package budget cannot be evaluated without npm pack metadata and a files array.'];
+  }
+  const validLimit = (key) => Number.isSafeInteger(limits?.[key]) && limits[key] > 0;
+  for (const key of ['maxFiles', 'maxPackedBytes', 'maxUnpackedBytes', 'maxFileBytes']) {
+    if (!validLimit(key)) errors.push('Package budget limit ' + key + ' must be a positive safe integer.');
+  }
+  if (errors.length) return errors;
+  if (packlist.files.length > limits.maxFiles) {
+    errors.push('Package contains ' + packlist.files.length + ' files; budget is ' + limits.maxFiles + '.');
+  }
+  const measurements = [
+    ['size', limits.maxPackedBytes, 'packed'],
+    ['unpackedSize', limits.maxUnpackedBytes, 'unpacked'],
+  ];
+  for (const [key, maximum, label] of measurements) {
+    if (!Number.isSafeInteger(packlist[key]) || packlist[key] <= 0) {
+      errors.push('npm pack did not report a valid ' + label + ' package size.');
+    } else if (packlist[key] > maximum) {
+      errors.push('Package ' + label + ' size ' + packlist[key] + ' bytes exceeds the ' + maximum + '-byte budget.');
+    }
+  }
+  let measuredUnpacked = 0;
+  for (const file of packlist.files) {
+    if (!file || typeof file.path !== 'string' || !Number.isSafeInteger(file.size) || file.size < 0) {
+      errors.push('Package file entry must include a relative path and non-negative integer size.');
+      continue;
+    }
+    if (file.size > limits.maxFileBytes) {
+      errors.push('Package file ' + file.path + ' is ' + file.size + ' bytes; per-file budget is ' + limits.maxFileBytes + '.');
+    }
+    measuredUnpacked += file.size;
+    if (!Number.isSafeInteger(measuredUnpacked)) {
+      errors.push('Package file sizes exceed the safe integer range.');
+      break;
+    }
+  }
+  if (Number.isSafeInteger(packlist.unpackedSize) && measuredUnpacked !== packlist.unpackedSize) {
+    errors.push('npm unpackedSize does not match the sum of the package file sizes.');
+  }
+  return errors;
+}
+
 export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }) {
   const errors = [];
   const specifications = [
-    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish dist/*.tgz --access public --provenance' },
+    { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance' },
     { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
   ];
   for (const specification of specifications) {
@@ -150,6 +202,18 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!publishing.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
       errors.push(specification.name + ' must verify an annotated signed release tag before publishing.');
     }
+    if (!publishing.includes('id: verify-tag')) {
+      errors.push(specification.name + ' must expose verified release-channel outputs before publishing.');
+    }
+    if (specification.name === 'npm publishing'
+      && !publishing.includes('steps.verify-tag.outputs.npm_tag')) {
+      errors.push('npm publishing must use the verified channel-specific dist-tag.');
+    }
+    if (specification.name === 'GitHub Release creation'
+      && (!publishing.includes("steps.verify-tag.outputs.github_prerelease == 'true'")
+        || !publishing.includes("steps.verify-tag.outputs.github_prerelease != 'true'"))) {
+      errors.push('GitHub Release creation must classify prereleases and prevent them from becoming latest.');
+    }
     if (!publishing.includes('node scripts/sign-release-artifacts.js dist')
       && !publishing.includes('npm run sign:artifacts -- dist')) {
       errors.push(specification.name + ' must create detached ASCII-armored signatures for the release artifacts.');
@@ -160,6 +224,14 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     }
     if (!publishing.includes('FORGE_REQUIRE_ARTIFACT_SIGNATURES=true')) {
       errors.push(specification.name + ' must verify all detached artifact signatures before publishing.');
+    }
+    const expectedSignerWorkflow = specification.name === 'npm publishing'
+      ? 'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/npm-publish.yml'
+      : 'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/release-assets.yml';
+    if (!publishing.includes('attest-build-provenance@v3')
+      || !publishing.includes('verify:provenance -- dist')
+      || !publishing.includes(expectedSignerWorkflow)) {
+      errors.push(specification.name + ' must create and verify SLSA build provenance using its exact workflow identity before publishing.');
     }
     if (!publishing.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
       || !publishing.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
@@ -178,6 +250,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     const job = publishJob.slice(start, end === -1 ? publishJob.length : end).join('\n');
     if (!job.includes("if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')")) {
       errors.push('Versioned container publishing must be disabled unless the explicit release switch is true.');
+    }
+    if (!job.includes('id: verify-tag') || !job.includes('steps.verify-tag.outputs.container_tag')) {
+      errors.push('Container publishing must use the verified release channel for prerelease image aliases.');
     }
     if (!job.includes('fetch-depth: 0') || !job.includes('git fetch --tags origin')) {
       errors.push('Container publishing must fetch complete history and all tags for version precedence checks.');
@@ -227,6 +302,7 @@ export function inspectReleaseCandidate({ manifest, lockfile, packlist, changelo
   const errors = [
     ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),
     ...inspectPackageFiles(packlist?.files),
+    ...inspectPackageBudget(packlist),
     ...inspectReleaseNotes(changelog, manifest?.version),
   ];
   return { ok: errors.length === 0, errors };

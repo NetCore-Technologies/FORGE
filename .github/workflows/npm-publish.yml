@@ -24,6 +24,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: write
     env:
       FORGE_RELEASE_TAG: ${{ github.ref_name }}
     steps:
@@ -31,6 +32,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Verify signed annotated release tag
+        id: verify-tag
         env:
           FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
@@ -83,5 +85,16 @@ jobs:
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
           npm run sign:artifacts -- dist
           FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
+      - name: Generate GitHub build provenance for the exact npm archive
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: 'dist/*'
+      - name: Verify provenance identity and SLSA predicate for every npm subject
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/npm-publish.yml
+        run: npm run verify:provenance -- dist
       - name: Publish with npm trusted publishing and provenance
-        run: npm publish dist/*.tgz --access public --provenance
+        run: npm publish dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance
