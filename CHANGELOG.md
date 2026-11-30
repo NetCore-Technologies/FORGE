@@ -12,12 +12,14 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - Timestamped webhook signature validation, replay protection and bounded local execution evidence.
 - A 1,000-item roadmap with stable feature identifiers and an automated 20-domain integrity check.
 - Non-publishing release-candidate preflight with package inspection, SPDX SBOM generation, SHA-256 checksums and independent offline artifact-bundle verification.
+- GPG detached ASCII-armored signatures for package, SBOM and checksum artifacts, with a pinned-fingerprint verifier and ephemeral-key CI validation.
 
 ### Changed
 - The Control Center now previews selected checks and timeout settings and generates a matching CLI command without executing project scripts.
 - Verification results include correlation identifiers, check statuses, attempt counts and retry metadata.
 
 ### Security
+- Signed release tags are rejected unless their target commit is already merged into the stable `main` branch.
 - Tag-based npm and GitHub Release publishing are disabled unless the explicit repository variable FORGE_RELEASE_ENABLED is set to true.
 - Package archive preflight rejects traversal paths, development-only files and common secret-file extensions.
 - Release workflows use scoped permissions, a protected npm environment and OIDC trusted publishing rather than a stored npm write token.

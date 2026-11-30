@@ -89,6 +89,10 @@ test('release asset provenance requires a verified archive before attestation an
     < releaseAssets.indexOf('uses: actions/attest-build-provenance@v3'));
   assert.ok(releaseAssets.indexOf('uses: actions/attest-build-provenance@v3')
     < releaseAssets.indexOf('uses: softprops/action-gh-release@v3.0.4'));
+  assert.ok(releaseAssets.indexOf('npm run sign:artifacts -- dist')
+    > releaseAssets.indexOf('run: node scripts/verify-release-artifacts.js dist'));
+  assert.ok(releaseAssets.indexOf('FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist')
+    < releaseAssets.indexOf('uses: actions/attest-build-provenance@v3'));
 });
 
 test('tag-based publishing workflows are disabled unless the explicit release switch is true', () => {
@@ -103,9 +107,15 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets, containerPublish })
     .some((message) => message.includes('must be gated at job level')));
+  const missingBase = npmPublish.replace('FORGE_RELEASE_BASE_REF: refs/remotes/origin/main', 'FORGE_RELEASE_BASE_REF: refs/remotes/origin/development');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: missingBase, releaseAssets, containerPublish })
+    .some((message) => message.includes('must fetch main and pin it as the release ancestry base.')));
   const unsigned = npmPublish.replace('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets, containerPublish })
     .some((message) => message.includes('must verify an annotated signed release tag')));
+  const unsignedArtifacts = releaseAssets.replace('npm run sign:artifacts -- dist', 'echo no artifact signatures');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unsignedArtifacts, containerPublish })
+    .some((message) => message.includes('detached ASCII-armored signatures')));
   const unguardedContainer = containerPublish.replace(
     "if: github.ref == 'refs/heads/latest/development' || (github.ref_type == 'tag' && vars.FORGE_RELEASE_ENABLED == 'true')",
     'if: always()',

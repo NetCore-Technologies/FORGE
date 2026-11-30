@@ -33,22 +33,68 @@ test('release tag evidence rejects lightweight, unsigned, mismatched and unpinne
   assert.ok(inspectSignedTagEvidence({ ...base, objectType: 'tag', signerFingerprint: 'B'.repeat(40) }).errors.some((error) => /unexpected key/.test(error)));
 });
 
-test('tag verification executes git without a shell and pins the validated signer', () => {
+test('tag verification requires ancestry to the pinned stable base without invoking a shell', () => {
   const calls = [];
   const result = verifyReleaseTag({
     tagName: 'v0.1.0',
     packageVersion: '0.1.0',
     expectedFingerprint: fingerprint,
+    baseRef: 'refs/remotes/origin/main',
     cwd: '/repo',
     run: (command, args, options) => {
       calls.push({ command, args, options });
       if (args[0] === 'cat-file') return { status: 0, stdout: 'tag\n', stderr: '' };
-      return { status: 0, stdout: '', stderr: '[GNUPG:] VALIDSIG ' + fingerprint + ' 1234567890 0 4 0 1 10 00\n' };
+      if (args[0] === 'verify-tag') return { status: 0, stdout: '', stderr: '[GNUPG:] VALIDSIG ' + fingerprint + ' 1234567890 0 4 0 1 10 00\n' };
+      if (args[0] === 'rev-parse' && args[2] === 'refs/tags/v0.1.0^{commit}') return { status: 0, stdout: 'a'.repeat(40) + '\n', stderr: '' };
+      if (args[0] === 'rev-parse' && args[2] === 'refs/remotes/origin/main^{commit}') return { status: 0, stdout: 'b'.repeat(40) + '\n', stderr: '' };
+      if (args[0] === 'merge-base') return { status: 0, stdout: '', stderr: '' };
+      throw new Error('Unexpected git invocation: ' + args.join(' '));
     },
   });
   assert.equal(result.ok, true);
-  assert.deepEqual(calls.map((call) => call.args[0]), ['cat-file', 'verify-tag']);
+  assert.equal(result.ancestryVerified, true);
+  assert.equal(result.baseRef, 'refs/remotes/origin/main');
+  assert.deepEqual(calls.map((call) => call.args[0]), ['cat-file', 'verify-tag', 'rev-parse', 'rev-parse', 'merge-base']);
+  assert.deepEqual(calls.at(-1).args, ['merge-base', '--is-ancestor', 'a'.repeat(40), 'b'.repeat(40)]);
   assert.ok(calls.every((call) => call.command === 'git' && call.options.shell === false));
+});
+
+test('tag verifier rejects a correctly signed commit that is not merged into main', () => {
+  const calls = [];
+  const result = verifyReleaseTag({
+    tagName: 'v0.1.0',
+    packageVersion: '0.1.0',
+    expectedFingerprint: fingerprint,
+    baseRef: 'refs/remotes/origin/main',
+    run: (_command, args) => {
+      calls.push(args[0]);
+      if (args[0] === 'cat-file') return { status: 0, stdout: 'tag\n', stderr: '' };
+      if (args[0] === 'verify-tag') return { status: 0, stdout: '', stderr: '[GNUPG:] VALIDSIG ' + fingerprint + ' 1234567890 0 4 0 1 10 00\n' };
+      if (args[0] === 'rev-parse') return { status: 0, stdout: 'a'.repeat(40) + '\n', stderr: '' };
+      if (args[0] === 'merge-base') return { status: 1, stdout: '', stderr: '' };
+      throw new Error('Unexpected command');
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.ancestryVerified, false);
+  assert.ok(result.errors.some((error) => /ancestor of the stable release base/.test(error)));
+  assert.deepEqual(calls, ['cat-file', 'verify-tag', 'rev-parse', 'rev-parse', 'merge-base']);
+});
+
+test('tag verifier rejects unsafe stable base refs before invoking git', () => {
+  for (const baseRef of ['', '--upload-pack=evil', 'refs/remotes/origin/../attacker', 'refs/tags/v0.1.0']) {
+    let calls = 0;
+    const result = verifyReleaseTag({
+      tagName: 'v0.1.0',
+      packageVersion: '0.1.0',
+      expectedFingerprint: fingerprint,
+      baseRef,
+      run: () => { calls += 1; return { status: 0, stdout: 'tag' }; },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(calls, 0);
+    assert.ok(result.errors.some((error) => /stable release base|stable release base ref/.test(error)));
+  }
 });
 
 test('tag verifier rejects invalid tags before invoking git', () => {

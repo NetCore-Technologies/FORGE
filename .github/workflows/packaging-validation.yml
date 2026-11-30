@@ -37,6 +37,35 @@ jobs:
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
           echo "FORGE_APT_KEY_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
           echo "FORGE_APT_SIGNING_KEY_ID=$fingerprint" >> "$GITHUB_ENV"
+      - name: Install Forge dependencies for release artifact validation
+        run: npm ci
+      - name: Build npm archive, SPDX SBOM and checksum manifest
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release
+          npm pack --ignore-scripts --pack-destination dist/release
+          npm sbom --sbom-format spdx > dist/release/forge.spdx.json
+          (cd dist/release && sha256sum *.tgz *.spdx.json > SHA256SUMS && sha256sum --check SHA256SUMS)
+          node scripts/verify-release-artifacts.js dist/release
+      - name: Sign release artifacts with the ephemeral CI-only key
+        env:
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ env.FORGE_APT_KEY_FINGERPRINT }}
+        run: |
+          set -euo pipefail
+          npm run sign:artifacts -- dist/release
+          FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist/release
+      - name: Prove detached signature verification rejects tampering
+        run: |
+          set -euo pipefail
+          signature="$(find dist/release -maxdepth 1 -name '*.tgz.asc' -print -quit)"
+          cp "$signature" "$RUNNER_TEMP/forge-good-signature.asc"
+          printf 'tampered-signature' > "$signature"
+          if FORGE_RELEASE_SIGNING_FINGERPRINT="$FORGE_APT_KEY_FINGERPRINT" FORGE_REQUIRE_ARTIFACT_SIGNATURES=true node scripts/verify-release-artifacts.js dist/release; then
+            echo "::error::Artifact verifier accepted a tampered detached signature." >&2
+            exit 1
+          fi
+          cp "$RUNNER_TEMP/forge-good-signature.asc" "$signature"
+          FORGE_RELEASE_SIGNING_FINGERPRINT="$FORGE_APT_KEY_FINGERPRINT" FORGE_REQUIRE_ARTIFACT_SIGNATURES=true node scripts/verify-release-artifacts.js dist/release
       - name: Build signed APT metadata and verify signatures
         run: |
           set -euo pipefail
@@ -84,6 +113,7 @@ jobs:
           path: |
             dist/forge_*.deb
             dist/apt/**
+            dist/release/**
           if-no-files-found: error
           retention-days: 7
 

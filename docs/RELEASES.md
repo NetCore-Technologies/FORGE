@@ -46,14 +46,58 @@ npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. See [npm's
 
 1. Run the non-publishing release-candidate preflight and inspect its archive, SBOM and checksums.
 2. Update `version` in `package.json` and `package-lock.json`, and add a matching `## [VERSION]` entry to `CHANGELOG.md` with at least two populated sections and three substantive bullets. Run `npm ci`, `npm run check` and `npm pack --ignore-scripts --dry-run`.
-3. Commit the version change and merge it to the approved release branch.
+3. Commit the version change and merge it into `main`. Release-tag verification fetches `refs/remotes/origin/main` and rejects a signed tag unless its target commit is already an ancestor of that stable branch.
 4. Obtain the required maintainer approvals, then set the repository variable `FORGE_RELEASE_ENABLED=true`.
 5. Create and push the exact matching tag, for example: `git tag v0.1.1 && git push origin v0.1.1`.
 6. Confirm **Build and publish GitHub release assets** and **Publish npm package** both pass.
 7. Check that the GitHub Release contains the tarball, SPDX SBOM and `SHA256SUMS`; verify npm provenance after publish.
 8. Disable the release switch again after the approved release window if continuous release automation is not intended.
 
-Do not tag a version until the npm scope and trusted publisher match the workflow. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
+## Detached artifact signatures (.asc)
+
+Every formal npm and GitHub Release job signs the exact package archive, SPDX SBOM and `SHA256SUMS` file with GPG detached, ASCII-armored signatures:
+
+- `<package-archive>.tgz.asc`
+- `forge.spdx.json.asc`
+- `SHA256SUMS.asc`
+
+The release workflow imports the private key only into an isolated, runner-local `GNUPGHOME`, creates the three signatures and immediately verifies each one against the configured full fingerprint. A mismatch, missing signature, partial signature set, tampered artifact or unavailable key fails the job before publication. GitHub Release assets include all three `.asc` files. The npm job publishes the exact already-signed tarball rather than rebuilding a second archive.
+
+No permanent signing key is generated or committed by this repository. CI validates this path with a short-lived throwaway key that is never used for a real release.
+
+### Configure your release key later
+
+Create a dedicated GPG signing key on a trusted machine. Keep its private key offline and protect it with a strong passphrase. Export the public and private material locally:
+
+```bash
+gpg --armor --export YOUR_FULL_FINGERPRINT > forge-release-public.asc
+gpg --armor --export-secret-keys YOUR_FULL_FINGERPRINT > forge-release-private.asc
+```
+
+Add these GitHub repository settings before enabling formal publishing:
+
+| Setting | Type | Value |
+|---|---|---|
+| `FORGE_RELEASE_SIGNING_PUBLIC_KEY` | Repository variable | Contents of `forge-release-public.asc` |
+| `FORGE_RELEASE_SIGNING_FINGERPRINT` | Repository variable | Full 40- or 64-character primary fingerprint |
+| `FORGE_RELEASE_SIGNING_PRIVATE_KEY` | Repository secret | Contents of `forge-release-private.asc` |
+| `FORGE_RELEASE_SIGNING_PASSPHRASE` | Repository secret | Passphrase protecting the private key |
+| `FORGE_RELEASE_ENABLED` | Repository variable | Keep unset or `false` until you explicitly approve a release |
+
+Never commit `forge-release-private.asc`, paste it into an issue, or expose it in a workflow log. The public key can be published with release documentation after its fingerprint has been independently confirmed. The workflow does not create or sign a release until the normal release switch and protected release environment are approved.
+
+Local maintainers can validate an already-built bundle with:
+
+```bash
+export FORGE_RELEASE_SIGNING_FINGERPRINT=YOUR_FULL_FINGERPRINT
+export FORGE_RELEASE_SIGNING_PASSPHRASE='your key passphrase'
+gpg --batch --import forge-release-private.asc
+gpg --batch --import forge-release-public.asc
+npm run sign:artifacts -- dist
+FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
+```
+
+Do not tag a version until the npm scope and trusted publisher match the workflow. Every publishing workflow pins `refs/remotes/origin/main` and uses `git merge-base --is-ancestor` before continuing. GitHub Release assets receive a GitHub build-provenance attestation only after the independent archive/SBOM/checksum verifier passes. The job requests OIDC and artifact-attestation permissions only within the gated release job. GitHub Release assets are created independently of npm authentication; fix an npm publish failure before announcing registry availability.
 
 ## PyPI
 
