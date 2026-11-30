@@ -19,7 +19,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { startGui } from './gui.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
-import { createVerificationPlan, runVerificationPlan } from './verify.js';
+import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
 import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 
@@ -190,7 +190,7 @@ function xmlEscape(value) {
 function renderJUnitReport(checks, profile, startedAt) {
   const failures = checks.filter((check) => check.status === 'failed').length;
   const errors = checks.filter((check) => check.status === 'error').length;
-  const skipped = checks.filter((check) => check.status === 'skipped').length;
+  const skipped = checks.filter((check) => check.status === 'skipped' || check.status === 'cancelled').length;
   const duration = checks.reduce((total, check) => total + check.durationMs, 0) / 1000;
   const cases = checks.map((check) => {
     const identity = 'classname="' + xmlEscape(check.name.split(':')[0]) + '" name="' + xmlEscape(check.name)
@@ -199,7 +199,7 @@ function renderJUnitReport(checks, profile, startedAt) {
       + xmlEscape(check.exitCode) + '" type="verification-failure">Verification check failed.</failure></testcase>';
     if (check.status === 'error') return '  <testcase ' + identity + '><error message="'
       + xmlEscape(check.error || 'process error') + '" type="verification-error">The verification process could not complete.</error></testcase>';
-    if (check.status === 'skipped') return '  <testcase ' + identity + '><skipped/></testcase>';
+    if (check.status === 'skipped' || check.status === 'cancelled') return '  <testcase ' + identity + '><skipped message="' + xmlEscape(check.error || check.status) + '"/></testcase>';
     return '  <testcase ' + identity + '/>';
   }).join('\n');
   return [
@@ -471,7 +471,7 @@ function runInit(projectRoot, flags, io) {
   return 0;
 }
 
-function runVerify(projectRoot, flags, io, env = process.env) {
+async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   let timeoutMs;
   let retries = 0;
   if (flags.retries !== undefined) {
@@ -594,14 +594,15 @@ function runVerify(projectRoot, flags, io, env = process.env) {
   const correlationId = randomUUID();
   const started = Date.now();
   const onEvent = flags['stream-json'] ? (event) => io.stdout.write(JSON.stringify(event) + String.fromCharCode(10)) : undefined;
-  const checks = runVerificationPlan(selectedSteps, projectRoot, {
+  const checks = await runVerificationPlanAsync(selectedSteps, projectRoot, {
     capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs, retries,
-    onEvent, correlationId,
+    onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
   });
+  const cancelled = Boolean(signal?.aborted) || checks.some((check) => check.status === 'cancelled');
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
   const result = {
     command: 'verify', project: projectRoot, profile: plan.profile, correlationId,
-    status: passed ? 'passed' : 'failed', durationMs: Date.now() - started,
+    status: cancelled ? 'cancelled' : passed ? 'passed' : 'failed', durationMs: Date.now() - started,
     selectedChecks: selectedNames,
     selectionMode,
     checks: checks.map(({ output, ...check }) => check),
@@ -627,6 +628,10 @@ function runVerify(projectRoot, flags, io, env = process.env) {
       + checks.filter((check) => check.status === 'passed').length + '/' + checks.length
       + ' checks passed (' + plan.profile + ')\n');
     if (result.junitReport) io.stdout.write('JUnit report written to ' + result.junitReport + '\n');
+  }
+  if (cancelled) {
+    const requestedCode = signal?.reason && Number.isInteger(signal.reason.exitCode) ? signal.reason.exitCode : 130;
+    return requestedCode;
   }
   return passed ? 0 : 1;
 }
@@ -1055,7 +1060,38 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
     if (command === 'config') return runConfig(projectRoot, positionals, flags, io);
-    if (command === 'verify') return runVerify(projectRoot, flags, io, overrides.env || process.env);
+    if (command === 'verify') {
+      const controller = new globalThis.AbortController();
+      const interrupt = () => {
+        const reason = new Error('Verification interrupted by SIGINT.');
+        reason.exitCode = 130;
+        controller.abort(reason);
+      };
+      const terminate = () => {
+        const reason = new Error('Verification interrupted by SIGTERM.');
+        reason.exitCode = 143;
+        controller.abort(reason);
+      };
+      const externalSignal = overrides.signal;
+      const forwardExternalAbort = () => controller.abort(externalSignal.reason);
+      if (externalSignal !== undefined) {
+        if (!externalSignal || typeof externalSignal.aborted !== 'boolean'
+          || typeof externalSignal.addEventListener !== 'function') {
+          throw new TypeError('signal must be an AbortSignal');
+        }
+        if (externalSignal.aborted) controller.abort(externalSignal.reason);
+        else externalSignal.addEventListener('abort', forwardExternalAbort, { once: true });
+      }
+      process.once('SIGINT', interrupt);
+      process.once('SIGTERM', terminate);
+      try {
+        return await runVerify(projectRoot, flags, io, overrides.env || process.env, controller.signal);
+      } finally {
+        process.removeListener('SIGINT', interrupt);
+        process.removeListener('SIGTERM', terminate);
+        externalSignal?.removeEventListener('abort', forwardExternalAbort);
+      }
+    }
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') {
       await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
