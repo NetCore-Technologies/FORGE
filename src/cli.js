@@ -38,7 +38,8 @@ Core commands:
   config show                  Display local FORGE configuration
   config set KEY VALUE         Update a validated configuration setting
   config migrate [--json]      Upgrade local configuration schema
-  inspect [directory] [--json] Audit repository readiness without running project code
+  inspect [directory] [--deep] [--json]
+                               Audit repository readiness and security posture
   gui [directory] [--port N]   Start the read-only local Control Center
   verify [directory] [--profile quick|standard|release] [--json]
                                Run language-aware project quality checks
@@ -537,6 +538,94 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
 }
 
 
+function readBoundedText(file, maxBytes = 1024 * 1024) {
+  let descriptor;
+  try {
+    descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+    const info = fstatSync(descriptor);
+    if (!info.isFile() || info.size > maxBytes) return null;
+    return readFileSync(descriptor, 'utf8');
+  } catch {
+    return null;
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor);
+  }
+}
+
+function runDeepInspect(projectRoot, add) {
+  const workflowDirectory = path.join(projectRoot, '.github', 'workflows');
+  let workflowNames = [];
+  try {
+    workflowNames = readdirSync(workflowDirectory)
+      .filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
+      .sort();
+  } catch { /* A missing workflow directory is already reported by the basic inspection. */ }
+  const workflows = workflowNames.map((name) => ({
+    name,
+    content: readBoundedText(path.join(workflowDirectory, name)),
+  })).filter((workflow) => workflow.content !== null);
+  if (workflows.length) {
+    const missingPermissions = workflows.filter((workflow) => !/^\s*permissions\s*:/m.test(workflow.content));
+    const broadPermissions = workflows.filter((workflow) => /permissions\s*:\s*write-all/i.test(workflow.content));
+    add('Workflow least-privilege permissions',
+      !missingPermissions.length && !broadPermissions.length ? 'pass' : 'warn',
+      missingPermissions.length || broadPermissions.length
+        ? `${missingPermissions.length} workflow(s) lack an explicit permissions block; ${broadPermissions.length} use write-all`
+        : 'Every workflow declares explicit permissions without write-all',
+      '.github/workflows');
+    const actionRefs = workflows.flatMap((workflow) => {
+      const refs = [];
+      const matcher = /^\s*uses:\s*([^\s]+)@([^\s#]+)/gm;
+      let match;
+      while ((match = matcher.exec(workflow.content)) !== null) {
+        if (!match[1].startsWith('./')) refs.push({ action: match[1], version: match[2], workflow: workflow.name });
+      }
+      return refs;
+    });
+    const mutableRefs = actionRefs.filter((reference) => !/^[a-f0-9]{40}$/i.test(reference.version));
+    add('Immutable GitHub Action references',
+      actionRefs.length && !mutableRefs.length ? 'pass' : 'warn',
+      actionRefs.length
+        ? `${actionRefs.length - mutableRefs.length}/${actionRefs.length} action reference(s) use a full commit SHA; version tags are mutable`
+        : 'No external action references found',
+      '.github/workflows');
+    const ci = workflows.find((workflow) => workflow.name === 'ci.yml' || workflow.name === 'ci.yaml');
+    add('Browser end-to-end coverage',
+      ci && /playwright/i.test(ci.content) ? 'pass' : 'warn',
+      ci && /playwright/i.test(ci.content) ? 'CI runs a Playwright browser suite' : 'No Playwright browser suite found in the CI workflow',
+      '.github/workflows');
+    add('Python adapter integration',
+      existsSync(path.join(projectRoot, 'e2e', 'python_adapter_test.py')) ? 'pass' : 'warn',
+      existsSync(path.join(projectRoot, 'e2e', 'python_adapter_test.py')) ? 'Python adapter integration is present' : 'No Python adapter integration test found',
+      'e2e/python_adapter_test.py');
+  } else {
+    add('Deep workflow analysis', 'warn', 'No readable GitHub Actions workflow files found', '.github/workflows');
+  }
+
+  const dockerfile = readBoundedText(path.join(projectRoot, 'Dockerfile'));
+  if (dockerfile !== null) {
+    const nonRoot = /^\s*USER\s+(?!root(?:\s|$)|0(?:\s|$))[^\r\n]+/mi.test(dockerfile);
+    add('Container non-root execution', nonRoot ? 'pass' : 'warn',
+      nonRoot ? 'Dockerfile declares a non-root runtime user' : 'Dockerfile does not declare a non-root runtime user',
+      'Dockerfile');
+    const ignore = readBoundedText(path.join(projectRoot, '.dockerignore')) || '';
+    const excludesSecrets = /^\.env(?:\.|$)/m.test(ignore);
+    const excludesGit = /^\.git$/m.test(ignore);
+    add('Container build context hygiene',
+      excludesSecrets && excludesGit ? 'pass' : 'warn',
+      excludesSecrets && excludesGit ? '.dockerignore excludes environment files and Git metadata' : 'Add .env and .git exclusions to .dockerignore',
+      '.dockerignore');
+  } else {
+    add('Container runtime posture', 'warn', 'No Dockerfile found; container checks were not applicable', 'Dockerfile');
+  }
+
+  const dependabot = readBoundedText(path.join(projectRoot, '.github', 'dependabot.yml'))
+    || readBoundedText(path.join(projectRoot, '.github', 'dependabot.yaml'));
+  add('Automated dependency updates', dependabot ? 'pass' : 'warn',
+    dependabot ? 'Dependabot configuration is present' : 'No Dependabot configuration found',
+    '.github/dependabot.yml');
+}
+
 function runInspect(projectRoot, flags, io) {
   const checks = [];
   const add = (name, status, detail, targetPath) => checks.push({ name, status, detail, ...(targetPath ? { path: targetPath } : {}) });
@@ -612,6 +701,8 @@ function runInspect(projectRoot, flags, io) {
       checkPath(`Website page: ${page}`, path.join('Website', page));
     }
   }
+
+  if (flags.deep) runDeepInspect(projectRoot, add);
 
   const git = spawnSync('git', ['rev-parse', '--show-toplevel'], {
     cwd: projectRoot, encoding: 'utf8', stdio: 'pipe',
