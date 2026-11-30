@@ -189,6 +189,10 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (specification.name === 'GitHub Release creation' && !publishing.includes('dist/*.asc')) {
       errors.push('GitHub Release assets must include the detached .asc signature files.');
     }
+    if (specification.name === 'GitHub Release creation'
+      && !publishing.includes('node scripts/pin-release-installers.js release-assets "$FORGE_RELEASE_TAG"')) {
+      errors.push('GitHub Release installers must default to the exact verified release tag.');
+    }
     if (!publishing.includes(specification.publishLine)) {
       errors.push(specification.name + ' job is missing its expected publishing action.');
     }

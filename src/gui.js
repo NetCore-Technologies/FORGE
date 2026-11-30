@@ -1,10 +1,12 @@
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { createVerificationPlan } from './verify.js';
+import { createVerificationPlan, runVerificationPlanAsync } from './verify.js';
+import { appendEvidence } from './evidence.js';
 import { createDefaultPolicy, evaluateToolPolicy, normalizePolicy } from './policy.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'gui');
@@ -227,24 +229,234 @@ function send(response, method, code, type, payload) {
   else response.end(payload);
 }
 
+function requestError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+async function readJsonRequest(request) {
+  const contentType = String(request.headers['content-type'] || '');
+  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+    throw requestError(415, 'Content-Type must be application/json.');
+  }
+  const declaredLength = Number(request.headers['content-length'] || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 4096) {
+    throw requestError(413, 'Verification request exceeds the 4 KiB limit.');
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > 4096) throw requestError(413, 'Verification request exceeds the 4 KiB limit.');
+    chunks.push(chunk);
+  }
+  if (!size) throw requestError(400, 'A JSON verification request is required.');
+  try {
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error('request body must be a JSON object');
+    }
+    return value;
+  } catch (cause) {
+    if (cause.statusCode) throw cause;
+    throw requestError(400, 'Invalid JSON verification request: ' + cause.message);
+  }
+}
+
+function createGuiPlan(projectRoot, options = {}) {
+  const profile = options.profile === undefined ? 'standard' : options.profile;
+  const timeoutSeconds = options.timeoutSeconds === undefined ? 120 : options.timeoutSeconds;
+  const retries = options.retries === undefined ? 0 : options.retries;
+  if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
+    throw new Error('timeoutSeconds must be an integer between 1 and 1800');
+  }
+  if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
+    throw new Error('retries must be an integer between 0 and 3');
+  }
+  const plan = createVerificationPlan(projectRoot, { profile });
+  let steps = plan.steps;
+  let selectedChecks = null;
+  if (options.only !== undefined && options.only !== null) {
+    if (typeof options.only !== 'string' || !options.only.trim() || options.only.length > 2048) {
+      throw new Error('only must be a non-empty comma-separated check list under 2 KiB');
+    }
+    selectedChecks = [...new Set(options.only.split(',').map((name) => name.trim()))];
+    if (selectedChecks.some((name) => !name)) throw new Error('selected checks contain an empty name');
+    if (selectedChecks.length > 100) throw new Error('no more than 100 checks can be selected');
+    const available = new Set(plan.steps.map((step) => step.name));
+    const unknown = selectedChecks.filter((name) => !available.has(name));
+    if (unknown.length) {
+      throw new Error('unknown check(s): ' + unknown.join(', ') + '. Available: ' + [...available].join(', '));
+    }
+    const selected = new Set(selectedChecks);
+    steps = plan.steps.filter((step) => selected.has(step.name));
+  }
+  const executeArgs = ['forge', 'verify', '.', '--profile', profile];
+  if (timeoutSeconds !== 120) executeArgs.push('--timeout', String(timeoutSeconds));
+  if (retries > 0) executeArgs.push('--retries', String(retries));
+  if (selectedChecks) executeArgs.push('--only', selectedChecks.join(','));
+  const payload = {
+    project: projectRoot,
+    profile: plan.profile,
+    dryRun: true,
+    timeoutSeconds,
+    timeoutMs: timeoutSeconds * 1000,
+    retries,
+    selectedChecks,
+    selectionMode: selectedChecks ? 'manual' : null,
+    executeCommand: executeArgs.join(' '),
+    checks: steps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({
+      adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000, retryBudget: retries,
+    })),
+  };
+  return { plan: payload, steps, profile, timeoutMs: timeoutSeconds * 1000, retries };
+}
+
+function publicRun(run) {
+  const checks = run.checks.map((check) => ({
+    name: check.name,
+    status: check.status,
+    durationMs: check.durationMs || 0,
+    attempts: check.attempts || 0,
+    retryCount: check.retryCount || 0,
+    exitCode: check.exitCode ?? null,
+    errorCode: check.errorCode || null,
+    ...(check.error ? { error: check.error } : {}),
+  }));
+  const completed = checks.filter((check) => ['passed', 'failed', 'error', 'cancelled', 'skipped'].includes(check.status)).length;
+  return {
+    id: run.id,
+    status: run.status,
+    profile: run.profile,
+    startedAt: run.startedAt,
+    completedAt: run.completedAt,
+    correlationId: run.id,
+    total: checks.length,
+    completed,
+    passed: checks.filter((check) => check.status === 'passed').length,
+    failed: checks.filter((check) => check.status === 'failed').length,
+    errors: checks.filter((check) => check.status === 'error').length,
+    activeCheck: run.activeCheck,
+    checks,
+    evidenceSaved: run.evidenceSaved,
+    ...(run.evidenceWarning ? { evidenceWarning: run.evidenceWarning } : {}),
+  };
+}
+
+const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
+
 export function createGuiServer(projectRoot) {
   const root = path.resolve(projectRoot || process.cwd());
-  return createServer((request, response) => {
+  const runs = new Map();
+
+  const trimRunHistory = () => {
+    if (runs.size <= 20) return;
+    for (const [id, run] of runs) {
+      if (runs.size <= 20) break;
+      if (!ACTIVE_RUN_STATUSES.has(run.status)) runs.delete(id);
+    }
+  };
+
+  const executeRun = async (run) => {
+    run.status = 'running';
+    run.startedAt = new Date().toISOString();
+    try {
+      const results = await runVerificationPlanAsync(run.steps, root, {
+        capture: false,
+        timeoutMs: run.timeoutMs,
+        retries: run.retries,
+        signal: run.controller.signal,
+        correlationId: run.id,
+        onEvent: (event) => {
+          const check = run.checks.find((item) => item.name === event.name);
+          if (!check) return;
+          if (event.type === 'verification.check.started') {
+            check.status = 'running';
+            run.activeCheck = event.name;
+          } else if (event.type === 'verification.check.retrying') {
+            check.status = 'running';
+            check.retryCount = event.attempt;
+          } else if (event.type === 'verification.check.completed'
+            || event.type === 'verification.check.cancelled'
+            || event.type === 'verification.check.skipped') {
+            check.status = event.status || (event.type.endsWith('.skipped') ? 'skipped' : 'cancelled');
+            check.durationMs = event.durationMs || 0;
+            check.attempts = event.attempts || check.attempts || 0;
+            check.retryCount = event.retryCount || check.retryCount || 0;
+            check.exitCode = event.exitCode ?? null;
+            check.errorCode = event.errorCode || null;
+          }
+        },
+      });
+      run.checks = results.map((result) => ({
+        name: result.name,
+        status: result.status,
+        durationMs: result.durationMs,
+        attempts: result.attempts,
+        retryCount: result.retryCount,
+        exitCode: result.exitCode,
+        errorCode: result.errorCode || null,
+        error: result.error,
+      }));
+      if (results.some((result) => result.status === 'cancelled')) run.status = 'cancelled';
+      else if (results.some((result) => result.status === 'failed' || result.status === 'error')) run.status = 'failed';
+      else run.status = 'passed';
+    } catch (cause) {
+      run.status = run.controller.signal.aborted ? 'cancelled' : 'error';
+      run.error = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      run.activeCheck = null;
+      run.completedAt = new Date().toISOString();
+      try {
+        appendEvidence(root, {
+          id: randomUUID(),
+          timestamp: run.completedAt,
+          platform: os.platform(),
+          node: process.versions.node,
+          correlationId: run.id,
+          type: 'verification',
+          status: run.status,
+          profile: run.profile,
+          source: 'control-center',
+          checks: run.checks.map((check) => ({
+            name: check.name,
+            status: check.status,
+            durationMs: check.durationMs || 0,
+            attempts: check.attempts || 0,
+          })),
+        });
+        run.evidenceSaved = true;
+      } catch (cause) {
+        run.evidenceSaved = false;
+        run.evidenceWarning = cause instanceof Error ? cause.message : String(cause);
+      }
+    }
+  };
+
+  return createServer(async (request, response) => {
     const method = request.method || 'GET';
-    if (method !== 'GET' && method !== 'HEAD') {
-      response.setHeader('Allow', 'GET, HEAD');
+    if (!['GET', 'HEAD', 'POST'].includes(method)) {
+      response.setHeader('Allow', 'GET, HEAD, POST');
       send(response, method, 405, 'text/plain; charset=utf-8', 'Method not allowed');
       return;
     }
     const expectedHost = '127.0.0.1:' + request.socket.localPort;
+    const expectedOrigin = 'http://' + expectedHost;
     if (String(request.headers.host || '').toLowerCase() !== expectedHost) {
       send(response, method, 421, 'text/plain; charset=utf-8', 'Use the local FORGE address printed in the terminal.');
+      return;
+    }
+    if (method === 'POST' && request.headers.origin !== expectedOrigin) {
+      send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
+        error: 'A same-origin browser request is required for local verification actions.',
+      }));
       return;
     }
     if (request.headers.origin) {
       try {
         const origin = new URL(request.headers.origin);
-        if (origin.hostname !== '127.0.0.1' || origin.port !== String(request.socket.localPort)) {
+        if (origin.origin !== expectedOrigin) {
           send(response, method, 403, 'text/plain; charset=utf-8', 'Cross-origin requests are not allowed.');
           return;
         }
@@ -252,6 +464,13 @@ export function createGuiServer(projectRoot) {
         send(response, method, 403, 'text/plain; charset=utf-8', 'Invalid request origin.');
         return;
       }
+    }
+    if (method === 'POST' && request.headers['sec-fetch-site']
+      && request.headers['sec-fetch-site'] !== 'same-origin') {
+      send(response, method, 403, 'application/json; charset=utf-8', JSON.stringify({
+        error: 'Cross-site verification requests are not allowed.',
+      }));
+      return;
     }
     let requestUrl;
     try {
@@ -287,57 +506,102 @@ export function createGuiServer(projectRoot) {
       send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(getGuiOverview(root)));
       return;
     }
-    if (pathname === '/api/plan') {
+    if (pathname === '/api/plan' && (method === 'GET' || method === 'HEAD')) {
       try {
-        const profile = requestUrl.searchParams.get('profile') || 'standard';
         const timeoutText = requestUrl.searchParams.get('timeout') || '120';
-        if (!/^[0-9]+$/.test(timeoutText) || Number(timeoutText) < 1 || Number(timeoutText) > 1800) {
-          throw new Error('timeout must be an integer between 1 and 1800 seconds');
-        }
-        const timeoutSeconds = Number(timeoutText);
         const retriesText = requestUrl.searchParams.get('retries') || '0';
-        if (!/^[0-9]+$/.test(retriesText) || Number(retriesText) > 3) {
-          throw new Error('retries must be an integer between 0 and 3');
+        if (!/^[0-9]+$/.test(timeoutText) || !/^[0-9]+$/.test(retriesText)) {
+          throw new Error('timeout and retries must be whole numbers');
         }
-        const retries = Number(retriesText);
-        const plan = createVerificationPlan(root, { profile });
-        let steps = plan.steps;
-        let selectedChecks = null;
-        const onlyText = requestUrl.searchParams.get('only');
-        if (onlyText !== null) {
-          if (!onlyText.trim()) throw new Error('selected checks must not be empty');
-          selectedChecks = [...new Set(onlyText.split(',').map((name) => name.trim()))];
-          if (selectedChecks.some((name) => !name)) throw new Error('selected checks contain an empty name');
-          const available = new Set(plan.steps.map((step) => step.name));
-          const unknown = selectedChecks.filter((name) => !available.has(name));
-          if (unknown.length) throw new Error('unknown check(s): ' + unknown.join(', ') + '. Available: ' + [...available].join(', '));
-          const selected = new Set(selectedChecks);
-          steps = plan.steps.filter((step) => selected.has(step.name));
-        }
-        const executeArgs = ['forge', 'verify', '.', '--profile', profile];
-        if (timeoutSeconds !== 120) executeArgs.push('--timeout', String(timeoutSeconds));
-        if (retries > 0) executeArgs.push('--retries', String(retries));
-        if (selectedChecks) executeArgs.push('--only', selectedChecks.join(','));
-        const payload = {
-          project: root,
-          profile: plan.profile,
-          dryRun: true,
-          timeoutSeconds,
-          timeoutMs: timeoutSeconds * 1000,
-          retries,
-          selectedChecks,
-          selectionMode: selectedChecks ? 'manual' : null,
-          executeCommand: executeArgs.join(' '),
-          checks: steps.map(({ adapter, name, command, args, timeoutMs: stepTimeout }) => ({
-            adapter, name, command, args, timeoutMs: timeoutSeconds * 1000 || stepTimeout || 120000, retryBudget: retries,
-          })),
-        };
-        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(payload));
+        const result = createGuiPlan(root, {
+          profile: requestUrl.searchParams.get('profile') || 'standard',
+          timeoutSeconds: Number(timeoutText),
+          retries: Number(retriesText),
+          only: requestUrl.searchParams.has('only') ? requestUrl.searchParams.get('only') : null,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result.plan));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : String(cause),
         }));
       }
+      return;
+    }
+    if (pathname === '/api/verification-runs' && (method === 'GET' || method === 'HEAD')) {
+      const latest = [...runs.values()]
+        .sort((left, right) => String(right.startedAt || '').localeCompare(String(left.startedAt || '')))
+        .slice(0, 10)
+        .map(publicRun);
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ runs: latest }));
+      return;
+    }
+    if (pathname === '/api/verification-runs' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request);
+        const allowed = new Set(['profile', 'timeoutSeconds', 'retries', 'only']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported verification option(s): ' + unexpected.join(', '));
+        const configured = createGuiPlan(root, body);
+        const active = [...runs.values()].find((run) => ACTIVE_RUN_STATUSES.has(run.status));
+        if (active) throw requestError(409, 'A verification run is already active (' + active.id + ').');
+        const id = randomUUID();
+        const run = {
+          id,
+          status: 'queued',
+          profile: configured.profile,
+          timeoutMs: configured.timeoutMs,
+          retries: configured.retries,
+          steps: configured.steps,
+          controller: new AbortController(),
+          checks: configured.steps.map((step) => ({
+            name: step.name, status: 'queued', durationMs: 0, attempts: 0, retryCount: 0,
+          })),
+          activeCheck: null,
+          startedAt: null,
+          completedAt: null,
+          evidenceSaved: false,
+        };
+        runs.set(id, run);
+        trimRunHistory();
+        send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+        queueMicrotask(() => { void executeRun(run); });
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    const cancelMatch = pathname.match(/^\\/api\\/verification-runs\\/([0-9a-f-]{36})\\/cancel$/i);
+    if (cancelMatch && method === 'POST') {
+      request.resume();
+      const run = runs.get(cancelMatch[1]);
+      if (!run) {
+        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'Verification run not found.' }));
+        return;
+      }
+      if (!ACTIVE_RUN_STATUSES.has(run.status)) {
+        send(response, method, 409, 'application/json; charset=utf-8', JSON.stringify({
+          error: 'Verification run has already finished.',
+          run: publicRun(run),
+        }));
+        return;
+      }
+      run.status = 'cancelling';
+      run.controller.abort(new Error('Verification cancelled from the FORGE Control Center.'));
+      send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
+      return;
+    }
+    const runMatch = pathname.match(/^\\/api\\/verification-runs\\/([0-9a-f-]{36})$/i);
+    if (runMatch && (method === 'GET' || method === 'HEAD')) {
+      const run = runs.get(runMatch[1]);
+      if (!run) {
+        send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({ error: 'Verification run not found.' }));
+        return;
+      }
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
       return;
     }
     const file = FILES.get(pathname);
@@ -366,6 +630,6 @@ export async function startGui({ projectRoot, port = 4820, stdout = process.stdo
   const address = server.address();
   const url = 'http://127.0.0.1:' + address.port + '/';
   stdout.write('FORGE Control Center: ' + url + '\n');
-  stdout.write('Read-only local dashboard · bound to 127.0.0.1 · press Ctrl+C to stop\n');
+  stdout.write('Local verification controls enabled · loopback only · review project commands before running · press Ctrl+C to stop\n');
   return { server, url, port: address.port };
 }
