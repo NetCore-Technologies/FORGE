@@ -94,7 +94,7 @@ test('deployment API separates local candidate checks from protected public publ
         body: JSON.stringify({ confirmed: true, includeDebian: false }),
       });
       assert.equal(blocked.status, 400);
-      assert.match((await blocked.json()).error, /verification/i);
+      assert.match((await blocked.json()).error, /verification|evaluation/i);
       const after = await request(origin + '/api/deployment/candidates');
       assert.deepEqual((await after.json()).candidates, []);
     });

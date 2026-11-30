@@ -1237,8 +1237,8 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/ai/status' && (method === 'GET' || method === 'HEAD')) {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 1600);
+        const controller = new globalThis.AbortController();
+        const timeout = globalThis.setTimeout(() => controller.abort(), 1600);
         try {
           const result = await fetch('http://127.0.0.1:11434/api/tags', {
             method: 'GET',
@@ -1258,7 +1258,7 @@ export function createGuiServer(projectRoot, options = {}) {
             models,
           }));
         } finally {
-          clearTimeout(timeout);
+          globalThis.globalThis.clearTimeout(timeout);
         }
       } catch (cause) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
@@ -1280,8 +1280,8 @@ export function createGuiServer(projectRoot, options = {}) {
         const model = typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)
           ? body.model : '';
         if (!model) throw requestError(400, 'Select a model reported by the local Ollama service.');
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 60_000);
+        const controller = new globalThis.AbortController();
+        const timeout = globalThis.setTimeout(() => controller.abort(), 60_000);
         try {
           const result = await fetch('http://127.0.0.1:11434/api/generate', {
             method: 'POST',
