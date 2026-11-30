@@ -12,6 +12,7 @@ The first GUI release displays:
 - detected Node.js, Python, Go, Rust, Java/Maven, Java/Gradle, Ruby and PHP manifests plus a bounded inventory of source file types;
 - local Git branch and working-tree state;
 - searchable activity history with event-type filtering;
+- language-inventory search and category filters for compiled/JVM, scripting, web/markup, data/query and other source types;
 - quick, standard and release verification-plan previews, including individual and whole-plan command copying;
 - latest verification status, run profile, passed-check totals and correlation-aware activity;
 - visible allow/deny policy rules, copyable rule patterns and configured retention/profile settings;
