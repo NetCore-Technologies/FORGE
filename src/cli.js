@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import {
-  appendFileSync,
   closeSync,
   constants,
   existsSync,
@@ -20,6 +19,7 @@ import os from 'node:os';
 import { startGui } from './gui.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolName, isToolPattern, normalizePolicy } from './policy.js';
 import { createVerificationPlan, runVerificationPlan } from './verify.js';
+import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -43,6 +43,7 @@ Core commands:
   verify [directory] [--profile quick|standard|release] [--json]
                                Run language-aware project quality checks
   trace list [options]         Filter and export local execution evidence
+  trace prune [--keep N]       Retain the newest N evidence events (default: config)
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -147,8 +148,6 @@ function readPolicy(projectRoot) {
 }
 
 function recordEvent(projectRoot, event) {
-  const directory = path.join(projectRoot, '.forge');
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
   const record = {
     id: randomUUID(),
     timestamp: new Date().toISOString(),
@@ -157,7 +156,14 @@ function recordEvent(projectRoot, event) {
     correlationId: typeof event.correlationId === 'string' ? event.correlationId : randomUUID(),
     ...event,
   };
-  appendFileSync(path.join(projectRoot, EVENT_FILE), `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  let maxRecords = 5000;
+  const configFile = path.join(projectRoot, '.forge', 'config.json');
+  try {
+    const config = readJson(configFile, '.forge/config.json');
+    const configured = config.version === 2 ? config.retention?.maxEvents : undefined;
+    if (Number.isSafeInteger(configured) && configured >= 1 && configured <= 50000) maxRecords = configured;
+  } catch { /* Evidence retention remains bounded by the safe default for invalid or absent config. */ }
+  appendEvidence(projectRoot, record, { maxRecords });
 }
 
 function managerCommand(manager) {
@@ -399,7 +405,6 @@ function csvCell(value) {
 }
 
 function listTraces(projectRoot, flags, io) {
-  const eventFile = path.join(projectRoot, EVENT_FILE);
   const limitValue = Number(flags.limit ?? 20);
   if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 500) {
     throw new Error('--limit must be an integer between 1 and 500');
@@ -413,21 +418,7 @@ function listTraces(projectRoot, flags, io) {
     since = Date.parse(flags.since);
     if (!Number.isFinite(since)) throw new Error('--since must be a valid ISO date/time');
   }
-  let events = [];
-  if (existsSync(eventFile)) {
-    const lines = readFileSync(eventFile, 'utf8').split(/\r?\n/).filter(Boolean);
-    events = lines.map((line, index) => {
-      try {
-        const event = JSON.parse(line);
-        if (!event || typeof event !== 'object' || typeof event.id !== 'string' || typeof event.type !== 'string') {
-          throw new Error('event must contain string id and type fields');
-        }
-        return event;
-      } catch (cause) {
-        throw new Error(`execution evidence contains invalid JSON or an invalid event on line ${index + 1}: ${cause.message}`);
-      }
-    });
-  }
+  const events = readEvidence(projectRoot);
   const filtered = events.filter((event) => {
     if (flags.type && event.type !== flags.type) return false;
     if (flags.status && event.status !== flags.status) return false;
@@ -693,8 +684,23 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       return 0;
     }
     if (command === 'trace') {
-      if (positionals.shift() !== 'list') throw new Error('usage: forge trace list [--limit N]');
-      return listTraces(projectRoot, flags, io);
+      const action = positionals.shift();
+      if (action === 'list') return listTraces(projectRoot, flags, io);
+      if (action === 'prune') {
+        let keep = Number(flags.keep);
+        if (flags.keep === undefined) {
+          const configFile = path.join(projectRoot, '.forge', 'config.json');
+          const config = existsSync(configFile) ? readJson(configFile, '.forge/config.json') : {};
+          keep = config.version === 2 && Number.isSafeInteger(config.retention?.maxEvents)
+            ? config.retention.maxEvents
+            : 5000;
+        }
+        const result = { command: 'trace prune', ...pruneEvidence(projectRoot, keep) };
+        if (flags.json) writeJson(io, result);
+        else io.stdout.write(`Pruned ${result.removed} event(s); retained ${result.retained} of ${result.total}.\\n`);
+        return 0;
+      }
+      throw new Error('usage: forge trace <list|prune>');
     }
     if (command === 'guard') return runGuard(positionals, flags, projectRoot, io);
     if (command === 'hooks') {
