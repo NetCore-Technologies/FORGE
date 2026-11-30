@@ -69,6 +69,17 @@ def build_parser() -> argparse.ArgumentParser:
     script.add_argument("--retries", type=int, default=0)
     script.add_argument("--no-wait", action="store_true", help="Return immediately after queuing the script")
     script.add_argument("--wait-timeout", type=int, default=3600, help="Maximum seconds to wait for completion (default: 3600)")
+    export = commands.add_parser("export", help="Export a portable plan or redacted execution result")
+    export_commands = export.add_subparsers(dest="export_action", required=True)
+    export_plan = export_commands.add_parser("plan", help="Export the inferred plan as JSON")
+    export_plan.add_argument("--profile", choices=("quick", "standard", "release"), default="standard")
+    export_plan.add_argument("--timeout", type=int, default=120)
+    export_plan.add_argument("--retries", type=int, default=0)
+    export_plan.add_argument("--concurrency", type=int, choices=range(1, 9), default=1)
+    export_plan.add_argument("--only", action="append", metavar="CHECK")
+    export_trace = export_commands.add_parser("trace", help="Export a trace as JSON, CSV or JUnit XML")
+    export_trace.add_argument("trace_id")
+    export_trace.add_argument("--format", choices=("json", "csv", "junit"), default="json")
     compare = commands.add_parser("compare-traces", help="Compare two execution traces against regression budgets")
     compare.add_argument("baseline")
     compare.add_argument("candidate")
@@ -211,6 +222,18 @@ def main(argv: list[str] | None = None) -> int:
             output(result)
             if result.get("status") in ("failed", "cancelled", "error"):
                 return 1
+        elif args.command == "export":
+            if args.export_action == "plan":
+                content = client.export_plan(
+                    profile=args.profile,
+                    timeout=args.timeout,
+                    retries=args.retries,
+                    concurrency=args.concurrency,
+                    only=args.only,
+                )
+            else:
+                content = client.export_trace(args.trace_id, format=args.format)
+            sys.stdout.write(content)
         elif args.command == "compare-traces":
             output(client.compare_traces(
                 args.baseline,

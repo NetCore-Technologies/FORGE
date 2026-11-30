@@ -15,7 +15,6 @@ import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
-import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget, updateProjectResourceBudget } from './resource-budget.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
@@ -229,7 +228,7 @@ export function getGuiOverview(projectRoot) {
   };
 }
 
-function send(response, method, code, type, payload, extraHeaders = {}) {
+function send(response, method, code, type, payload) {
   response.statusCode = code;
   response.setHeader('Content-Type', type);
   response.setHeader('Content-Length', Buffer.byteLength(payload));
@@ -238,7 +237,6 @@ function send(response, method, code, type, payload, extraHeaders = {}) {
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader('X-Frame-Options', 'DENY');
   response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  for (const [name, value] of Object.entries(extraHeaders)) response.setHeader(name, value);
   response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
   if (method === 'HEAD') response.end();
   else response.end(payload);
@@ -1704,62 +1702,6 @@ export function createGuiServer(projectRoot, options = {}) {
           contentType,
           content: serializeExecutionTrace(trace, format),
         }));
-      } catch (cause) {
-        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
-        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
-        }));
-      }
-      return;
-    }
-    if (pathname === '/api/exports/plan' && (method === 'GET' || method === 'HEAD')) {
-      try {
-        const readBounded = (name, fallback, minimum, maximum) => {
-          const raw = requestUrl.searchParams.get(name);
-          if (raw === null) return fallback;
-          if (!/^[0-9]+$/.test(raw)) throw requestError(400, name + ' must be a whole number.');
-          const value = Number(raw);
-          if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-            throw requestError(400, name + ' must be between ' + minimum + ' and ' + maximum + '.');
-          }
-          return value;
-        };
-        const plan = inferExecutionPlan(root, {
-          profile: requestUrl.searchParams.get('profile') || 'standard',
-          timeoutSeconds: readBounded('timeout', 120, 1, 1800),
-          retries: readBounded('retries', 0, 0, 5),
-          concurrency: readBounded('concurrency', 1, 1, 8),
-          only: requestUrl.searchParams.has('only') ? requestUrl.searchParams.get('only') : null,
-        });
-        const payload = serializeExecutionPlan(plan);
-        send(response, method, 200, 'application/json; charset=utf-8', payload, {
-          'Content-Disposition': 'attachment; filename="forge-execution-plan.json"',
-        });
-      } catch (cause) {
-        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
-        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
-        }));
-      }
-      return;
-    }
-    const exportTraceId = pathname.startsWith('/api/exports/traces/')
-      ? pathname.slice('/api/exports/traces/'.length) : '';
-    if (exportTraceId && (method === 'GET' || method === 'HEAD')) {
-      try {
-        if (!/^[0-9a-f-]{36}$/i.test(exportTraceId)) throw requestError(400, 'A valid trace UUID is required.');
-        const format = requestUrl.searchParams.get('format') || 'json';
-        if (!['json', 'csv', 'junit'].includes(format)) {
-          throw requestError(400, 'Trace export format must be json, csv or junit.');
-        }
-        const trace = readExecutionTrace(root, exportTraceId);
-        const payload = serializeExecutionTrace(trace, format);
-        const extension = format === 'junit' ? 'xml' : format;
-        const contentType = format === 'json' ? 'application/json; charset=utf-8'
-          : format === 'csv' ? 'text/csv; charset=utf-8' : 'application/xml; charset=utf-8';
-        send(response, method, 200, contentType, payload, {
-          'Content-Disposition': 'attachment; filename="forge-execution-' + exportTraceId + '.' + extension + '"',
-        });
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
