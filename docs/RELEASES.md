@@ -24,6 +24,11 @@ npm ci
 npm run check
 npm run check:release
 npm pack --ignore-scripts --dry-run
+mkdir -p dist
+npm pack --ignore-scripts --pack-destination dist
+npm sbom --sbom-format spdx > dist/forge.spdx.json
+(cd dist && sha256sum *.tgz *.spdx.json > SHA256SUMS && sha256sum --check SHA256SUMS)
+npm run verify:artifacts -- dist
 ```
 
 ## One-time npm setup

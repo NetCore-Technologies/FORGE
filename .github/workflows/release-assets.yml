@@ -28,6 +28,19 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Verify signed annotated release tag
+        env:
+          FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" || { echo "::error::Release signing public key is not configured." >&2; exit 1; }
+          test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT" || { echo "::error::Release signing fingerprint is not configured." >&2; exit 1; }
+          export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
+          node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Install locked dependencies
         run: npm ci
       - name: Run release quality and archive safety gates
@@ -41,6 +54,8 @@ jobs:
           cd dist
           sha256sum *.tgz *.spdx.json > SHA256SUMS
           sha256sum --check SHA256SUMS
+      - name: Independently verify the release artifact bundle
+        run: node scripts/verify-release-artifacts.js dist
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3.0.4
         with:
