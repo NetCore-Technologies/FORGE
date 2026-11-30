@@ -506,6 +506,41 @@ class ForgeClientTests(unittest.TestCase):
             client.update_profile("")
         client._request.assert_not_called()
 
+    def test_roadmap_reads_the_authenticated_product_catalog_and_validates_filters(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={
+            "totalFeatures": 1000,
+            "completedFeatures": 62,
+            "matchedFeatures": 1,
+            "domains": [{"number": 3, "features": [{"featureId": "F0136"}]}],
+        })
+        result = client.roadmap(query="F0136", status="complete", domain=3, limit=25)
+        self.assertEqual(result["totalFeatures"], 1000)
+        self.assertEqual(result["domains"][0]["features"][0]["featureId"], "F0136")
+        self.assertEqual(
+            client._request.call_args.args[0],
+            "/api/roadmap?q=F0136&status=complete&limit=25&domain=3",
+        )
+        for options in [
+            {"query": "x" * 161}, {"status": "unknown"}, {"domain": 0},
+            {"domain": True}, {"domain": 21}, {"limit": 0},
+            {"limit": True}, {"limit": 1001},
+        ]:
+            with self.subTest(options=options):
+                with self.assertRaises(ValueError):
+                    client.roadmap(**options)
+        self.assertEqual(client._request.call_count, 1)
+
+    def test_python_cli_exposes_roadmap_filters(self):
+        args = build_parser().parse_args([
+            "roadmap", "--search", "F0136", "--status", "complete", "--domain", "3", "--limit", "25",
+        ])
+        self.assertEqual(args.command, "roadmap")
+        self.assertEqual(args.search, "F0136")
+        self.assertEqual(args.status, "complete")
+        self.assertEqual(args.domain, 3)
+        self.assertEqual(args.limit, 25)
+
     def test_recommendations_reads_deterministic_local_assistant_endpoint(self):
         client = ForgeClient()
         client._request = Mock(return_value={"recommendations": [

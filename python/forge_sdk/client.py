@@ -603,6 +603,30 @@ class ForgeClient:
             payload={"currentPassword": current_password, "id": credential_id},
         )
 
+    def roadmap(
+        self,
+        *,
+        query: str = "",
+        status: str = "all",
+        domain: int | None = None,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """Read the canonical 1,000-feature roadmap through the authenticated local API."""
+        if not isinstance(query, str) or len(query) > 160:
+            raise ValueError("query must be a string no longer than 160 characters.")
+        if status not in ("all", "complete", "planned"):
+            raise ValueError("status must be all, complete or planned.")
+        if domain is not None and (
+            isinstance(domain, bool) or not isinstance(domain, int) or not 1 <= domain <= 20
+        ):
+            raise ValueError("domain must be an integer between 1 and 20.")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+            raise ValueError("limit must be an integer between 1 and 1000.")
+        params: dict[str, str | int] = {"q": query, "status": status, "limit": limit}
+        if domain is not None:
+            params["domain"] = domain
+        return self._request("/api/roadmap?" + urllib.parse.urlencode(params))
+
     def recommendations(self) -> list[dict[str, Any]]:
         """Return deterministic next-step recommendations from the local workspace."""
         return self._request("/api/assistant/recommendations")["recommendations"]

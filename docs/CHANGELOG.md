@@ -22,7 +22,7 @@ All notable changes to FORGE are documented here. Entries remain marked as unrel
 - GPG detached ASCII-armored signatures for package, SBOM and checksum artifacts, with a pinned-fingerprint verifier and ephemeral-key CI validation.
 
 ### Changed
-- The Control Center now previews selected checks and timeout settings and generates a matching CLI command without executing project scripts.
+- The Control Center now supports reviewed verification plans, confirmed project execution, cancellation, local traces and deployment preflight; it also previews the equivalent CLI command before execution.
 - Verification results include correlation identifiers, check statuses, attempt counts and retry metadata.
 
 ### Security

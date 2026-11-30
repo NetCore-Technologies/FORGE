@@ -48,7 +48,7 @@ FORGE is designed to sit alongside a team's existing languages, build systems an
 | **Automation policy** | Provides a default-deny policy evaluator with deterministic tool matching, explicit allow/deny decisions and deny-overrides semantics. |
 | **Webhook integrity** | Validates HMAC-SHA256 signatures against the original payload bytes, with timestamp validation and replay protection in timestamped mode. |
 | **Execution evidence** | Maintains structured local events with correlation identifiers, bounded retention, filtering and machine-readable exports. |
-| **Control Center** | Presents repository readiness, detected toolchains, Git state, policy posture and recent verification evidence through a loopback-only browser interface. |
+| **Control Center** | Provides an authenticated loopback workspace for project readiness, approved execution, traces, guarded editing, policy configuration and release preflight. |
 | **Release integrity** | Validates release candidates, signed tags and artifact bundles; records provenance and supports controlled artifact mirroring and rollback evidence. |
 | **Container trust** | Verifies immutable OCI image digests and multi-platform manifests, with Cosign identity checks tied to the official GitHub Actions publishing workflow. |
 
@@ -73,7 +73,7 @@ FORGE is organised around a small local execution core:
 - **Execution coordinator** — runs declared checks with consistent timeout, retry, cancellation and result semantics.
 - **Policy evaluator** — resolves tool access requests into explicit decisions without claiming to enforce operating-system isolation.
 - **Evidence journal** — stores bounded event metadata and verification outcomes without persisting secrets, webhook payloads or child-process output.
-- **Control Center** — exposes a fixed, read-only local view over the platform's current repository and evidence state.
+- **Control Center** — provides an authenticated multi-page local workspace for readiness inspection, project-script execution, verification runs, trace analysis, guarded file edits, credentials, policy configuration and deployment preflight.
 - **Supply-chain controls** — validate release identities, signatures, checksums, attestations and immutable container digests before promotion.
 
 The architecture favours small, auditable components and explicit trust boundaries. Local inspection remains separate from network-dependent operations such as registry and signature verification.

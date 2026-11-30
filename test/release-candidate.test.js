@@ -15,7 +15,7 @@ import { main as forgeMain } from '../src/cli.js';
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-release-candidate-'));
   for (const directory of [
-    'bin', 'src', 'ui', 'scripts', '.github/workflows',
+    'bin', 'src', 'ui', 'docs', 'scripts', '.github/workflows',
   ]) mkdirSync(path.join(root, directory), { recursive: true });
   writeFileSync(path.join(root, '.gitignore'), '.forge/\ndist/\nnode_modules/\n');
   writeFileSync(path.join(root, 'package.json'), JSON.stringify({
@@ -24,7 +24,7 @@ function fixture() {
     description: 'Candidate fixture',
     bin: { forge: './bin/forge.js' },
     engines: { node: '>=22.14.0' },
-    files: ['bin/', 'src/', 'ui/', 'README.md', 'LICENSE'],
+    files: ['bin/', 'src/', 'ui/', 'README.md', 'docs/LICENSE', 'docs/CHANGELOG.md'],
     dependencies: { '@scope/example': '^2.0.0' },
   }, null, 2));
   writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify({
@@ -47,7 +47,7 @@ function fixture() {
     },
   }, null, 2));
   writeFileSync(path.join(root, 'README.md'), '# Candidate fixture\n');
-  writeFileSync(path.join(root, 'LICENSE'), 'MIT\n');
+  writeFileSync(path.join(root, 'docs', 'LICENSE'), 'MIT\n');
   writeFileSync(path.join(root, 'bin', 'forge.js'), "console.log('fixture');\n");
   writeFileSync(path.join(root, 'src', 'engine.js'), 'export const engine = true;\n');
   writeFileSync(path.join(root, 'ui', 'index.html'), '<!doctype html><title>Fixture</title>\n');

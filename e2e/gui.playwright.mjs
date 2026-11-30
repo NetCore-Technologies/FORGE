@@ -165,6 +165,7 @@ try {
   // Each product area is a distinct browser route, not an anchor lower on one page.
   const routes = [
     ['/readiness', 'Readiness overview'],
+    ['/roadmap', 'The FORGE roadmap'],
     ['/planner', 'Plan before you run.'],
     ['/execution', 'Execution engine'],
     ['/traces', 'Trace explorer'],
@@ -185,6 +186,23 @@ try {
     await page.waitForURL('**' + route);
     await page.locator('.page-heading h1').getByText(heading, { exact: false }).waitFor();
   }
+
+  // The local roadmap page shares the canonical 1,000-feature API and filters.
+  await page.locator('a[data-route="/roadmap"]').first().click();
+  await page.waitForURL('**/roadmap');
+  await page.locator('#roadmap-total').waitFor();
+  assert.equal(await page.locator('.roadmap-feature').count(), 1000);
+  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 62);
+  await page.locator('#roadmap-search').fill('F0136');
+  await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1 of 1'));
+  await page.locator('[data-feature-id="F0136"]').waitFor();
+  assert.equal(await page.locator('.roadmap-feature').count(), 1);
+  assert.match(await page.locator('[data-feature-id="F0136"]').innerText(), /Java Maven test adapter/);
+  await page.locator('#roadmap-status').selectOption('planned');
+  await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('0 of 0'));
+  await page.locator('[data-action="reset-roadmap"]').click();
+  await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1000 of 1000'));
+  assert.equal(await page.locator('.roadmap-feature').count(), 1000);
 
   // The local encrypted credential vault requires owner re-authentication for every operation.
   await page.locator('a[data-route="/credentials"]').click();

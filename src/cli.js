@@ -28,6 +28,7 @@ import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container
 import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan, buildReleaseCandidate, createReleaseCandidatePlan, listReleaseCandidates, verifyReleaseCandidate, compareExecutionTraces } from './engine/index.js';
 import { draftLocalExecutionPlan } from './ai.js';
 import { createTaskRecommendations } from './recommendations.js';
+import { readProductRoadmap } from './roadmap.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -41,6 +42,8 @@ Usage:
   forge <command> [options]
 
 Core commands:
+  roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]
+                               Search the canonical 1,000-feature product roadmap
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
   backends [directory] [--profile quick|standard|release] [--json]
@@ -1329,6 +1332,32 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? positionals[0]
       : command === 'engine' && ['plan', 'run', 'deploy', 'package'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
+    if (command === 'roadmap') {
+      if (positionals.length) throw new Error('usage: forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]');
+      const bounded = (name, fallback, minimum, maximum) => {
+        if (flags[name] === undefined) return fallback;
+        if (typeof flags[name] === 'boolean' || !/^[0-9]+$/.test(String(flags[name]))) throw new Error('--' + name + ' must be a whole number');
+        const value = Number(flags[name]);
+        if (!Number.isSafeInteger(value) || value < minimum || value > maximum) throw new Error('--' + name + ' must be between ' + minimum + ' and ' + maximum);
+        return value;
+      };
+      const result = readProductRoadmap({
+        query: flags.search === undefined ? '' : flags.search,
+        status: flags.status || 'all',
+        domain: flags.domain === undefined ? null : bounded('domain', null, 1, 20),
+        limit: bounded('limit', 1000, 1, 1000),
+      });
+      if (flags.json) writeJson(io, result);
+      else {
+        io.stdout.write('FORGE roadmap · ' + result.totalFeatures + ' features · ' + result.completedFeatures + ' implemented · ' + result.plannedFeatures + ' planned\n');
+        io.stdout.write('Showing ' + result.returnedFeatures + ' of ' + result.matchedFeatures + ' matches' + (result.truncated ? ' (limit reached)' : '') + '\n');
+        for (const group of result.domains) {
+          io.stdout.write('\nDOMAIN ' + String(group.number).padStart(2, '0') + ' · ' + group.title + '\n');
+          for (const feature of group.features) io.stdout.write('  ' + feature.featureId + '  ' + (feature.complete ? 'IMPLEMENTED' : 'PLANNED').padEnd(11) + feature.title + '\n');
+        }
+      }
+      return 0;
+    }
     if (command === 'recommend') {
       if (positionals.length > 1) throw new Error('usage: forge recommend [directory] [--json]');
       const result = createTaskRecommendations(projectRoot);

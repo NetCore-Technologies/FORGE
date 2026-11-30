@@ -77,6 +77,32 @@ test('AI plan CLI drafts only from discovered checks and never executes model ou
   } finally { f.cleanup(); }
 });
 
+test('roadmap command searches the canonical feature catalogue without running project commands', async () => {
+  const f = fixture();
+  try {
+    const code = await main(['roadmap', '--search', 'F0136', '--json'], { cwd: f.cwd, ...f.io });
+    assert.equal(code, 0);
+    const result = JSON.parse(f.out.value.trim());
+    assert.equal(result.totalFeatures, 1000);
+    assert.equal(result.completedFeatures, 62);
+    assert.equal(result.matchedFeatures, 1);
+    assert.equal(result.domains[0].features[0].featureId, 'F0136');
+    assert.equal(result.domains[0].features[0].title, 'Java Maven test adapter');
+    assert.equal(result.domains[0].features[0].complete, true);
+  } finally { f.cleanup(); }
+});
+
+test('roadmap command validates filters and output limits', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['roadmap', '--domain', '21'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /domain must be between 1 and 20/);
+    f.err.value = '';
+    assert.equal(await main(['roadmap', '--status', 'unknown'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /status must be all, complete or planned/);
+  } finally { f.cleanup(); }
+});
+
 test('help and version are available without a project', async () => {
   const f = fixture();
   try {

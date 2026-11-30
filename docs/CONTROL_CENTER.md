@@ -44,6 +44,7 @@ This is a local single-owner account, not a multi-user identity provider or a cl
 
 - **Overview** summarizes the selected workspace, readiness, recent executions and deployment gates.
 - **Readiness** inspects required project files, toolchains and Git state without running scripts.
+- **Product roadmap** searches the canonical 1,000-feature catalogue with implemented/planned and domain filters; it uses the same authenticated API as `forge roadmap` and `forge-sdk roadmap`.
 - **Verify planner** infers project-native checks from manifests and lets the owner review and select checks.
 - **Execution engine** starts verification, reports progress, supports cancellation and displays the quality-gate evaluation.
 - **Traces & evidence** lists correlated JSONL traces and inspects ordered event records.
