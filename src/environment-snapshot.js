@@ -53,7 +53,7 @@ function runtimeDetails(runtime) {
     if (!COMPONENT_NAME.test(name)) continue;
     const component = supplied[name];
     const valid = typeof component === 'string' && component.trim().length > 0
-      && component.length <= 64 && !/[\\u0000-\\u001f\\u007f]/.test(component);
+      && component.length <= 64 && !/[\u0000-\u001f\u007f]/.test(component);
     // Node's optional build-component versions differ across distributions. Keep
     // valid values only; core runtime fields remain mandatory and strictly checked.
     if (!valid && tolerateOptionalComponents) continue;

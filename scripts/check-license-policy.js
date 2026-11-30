@@ -91,12 +91,23 @@ function tokenize(expression) {
   const tokens = [];
   let offset = 0;
   while (offset < expression.length) {
-    const match = expression.slice(offset).match(/^\s*(AND|OR|WITH|\(|\)|[A-Za-z0-9][A-Za-z0-9.+:-]{0,127})(?=\s|$|\(|\))/i);
+    const whitespace = expression.slice(offset).match(/^\s*/)?.[0] || '';
+    offset += whitespace.length;
+    if (offset >= expression.length) break;
+    const symbol = expression[offset];
+    if (symbol === '(' || symbol === ')') {
+      tokens.push(symbol);
+      offset += 1;
+      continue;
+    }
+    const match = expression.slice(offset).match(
+      /^(AND|OR|WITH)(?=\s|$|\(|\))|^([A-Za-z0-9][A-Za-z0-9.+:-]{0,127})(?=\s|$|\(|\))/i,
+    );
     if (!match) throw new Error('Invalid SPDX license expression near character ' + offset + '.');
-    const token = match[1];
-    tokens.push(['AND', 'OR', 'WITH', '(', ')'].includes(token.toUpperCase())
-      ? token.toUpperCase() : token);
+    const token = match[1] || match[2];
+    tokens.push(match[1] ? token.toUpperCase() : token);
     offset += match[0].length;
+    if (tokens.length > 512) throw new RangeError('SPDX license expression contains too many tokens.');
   }
   return tokens;
 }

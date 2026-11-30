@@ -138,7 +138,7 @@ export function serializeExecutionPlan(plan) {
 
 export function serializeExecutionTrace(trace, format = 'json') {
   if (!FORMATS.has(format)) throw new TypeError('Trace export format must be json, csv or junit.');
-  const { summary, checks } = traceChecks(trace);
+  const { summary, checks, approval } = traceChecks(trace);
   const environmentEvent = [...trace.events].reverse()
     .find((event) => event?.type === 'engine.environment.snapshot');
   const environmentSnapshot = sanitizeEnvironmentSnapshot(environmentEvent?.data);

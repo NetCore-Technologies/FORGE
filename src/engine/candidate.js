@@ -302,6 +302,87 @@ async function writeCandidateArtifact(outputDirectory, name, format, data) {
   };
 }
 
+function readCandidateVerificationHistory(directory, candidateId) {
+  const records = [];
+  let entries;
+  try {
+    entries = readdirSync(directory, { withFileTypes: true });
+  } catch {
+    return records;
+  }
+  const names = entries
+    .filter((entry) => entry.isFile() && /^verification-[0-9]{13}-[0-9a-f-]{36}\.json$/i.test(entry.name))
+    .map((entry) => entry.name)
+    .sort()
+    .reverse()
+    .slice(0, 20);
+  for (const name of names) {
+    try {
+      const file = path.join(directory, name);
+      const info = lstatSync(file);
+      if (info.isSymbolicLink() || !info.isFile() || info.size < 1 || info.size > 128 * 1024) continue;
+      const record = JSON.parse(readFileSync(file, 'utf8'));
+      if (record.schemaVersion !== 1 || record.candidateId !== candidateId
+        || typeof record.checkedAt !== 'string' || Number.isNaN(Date.parse(record.checkedAt))
+        || typeof record.valid !== 'boolean' || record.signed !== false
+        || record.publishPerformed !== false || !Array.isArray(record.checks)
+        || record.checks.length > 200
+        || !record.checks.every((check) => (
+          check && typeof check.id === 'string'
+          && ['passed', 'failed'].includes(check.status)
+          && typeof check.detail === 'string'
+        ))) continue;
+      records.push(record);
+    } catch {
+      // Malformed or partially written history is ignored.
+    }
+  }
+  return records.sort((left, right) => right.checkedAt.localeCompare(left.checkedAt)).slice(0, 20);
+}
+
+function persistCandidateVerification(outputDirectory, verification) {
+  const directoryInfo = lstatSync(outputDirectory);
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new Error('Candidate verification history must be stored inside a real candidate directory.');
+  }
+  const record = {
+    schemaVersion: 1,
+    candidateId: verification.candidateId,
+    checkedAt: verification.checkedAt,
+    valid: verification.valid,
+    signed: false,
+    publishPerformed: false,
+    artifactCount: verification.artifactCount,
+    checks: verification.checks.map((check) => ({
+      id: check.id.slice(0, 180),
+      status: check.status,
+      detail: check.detail.slice(0, 1000),
+    })),
+  };
+  const content = JSON.stringify(record, null, 2) + '\n';
+  if (Buffer.byteLength(content, 'utf8') > 128 * 1024) {
+    throw new RangeError('Candidate verification record exceeds the 128 KiB size limit.');
+  }
+  const filename = 'verification-' + Date.now() + '-' + randomUUID() + '.json';
+  const target = path.join(outputDirectory, filename);
+  const temporary = path.join(outputDirectory, '.verification-' + randomUUID() + '.tmp');
+  try {
+    writeFileSync(temporary, content, { mode: 0o600, flag: 'wx' });
+    const temporaryInfo = lstatSync(temporary);
+    if (temporaryInfo.isSymbolicLink() || !temporaryInfo.isFile() || temporaryInfo.size > 128 * 1024) {
+      throw new Error('Temporary candidate verification record is not a safe regular file.');
+    }
+    renameSync(temporary, target);
+    const savedInfo = lstatSync(target);
+    if (savedInfo.isSymbolicLink() || !savedInfo.isFile()) {
+      throw new Error('Saved candidate verification record is not a safe regular file.');
+    }
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+  return { filename, sizeBytes: Buffer.byteLength(content, 'utf8') };
+}
+
 export function listReleaseCandidates(projectRoot, limit = 10) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) {
     throw new RangeError('release candidate limit must be between 1 and 50');
@@ -335,7 +416,12 @@ export function listReleaseCandidates(projectRoot, limit = 10) {
           && /^[a-f0-9]{64}$/i.test(artifact.sha256 || '')
           && Number.isSafeInteger(artifact.sizeBytes) && artifact.sizeBytes > 0
         ))) continue;
-      results.push(candidate);
+      const verificationHistory = readCandidateVerificationHistory(directory, candidate.candidateId);
+      results.push({
+        ...candidate,
+        verificationHistory,
+        lastVerification: verificationHistory[0] || null,
+      });
     } catch {
       // Partial or manually edited manifests are not treated as trusted candidates.
     }
@@ -459,7 +545,7 @@ export async function verifyReleaseCandidate(projectRoot, candidateId) {
     fail('provenance', 'SLSA provenance artifact is missing or failed checksum verification.');
   }
 
-  return {
+  const verification = {
     schemaVersion: 1,
     candidateId: candidate.candidateId,
     package: candidate.package,
@@ -470,6 +556,15 @@ export async function verifyReleaseCandidate(projectRoot, candidateId) {
     publishPerformed: false,
     artifactCount: candidate.artifacts.length,
     checks,
+  };
+  const verificationRecord = persistCandidateVerification(outputDirectory, verification);
+  return {
+    ...verification,
+    verificationRecord: {
+      saved: true,
+      filename: verificationRecord.filename,
+      sizeBytes: verificationRecord.sizeBytes,
+    },
   };
 }
 

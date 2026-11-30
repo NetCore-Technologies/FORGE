@@ -70,3 +70,12 @@ test('license gate refuses malformed SBOM containers and excessive package count
   const oversized = { spdxVersion: 'SPDX-2.3', packages: Array.from({ length: 10_001 }, (_, i) => ({ name: 'p' + i, licenseDeclared: 'MIT' })) };
   assert.equal(inspectSbomLicensePolicy(oversized, policy).status, 'invalid');
 });
+
+test('SPDX parser accepts nested grouping and preserves operator precedence', () => {
+  const report = inspectSbomLicensePolicy(sbom([
+    '(MIT OR GPL-3.0-only) AND Apache-2.0',
+    'MIT AND (Apache-2.0 OR GPL-3.0-only)',
+    'MIT OR (GPL-3.0-only AND Unknown-1.0)',
+  ]), policy);
+  assert.deepEqual(report.packages.map((item) => item.allowed), [true, true, true]);
+});
