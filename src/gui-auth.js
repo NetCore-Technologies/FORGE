@@ -1,7 +1,6 @@
 import {
   closeSync,
   constants,
-  createHash,
   fstatSync,
   lstatSync,
   mkdirSync,
@@ -14,7 +13,7 @@ import {
   writeFileSync,
   readFileSync,
 } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 
