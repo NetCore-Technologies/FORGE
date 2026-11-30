@@ -101,8 +101,11 @@ try {
 
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.locator('#setup-view').waitFor({ state: 'visible' });
+  await page.locator('#setup-step-title').getByText('Your profile').waitFor();
   await page.locator('#setup-form [name="displayName"]').fill('FORGE Browser Owner');
   await page.locator('#setup-form [name="username"]').fill('browser-owner');
+  await page.locator('[data-onboarding-step="0"] [data-onboarding-next]').click();
+  await page.locator('#setup-step-title').getByText('Choose your workspace').waitFor();
   await page.locator('#setup-form [name="workspacePath"]').fill(project);
   await page.locator('#setup-workspace-browse').click();
   await page.locator('.folder-modal').waitFor();
@@ -110,9 +113,14 @@ try {
   await page.locator('.folder-modal [data-action="browse-select"]').click();
   await page.waitForFunction(() => document.querySelector('#dialog-root')?.childElementCount === 0);
   assert.equal(await page.locator('#setup-form [name="workspacePath"]').inputValue(), project);
+  await page.locator('[data-onboarding-step="1"] [data-onboarding-next]').click();
+  await page.locator('#setup-step-title').getByText('Protect your account').waitFor();
   await page.locator('#setup-form [name="password"]').fill('browser-test-password-strong');
   await page.locator('#setup-form [name="confirmPassword"]').fill('browser-test-password-strong');
-  await page.locator('#setup-form [name="theme"]').selectOption('morning');
+  await page.locator('[data-onboarding-step="2"] [data-onboarding-next]').click();
+  await page.locator('#setup-step-title').getByText('Make it yours').waitFor();
+  await page.locator('#setup-form [name="theme"]').selectOption('afternoon');
+  await page.locator('#setup-form [name="afternoonStart"]').fill('13:15');
   await page.locator('#setup-form [name="sessionTimeoutMinutes"]').selectOption('60');
   await page.locator('#setup-form button[type="submit"]').click();
 
@@ -131,7 +139,7 @@ try {
   }
   assert.equal(await page.locator('.project-info strong').textContent(), 'forge-browser-fixture');
   assert.equal(await page.locator('#sidebar-user').textContent(), 'FORGE BROWSER OWNER');
-  assert.equal(await page.locator('html').getAttribute('data-theme'), 'morning');
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'afternoon');
 
   // Each product area is a distinct browser route, not an anchor lower on one page.
   const routes = [
@@ -192,12 +200,16 @@ try {
   await page.locator('#profile-form button[type="submit"]').click();
   await page.waitForFunction(() => document.querySelector('#sidebar-user')?.textContent === 'FORGE BROWSER MAINTAINER');
 
-  // Settings persist and apply. Theme button switches between the two palettes.
+  // Settings persist and apply. Theme button cycles morning, afternoon and evening palettes.
   await page.locator('#settings-form [name="theme"]').selectOption('evening');
   await page.locator('#settings-form button[type="submit"]').click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'evening');
   await page.locator('#theme-toggle').click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'morning');
+  await page.locator('#theme-toggle').click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'afternoon');
+  await page.locator('#theme-toggle').click();
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'evening');
   await page.locator('#settings-form [name="theme"]').selectOption('auto');
   await page.locator('#settings-form button[type="submit"]').click();
 

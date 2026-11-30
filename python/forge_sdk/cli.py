@@ -65,8 +65,9 @@ def build_parser() -> argparse.ArgumentParser:
     profile.add_argument("--display-name", required=True)
     commands.add_parser("password", help="Change the local owner password and revoke active sessions")
     settings = commands.add_parser("settings", help="Show or update Control Center settings")
-    settings.add_argument("--theme", choices=("auto", "morning", "evening"))
+    settings.add_argument("--theme", choices=("auto", "morning", "afternoon", "evening"))
     settings.add_argument("--morning-start")
+    settings.add_argument("--afternoon-start")
     settings.add_argument("--evening-start")
     settings.add_argument("--session-timeout", type=int)
     settings.add_argument("--workspace")
@@ -152,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
                 key: value for key, value in {
                     "theme": args.theme,
                     "morningStart": args.morning_start,
+                    "afternoonStart": args.afternoon_start,
                     "eveningStart": args.evening_start,
                     "sessionTimeoutMinutes": args.session_timeout,
                     "workspacePath": args.workspace,

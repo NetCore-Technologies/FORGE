@@ -162,7 +162,7 @@ jobs:
             dist/SHA256SUMS
             dist-promotion-record.json
             ${{ runner.temp }}/forge-sbom-vulnerability-gate.json
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 14
       - name: Summarise the review-only release preparation
         if: always()

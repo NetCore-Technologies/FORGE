@@ -143,18 +143,26 @@
     if (selected === 'auto') {
       const now = new Date();
       const current = now.getHours() * 60 + now.getMinutes();
-      const [morningHour, morningMinute] = state.settings.morningStart.split(':').map(Number);
-      const [eveningHour, eveningMinute] = state.settings.eveningStart.split(':').map(Number);
-      const start = morningHour * 60 + morningMinute;
-      const end = eveningHour * 60 + eveningMinute;
-      const inDaylight = start <= end ? current >= start && current < end : current >= start || current < end;
-      selected = inDaylight ? 'morning' : 'evening';
+      const toMinutes = (value) => {
+        const [hour, minute] = value.split(':').map(Number);
+        return hour * 60 + minute;
+      };
+      const inInterval = (time, start, end) => start < end
+        ? time >= start && time < end
+        : time >= start || time < end;
+      const morning = toMinutes(state.settings.morningStart);
+      const afternoon = toMinutes(state.settings.afternoonStart || '13:00');
+      const evening = toMinutes(state.settings.eveningStart);
+      if (inInterval(current, morning, afternoon)) selected = 'morning';
+      else if (inInterval(current, afternoon, evening)) selected = 'afternoon';
+      else selected = 'evening';
     }
     document.documentElement.dataset.theme = selected;
     const toggle = $('#theme-toggle');
     if (toggle) {
-      toggle.textContent = selected === 'morning' ? '☼' : '☾';
-      toggle.title = 'Current appearance: ' + selected + '. Open settings to change automatic switching.';
+      const icons = { morning: '☼', afternoon: '◒', evening: '☾' };
+      toggle.textContent = icons[selected] || '◐';
+      toggle.title = 'Current appearance: ' + selected + '. Click to cycle themes or open settings for automatic switching.';
     }
   }
 
@@ -215,10 +223,81 @@
     }
   }
 
+  function setSetupStep(index) {
+    const form = $('#setup-form');
+    const panels = [...form.querySelectorAll('[data-onboarding-step]')];
+    const labels = ['Your profile', 'Choose your workspace', 'Protect your account', 'Make it yours'];
+    const safeIndex = Math.max(0, Math.min(panels.length - 1, index));
+    form.dataset.currentStep = String(safeIndex);
+    panels.forEach((panel, panelIndex) => {
+      panel.hidden = panelIndex !== safeIndex;
+    });
+    $('#setup-step-index').textContent = 'STEP ' + String(safeIndex + 1).padStart(2, '0') + ' / 04';
+    $('#setup-step-title').textContent = labels[safeIndex];
+    const progress = $('#setup-step-progress');
+    progress.style.width = ((safeIndex + 1) * 25) + '%';
+    progress.parentElement.setAttribute('aria-valuenow', String(safeIndex + 1));
+    const markers = [...$('.onboarding-progress-labels').children];
+    markers.forEach((marker, markerIndex) => {
+      marker.classList.toggle('active', markerIndex <= safeIndex);
+      marker.setAttribute('aria-current', markerIndex === safeIndex ? 'step' : 'false');
+    });
+    const first = panels[safeIndex].querySelector('input,select,button');
+    if (first && first.matches('input,select')) first.focus({ preventScroll: true });
+  }
+
+  function validateSetupStep(index) {
+    const panel = $('#setup-form').querySelector('[data-onboarding-step="' + index + '"]');
+    const fields = [...panel.querySelectorAll('input,select,textarea')];
+    const invalid = fields.find((field) => !field.checkValidity());
+    if (invalid) {
+      invalid.reportValidity();
+      invalid.focus();
+      return false;
+    }
+    const values = new FormData($('#setup-form'));
+    const message = $('#auth-message');
+    if (index === 2 && values.get('password') !== values.get('confirmPassword')) {
+      message.hidden = false;
+      message.textContent = 'Password confirmation does not match.';
+      $('#setup-form [name="confirmPassword"]').focus();
+      return false;
+    }
+    if (index === 3) {
+      const times = ['morningStart', 'afternoonStart', 'eveningStart'].map((name) => values.get(name));
+      if (new Set(times).size !== times.length) {
+        message.hidden = false;
+        message.textContent = 'Choose a different start time for morning, afternoon and evening.';
+        $('#setup-form [name="afternoonStart"]').focus();
+        return false;
+      }
+    }
+    message.hidden = true;
+    message.textContent = '';
+    return true;
+  }
+
+  function moveSetupStep(direction) {
+    const form = $('#setup-form');
+    const current = Number(form.dataset.currentStep || 0);
+    if (direction > 0 && !validateSetupStep(current)) return;
+    setSetupStep(current + direction);
+    $('#auth-message').hidden = true;
+  }
+
   async function setupAccount(event) {
     event.preventDefault();
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) throw new Error('Credential form is unavailable.');
+    const currentStep = Number(form.dataset.currentStep || 0);
+    if (currentStep !== 3) {
+      moveSetupStep(1);
+      return;
+    }
+    if (!validateSetupStep(3) || !validateSetupStep(2)) {
+      setSetupStep(2);
+      return;
+    }
     const data = new FormData(form);
     const password = String(data.get('password') || '');
     if (password !== String(data.get('confirmPassword') || '')) {
@@ -238,6 +317,9 @@
           confirmPassword: data.get('confirmPassword'),
           settings: {
             theme: data.get('theme'),
+            morningStart: data.get('morningStart'),
+            afternoonStart: data.get('afternoonStart'),
+            eveningStart: data.get('eveningStart'),
             sessionTimeoutMinutes: Number(data.get('sessionTimeoutMinutes')),
             workspacePath: data.get('workspacePath'),
           },
@@ -949,6 +1031,51 @@
     }
   }
 
+  async function executeCliCommand(form) {
+    const data = new FormData(form);
+    const action = String(data.get('action') || '');
+    const profile = String(data.get('profile') || 'standard');
+    const timeoutSeconds = Math.min(1800, Math.max(1, Number(data.get('timeout')) || 120));
+    const tool = String(data.get('tool') || '').trim();
+    if (action === 'engine-run' && !window.confirm(
+      'Run the selected FORGE checks in this workspace? Project test/build commands may execute.'
+    )) return;
+    const button = form.querySelector('button[type="submit"]');
+    const target = $('#cli-command-output');
+    if (button) { button.disabled = true; button.textContent = 'EXECUTING…'; }
+    if (target) { target.hidden = false; target.textContent = 'Starting local FORGE CLI…'; }
+    try {
+      const result = await api('/api/cli/execute', {
+        method: 'POST',
+        body: {
+          action,
+          profile,
+          timeoutSeconds,
+          ...(action === 'policy-evaluate' ? { tool } : {}),
+          ...(action === 'engine-run' ? { confirmed: true } : {}),
+        },
+      });
+      const sections = [
+        'forge ' + action,
+        'Exit code: ' + result.exitCode,
+        result.stdout || '',
+        result.stderr ? '\\n[stderr]\\n' + result.stderr : '',
+        result.outputTruncated ? '\\n[output truncated at the safety limit]' : '',
+      ].filter(Boolean);
+      if (target) target.textContent = sections.join('\\n');
+      notify(result.status === 'passed' ? 'FORGE command completed.' : 'FORGE command exited with code ' + result.exitCode,
+        result.status === 'passed' ? 'success' : 'error');
+      if (action === 'engine-run') {
+        await refresh();
+      }
+    } catch (error) {
+      if (target) target.textContent = error.message;
+      notify(error.message, 'error');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = 'RUN FORGE COMMAND ↗'; }
+    }
+  }
+
   function renderCli() {
     const commands = [
       ['Start Control Center', 'forge gui'],
@@ -972,9 +1099,21 @@
       ['Evaluate a guardrail', 'forge guard check --tool filesystem.read'],
       ['Link the local command', 'npm run link:cli'],
     ];
-    pageContent.innerHTML = pageHeader('09 / TERMINAL', 'CLI commands', 'The GUI and CLI use the same project engine, policy layer and local evidence store.')
+    const actions = [
+      ['doctor', 'Runtime diagnostics'],
+      ['inspect', 'Workspace inspection'],
+      ['backends', 'Detected verification adapters'],
+      ['engine-plan', 'Infer execution plan'],
+      ['engine-run', 'Run execution engine (confirmation required)'],
+      ['engine-deploy', 'Deployment preflight (no publishing)'],
+      ['trace-list', 'List recent traces'],
+      ['policy-show', 'Show guardrail policy'],
+      ['policy-evaluate', 'Evaluate a tool policy'],
+    ];
+    pageContent.innerHTML = pageHeader('09 / TERMINAL', 'CLI commands', 'Run a curated set of native FORGE CLI operations against the selected workspace. No browser-supplied shell text is executed.')
+      + panel('Live FORGE command runner', 'LOCAL EXECUTION', '<form id="cli-command-form" class="settings-form"><label>COMMAND<select name="action">' + actions.map(([id,label]) => '<option value="' + id + '">' + escapeHtml(label) + '</option>').join('') + '</select></label><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="120"></label></div><label>TOOL IDENTIFIER <input name="tool" maxlength="128" placeholder="filesystem.read (policy evaluation only)"></label><p class="panel-copy">Only the operations listed here can run. Execution uses argv directly with no shell; project checks require a second confirmation before starting.</p><button type="submit" class="button button-primary">RUN FORGE COMMAND ↗</button></form><pre id="cli-command-output" class="cli-run-output" hidden aria-live="polite"></pre>')
       + '<section class="panel"><div class="eyebrow">FORGE COMMAND REFERENCE</div><h2>Run from your project root</h2><div class="cli-list">' + commands.map(([label, command]) => '<div class="cli-row"><div><strong>' + escapeHtml(label) + '</strong>' + commandBox(command) + '</div></div>').join('') + '</div></section>'
-      + panel('Interactive command', 'YOUR TERMINAL', '<p class="panel-copy">Use the terminal for advanced flags, shell composition and commands that are not exposed in the GUI yet. The GUI never evaluates arbitrary shell text submitted through a browser input.</p><code class="path-code">cd ' + escapeHtml(state.settings.workspacePath) + '</code>');
+      + panel('Advanced interactive terminal', 'YOUR TERMINAL', '<p class="panel-copy">Use your system terminal for advanced flags and custom shell composition. The browser runner intentionally does not accept arbitrary commands or shell expressions.</p><code class="path-code">cd ' + escapeHtml(state.settings.workspacePath) + '</code>');
   }
 
   function renderPython() {
@@ -1245,7 +1384,7 @@
     const item = settings.settings;
     pageContent.innerHTML = pageHeader('13 / PREFERENCES', 'Settings & account', 'Manage your local owner profile, workspace folder, appearance and session security.')
       + '<section class="content-grid"><div class="stack">'
-      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately and are restored when the Control Center restarts. If the selected folder is moved or removed, FORGE falls back to the launch directory.</p></form>'
+      + '<form id="settings-form" class="panel settings-form"><div class="eyebrow">WORKSPACE PREFERENCES</div><h2>Control Center settings</h2><label>PROJECT / WORKSPACE FOLDER<span class="path-picker"><input id="settings-workspace" name="workspacePath" value="' + escapeHtml(item.workspacePath) + '" maxlength="1024" required><button type="button" class="button button-secondary" data-action="browse-workspace">BROWSE…</button></span></label><div class="form-grid"><label>APPEARANCE<select name="theme"><option value="auto" ' + (item.theme === 'auto' ? 'selected' : '') + '>Automatic morning / afternoon / evening</option><option value="morning" ' + (item.theme === 'morning' ? 'selected' : '') + '>Morning</option><option value="afternoon" ' + (item.theme === 'afternoon' ? 'selected' : '') + '>Afternoon</option><option value="evening" ' + (item.theme === 'evening' ? 'selected' : '') + '>Evening</option></select></label><label>IDLE SESSION TIMEOUT<select name="sessionTimeoutMinutes">' + [15, 30, 60, 120, 240, 720].map((value) => '<option value="' + value + '" ' + (item.sessionTimeoutMinutes === value ? 'selected' : '') + '>' + value + ' minutes</option>').join('') + '</select></label><label>MORNING START<input name="morningStart" type="time" value="' + escapeHtml(item.morningStart) + '"></label><label>AFTERNOON START<input name="afternoonStart" type="time" value="' + escapeHtml(item.afternoonStart || '13:00') + '"></label><label>EVENING START<input name="eveningStart" type="time" value="' + escapeHtml(item.eveningStart) + '"></label></div><button class="button button-primary" type="submit">SAVE SETTINGS ↗</button><p class="muted">Workspace changes take effect immediately and are restored when the Control Center restarts. If the selected folder is moved or removed, FORGE falls back to the launch directory.</p></form>'
       + '</div><div class="stack">'
       + '<form id="profile-form" class="panel settings-form"><div class="eyebrow">SIGNED-IN PROFILE</div><h2>Local owner account</h2><div class="account-card"><span class="account-avatar">' + escapeHtml((profile.user.displayName || 'F').slice(0, 1).toUpperCase()) + '</span><div><strong>' + escapeHtml(profile.user.displayName) + '</strong><small>@' + escapeHtml(profile.user.username) + ' · OWNER</small></div></div><label>DISPLAY NAME<input name="displayName" value="' + escapeHtml(profile.user.displayName) + '" maxlength="80" required></label><button class="button button-secondary" type="submit">SAVE PROFILE</button><div class="info-table"><div><small>ACCOUNT CREATED</small><strong>' + escapeHtml(formatDate(profile.user.createdAt)) + '</strong></div><div><small>SESSION STARTED</small><strong>' + escapeHtml(formatDate(profile.user.sessionStartedAt)) + '</strong></div></div></form>'
       + '<form id="password-form" class="panel settings-form"><div class="eyebrow">ACCOUNT SECURITY</div><h2>Change password</h2><label>CURRENT PASSWORD<input name="currentPassword" type="password" autocomplete="current-password" required></label><label>NEW PASSWORD<input name="newPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><label>CONFIRM NEW PASSWORD<input name="confirmPassword" type="password" minlength="12" maxlength="256" autocomplete="new-password" required></label><button class="button button-secondary" type="submit">UPDATE PASSWORD</button><small class="muted">Changing the password revokes all current local sessions. Sign in again with the new password.</small></form>'
@@ -1267,6 +1406,7 @@
           theme: data.get('theme'),
           sessionTimeoutMinutes: Number(data.get('sessionTimeoutMinutes')),
           morningStart: data.get('morningStart'),
+          afternoonStart: data.get('afternoonStart'),
           eveningStart: data.get('eveningStart'),
         },
       });
@@ -1445,7 +1585,10 @@
   pageContent.addEventListener('submit', async (event) => {
     const form = event.target;
     try {
-      if (form.id === 'planner-form') {
+      if (form.id === 'cli-command-form') {
+        event.preventDefault();
+        await executeCliCommand(form);
+      } else if (form.id === 'planner-form') {
         event.preventDefault();
         const data = new FormData(form);
         state.planner = {
@@ -1542,12 +1685,25 @@
     void renderCurrentPage();
   });
   $('#setup-form').addEventListener('submit', setupAccount);
+  $('#setup-form').addEventListener('click', (event) => {
+    const next = event.target.closest('[data-onboarding-next]');
+    const back = event.target.closest('[data-onboarding-back]');
+    if (next) {
+      event.preventDefault();
+      moveSetupStep(1);
+    } else if (back) {
+      event.preventDefault();
+      moveSetupStep(-1);
+    }
+  });
   $('#login-form').addEventListener('submit', signIn);
   $('#logout').addEventListener('click', signOut);
   $('#refresh-page').addEventListener('click', refreshPage);
   $('#theme-toggle').addEventListener('click', async () => {
     if (!state.settings) return;
-    state.settings.theme = document.documentElement.dataset.theme === 'morning' ? 'evening' : 'morning';
+    const cycle = ['morning', 'afternoon', 'evening'];
+    const current = document.documentElement.dataset.theme;
+    state.settings.theme = cycle[(cycle.indexOf(current) + 1) % cycle.length];
     try {
       const result = await api('/api/settings', {
         method: 'PUT',

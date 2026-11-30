@@ -327,7 +327,7 @@ class ForgeClientTests(unittest.TestCase):
         client = ForgeClient()
         client._request = Mock(side_effect=[
             {"tool": "filesystem.read", "allowed": False},
-            {"default": "deny", "allow": ["filesystem.read"], "deny": []},
+            {"policy": {"default": "deny", "allow": ["filesystem.read"], "deny": []}},
         ])
         decision = client.evaluate_policy("filesystem.read")
         self.assertFalse(decision["allowed"])
@@ -368,6 +368,11 @@ class ForgeClientTests(unittest.TestCase):
         parsed = parser.parse_args(["candidate-build", "--no-debian", "--yes"])
         self.assertEqual(parsed.command, "candidate-build")
         self.assertTrue(parsed.no_debian)
+        parsed = parser.parse_args([
+            "settings", "--theme", "afternoon", "--afternoon-start", "13:30",
+        ])
+        self.assertEqual(parsed.theme, "afternoon")
+        self.assertEqual(parsed.afternoon_start, "13:30")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync,
+  lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,6 +28,7 @@ function setup(auth, workspacePath, overrides = {}) {
       workspacePath,
       theme: 'morning',
       morningStart: '06:30',
+      afternoonStart: '13:00',
       eveningStart: '19:15',
       sessionTimeoutMinutes: 15,
       ...overrides,
@@ -57,6 +58,7 @@ test('local owner account stores a scrypt hash outside the project and issues an
     assert.equal(readFileSync(accountFile, 'utf8').includes(PASSWORD), false);
     assert.equal(settings.workspacePath, f.root);
     assert.equal(settings.theme, 'morning');
+    assert.equal(settings.afternoonStart, '13:00');
     assert.equal(settings.sessionTimeoutMinutes, 15);
     if (process.platform !== 'win32') {
       assert.equal(statSync(f.state).mode & 0o777, 0o700);
@@ -80,6 +82,29 @@ test('local owner account stores a scrypt hash outside the project and issues an
     assert.equal(auth.getUser(cookie), null);
     assert.equal(auth.sessionCount(), 0);
     assert.throws(() => setup(auth, f.root), /already exists/);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('three-phase themes persist and older settings receive a backward-compatible afternoon default', () => {
+  const f = fixture();
+  try {
+    const auth = createGuiAuth({ stateDirectory: f.state, workspacePath: f.root });
+    setup(auth, f.root, { theme: 'afternoon', afternoonStart: '14:00' });
+    const settingsFile = path.join(f.state, 'settings.json');
+    const settings = JSON.parse(readFileSync(settingsFile, 'utf8'));
+    assert.equal(settings.theme, 'afternoon');
+    assert.equal(settings.afternoonStart, '14:00');
+
+    delete settings.afternoonStart;
+    writeFileSync(settingsFile, JSON.stringify(settings));
+    assert.equal(auth.getSettings().afternoonStart, '13:00');
+
+    const updated = auth.updateSettings({ ...auth.getSettings(), theme: 'evening', afternoonStart: '12:45' });
+    assert.equal(updated.theme, 'evening');
+    assert.equal(updated.afternoonStart, '12:45');
+    assert.throws(() => auth.updateSettings({ ...updated, afternoonStart: updated.morningStart }), /must be different/);
   } finally {
     f.cleanup();
   }

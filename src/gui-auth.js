@@ -116,10 +116,16 @@ function validateTimeout(value, fallback = DEFAULT_SESSION_MINUTES) {
 
 function validateTheme(value, fallback = 'auto') {
   const selected = value === undefined ? fallback : value;
-  if (!['auto', 'morning', 'evening'].includes(selected)) {
-    throw new Error('Theme must be auto, morning or evening.');
+  if (!['auto', 'morning', 'afternoon', 'evening'].includes(selected)) {
+    throw new Error('Theme must be auto, morning, afternoon or evening.');
   }
   return selected;
+}
+
+function validateThemeSchedule(morningStart, afternoonStart, eveningStart) {
+  if (new Set([morningStart, afternoonStart, eveningStart]).size !== 3) {
+    throw new Error('Morning, afternoon and evening theme start times must be different.');
+  }
 }
 
 function tokenDigest(token) {
@@ -158,6 +164,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
     schemaVersion: 1,
     theme: 'auto',
     morningStart: '07:00',
+    afternoonStart: '13:00',
     eveningStart: '18:00',
     sessionTimeoutMinutes: DEFAULT_SESSION_MINUTES,
     workspacePath: path.resolve(workspacePath),
@@ -181,6 +188,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
       schemaVersion: 1,
       theme: validateTheme(stored.theme),
       morningStart: parseTime(stored.morningStart, '07:00'),
+      afternoonStart: parseTime(stored.afternoonStart, '13:00'),
       eveningStart: parseTime(stored.eveningStart, '18:00'),
       sessionTimeoutMinutes: validateTimeout(stored.sessionTimeoutMinutes),
       workspacePath: typeof stored.workspacePath === 'string' ? path.resolve(stored.workspacePath) : path.resolve(workspacePath),
@@ -193,11 +201,13 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
       schemaVersion: 1,
       theme: validateTheme(settings.theme),
       morningStart: parseTime(settings.morningStart, '07:00'),
+      afternoonStart: parseTime(settings.afternoonStart, '13:00'),
       eveningStart: parseTime(settings.eveningStart, '18:00'),
       sessionTimeoutMinutes: validateTimeout(settings.sessionTimeoutMinutes),
       workspacePath: path.resolve(settings.workspacePath),
       updatedAt: new Date().toISOString(),
     };
+    validateThemeSchedule(next.morningStart, next.afternoonStart, next.eveningStart);
     atomicJson(settingsFile, next);
     return next;
   };
@@ -227,6 +237,7 @@ export function createGuiAuth({ stateDirectory = defaultStateDirectory(), worksp
       ...initial,
       theme: validateTheme(settings.theme),
       morningStart: parseTime(settings.morningStart, initial.morningStart),
+      afternoonStart: parseTime(settings.afternoonStart, initial.afternoonStart),
       eveningStart: parseTime(settings.eveningStart, initial.eveningStart),
       sessionTimeoutMinutes: validateTimeout(settings.sessionTimeoutMinutes, initial.sessionTimeoutMinutes),
       workspacePath: path.resolve(settings.workspacePath || workspacePath),

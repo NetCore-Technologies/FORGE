@@ -10,6 +10,7 @@ import { createGuiAuth } from './gui-auth.js';
 import { createVerificationPlan } from './verify.js';
 import { runExecutionEngine, inferExecutionPlan, listExecutionTraces, readExecutionTrace, compareExecutionTraces, createDeploymentPlan, createReleaseCandidatePlan, buildReleaseCandidate, listReleaseCandidates, verifyReleaseCandidate } from './engine/index.js';
 import { createDefaultPolicy, evaluateToolPolicy, isToolPattern, normalizePolicy } from './policy.js';
+import { draftLocalExecutionPlan } from './ai.js';
 
 const GUI_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 const FILES = new Map([
@@ -587,6 +588,47 @@ function publicRun(run) {
   };
 }
 
+const GUI_CLI_ACTIONS = Object.freeze([
+  { id: 'doctor', label: 'Runtime diagnostics', description: 'Inspect Node.js, operating system and local runtime readiness.' },
+  { id: 'inspect', label: 'Workspace inspection', description: 'Audit the selected workspace and its project manifests.' },
+  { id: 'backends', label: 'Detected verification adapters', description: 'List project-aware checks for a selected profile.' },
+  { id: 'engine-plan', label: 'Infer execution plan', description: 'Build the execution plan without running checks.' },
+  { id: 'engine-run', label: 'Run execution engine', description: 'Execute selected project checks and write a trace; explicit confirmation required.' },
+  { id: 'engine-deploy', label: 'Deployment preflight', description: 'Inspect release and APT gates without publishing.' },
+  { id: 'trace-list', label: 'List execution traces', description: 'Read recent local execution evidence.' },
+  { id: 'policy-show', label: 'Show guardrail policy', description: 'Display the active local allow/deny policy.' },
+  { id: 'policy-evaluate', label: 'Evaluate a tool policy', description: 'Check whether one tool is permitted by local policy.' },
+]);
+
+function createCliOutputCapture(maximumBytes = 1024 * 1024) {
+  let output = '';
+  let bytes = 0;
+  let truncated = false;
+  return {
+    write(chunk) {
+      const value = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+      const remaining = maximumBytes - bytes;
+      if (remaining <= 0) {
+        truncated = true;
+        return false;
+      }
+      const encoded = Buffer.from(value, 'utf8');
+      if (encoded.length > remaining) {
+        output += encoded.subarray(0, remaining).toString('utf8');
+        bytes = maximumBytes;
+        truncated = true;
+        return false;
+      }
+      output += value;
+      bytes += encoded.length;
+      return true;
+    },
+    read() {
+      return { output, truncated };
+    },
+  };
+}
+
 export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
   if (typeof fetchImplementation !== 'function') throw new TypeError('A fetch implementation is required.');
   const controller = new globalThis.AbortController();
@@ -618,6 +660,7 @@ export async function getLocalAiStatus(fetchImplementation = globalThis.fetch) {
 const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
 export function createGuiServer(projectRoot, options = {}) {
+  const fetchImplementation = typeof options.fetch === 'function' ? options.fetch : globalThis.fetch;
   const launchRoot = path.resolve(projectRoot || process.cwd());
   let root = launchRoot;
   let workspaceWarning = null;
@@ -936,7 +979,7 @@ export function createGuiServer(projectRoot, options = {}) {
     if (pathname === '/api/settings' && method === 'PUT') {
       try {
         const body = await readJsonRequest(request);
-        const allowed = new Set(['theme', 'morningStart', 'eveningStart', 'sessionTimeoutMinutes', 'workspacePath']);
+        const allowed = new Set(['theme', 'morningStart', 'afternoonStart', 'eveningStart', 'sessionTimeoutMinutes', 'workspacePath']);
         const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
         if (unexpected.length) throw requestError(400, 'Unsupported setting(s): ' + unexpected.join(', '));
         const current = auth.getSettings();
@@ -1026,6 +1069,81 @@ export function createGuiServer(projectRoot, options = {}) {
             allow: policy.allow,
             deny: policy.deny,
           },
+        }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/cli/actions' && (method === 'GET' || method === 'HEAD')) {
+      send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+        actions: GUI_CLI_ACTIONS,
+        arbitraryShell: false,
+      }));
+      return;
+    }
+    if (pathname === '/api/cli/execute' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const allowed = new Set(['action', 'profile', 'timeoutSeconds', 'tool', 'confirmed']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported CLI runner option(s): ' + unexpected.join(', '));
+        if (typeof body.action !== 'string' || !GUI_CLI_ACTIONS.some((item) => item.id === body.action)) {
+          throw requestError(400, 'Choose a supported FORGE CLI operation.');
+        }
+        const profile = body.profile === undefined ? 'standard' : body.profile;
+        if (!['quick', 'standard', 'release'].includes(profile)) {
+          throw requestError(400, 'Profile must be quick, standard or release.');
+        }
+        const timeoutSeconds = body.timeoutSeconds === undefined ? 120 : body.timeoutSeconds;
+        if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1800) {
+          throw requestError(400, 'Timeout must be a whole number from 1 to 1800 seconds.');
+        }
+        if (body.action === 'engine-run' && body.confirmed !== true) {
+          throw requestError(400, 'Explicit confirmation is required before executing project checks.');
+        }
+        if (body.action !== 'engine-run' && body.confirmed !== undefined && typeof body.confirmed !== 'boolean') {
+          throw requestError(400, 'confirmed must be a boolean.');
+        }
+        if (body.action === 'policy-evaluate'
+          && (typeof body.tool !== 'string' || !body.tool.trim() || body.tool.length > 128)) {
+          throw requestError(400, 'A tool identifier of 1–128 characters is required.');
+        }
+
+        const argsByAction = {
+          doctor: ['doctor', '--json'],
+          inspect: ['inspect', root, '--deep', '--json'],
+          backends: ['backends', root, '--profile', profile, '--json'],
+          'engine-plan': ['engine', 'plan', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--json'],
+          'engine-run': ['engine', 'run', root, '--profile', profile, '--timeout', String(timeoutSeconds), '--json'],
+          'engine-deploy': ['engine', 'deploy', root, '--dry-run', '--json'],
+          'trace-list': ['trace', 'list', '--format', 'json', '--limit', '50'],
+          'policy-show': ['guard', 'policy', 'show', '--json'],
+          'policy-evaluate': ['guard', 'check', '--tool', body.tool, '--json'],
+        };
+        const stdout = createCliOutputCapture();
+        const stderr = createCliOutputCapture(256 * 1024);
+        const { main: runForgeCli } = await import('./cli.js');
+        const exitCode = await runForgeCli(argsByAction[body.action], {
+          cwd: root,
+          stdout,
+          stderr,
+        });
+        const out = stdout.read();
+        const err = stderr.read();
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
+          action: body.action,
+          exitCode,
+          status: exitCode === 0 ? 'passed' : 'failed',
+          stdout: out.output,
+          stderr: err.output,
+          outputTruncated: out.truncated || err.truncated,
+          executed: true,
+          shellUsed: false,
         }));
       } catch (cause) {
         request.resume();
@@ -1265,7 +1383,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     if (pathname === '/api/ai/status' && (method === 'GET' || method === 'HEAD')) {
       try {
-        const result = await getLocalAiStatus();
+        const result = await getLocalAiStatus(fetchImplementation);
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({
@@ -1317,6 +1435,40 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
           error: cause instanceof Error ? cause.message : 'Local AI request failed.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/ai/plan-draft' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 12 * 1024);
+        const allowed = new Set(['model', 'goal', 'profile']);
+        const unexpected = Object.keys(body).filter((key) => !allowed.has(key));
+        if (unexpected.length) throw requestError(400, 'Unsupported AI planning option(s): ' + unexpected.join(', '));
+        if (typeof body.goal !== 'string' || !body.goal.trim() || body.goal.length > 4000) {
+          throw requestError(400, 'Planning goal must contain 1–4000 characters.');
+        }
+        if (typeof body.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,100}$/.test(body.model)) {
+          throw requestError(400, 'Select a valid model reported by local Ollama.');
+        }
+        const profile = body.profile === undefined ? 'standard' : body.profile;
+        if (!['quick', 'standard', 'release'].includes(profile)) {
+          throw requestError(400, 'Profile must be quick, standard or release.');
+        }
+        const status = await getLocalAiStatus(fetchImplementation);
+        if (status.status !== 'online' || !status.models.some((item) => item.name === body.model)) {
+          throw requestError(409, 'The selected model is not currently available from local Ollama.');
+        }
+        const plan = inferExecutionPlan(root, { profile });
+        const draft = await draftLocalExecutionPlan({
+          fetchImplementation, model: body.model, goal: body.goal, profile, checks: plan.checks,
+        });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ draft }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Local plan drafting failed.',
         }));
       }
       return;
