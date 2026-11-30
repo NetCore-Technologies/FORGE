@@ -193,6 +193,7 @@ try {
   await page.waitForURL('**/evaluation');
 
   // The shortcut guide is reachable from the keyboard and the command palette.
+  await page.locator('#command-palette').waitFor({ state: 'hidden' });
   await page.keyboard.press('Shift+/');
   await page.locator('#keyboard-shortcuts').waitFor({ state: 'visible' });
   await page.locator('#keyboard-shortcuts-title').getByText('Keyboard shortcuts').waitFor();

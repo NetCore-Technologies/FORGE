@@ -2575,7 +2575,8 @@
     const target = event.target;
     const editingText = target instanceof HTMLElement
       && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-    if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !editingText) {
+    const shortcutHelpKey = event.key === '?' || (event.code === 'Slash' && event.shiftKey);
+    if (shortcutHelpKey && !event.ctrlKey && !event.metaKey && !event.altKey && !editingText) {
       event.preventDefault();
       openKeyboardShortcuts();
       return;
