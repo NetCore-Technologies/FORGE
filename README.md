@@ -21,7 +21,6 @@
 **[CLI](https://netcore-technologies.github.io/FORGE/cli.html)** ·
 **[Downloads](https://netcore-technologies.github.io/FORGE/install.html)** ·
 **[Roadmap](https://netcore-technologies.github.io/FORGE/roadmap.html)**
->>>>>>> edeadd0 (Refine Docs)
 
 </div>
 
