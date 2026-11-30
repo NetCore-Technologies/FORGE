@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards } from '../scripts/check-release.js';
+import { inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -91,6 +91,9 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets })
     .some((message) => message.includes('must be gated at job level')));
+  const unsigned = npmPublish.replace('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
+  assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets })
+    .some((message) => message.includes('must verify an annotated signed release tag')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {
@@ -113,3 +116,14 @@ test('release candidate is blocked when versioned release notes are omitted', ()
   assert.equal(report.ok, false);
   assert.ok(report.errors.some((message) => message.includes('version-matched')));
 });
+
+test('APT repository candidate workflow is manual, read-only and artifact-only', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflow = readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8');
+  assert.deepEqual(inspectAptCandidateWorkflow(workflow), []);
+  assert.ok(inspectAptCandidateWorkflow(workflow.replace('contents: read', 'contents: write'))
+    .some((message) => message.includes('must not publish')));
+  assert.ok(inspectAptCandidateWorkflow(workflow.replace('actions/upload-artifact', 'actions/deploy-pages'))
+    .some((message) => message.includes('must not publish')));
+});
+

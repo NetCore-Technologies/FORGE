@@ -137,6 +137,13 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
     if (!publishing.includes(specification.publishLine)) {
       errors.push(specification.name + ' job is missing its expected publishing action.');
     }
+    if (!publishing.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
+      errors.push(specification.name + ' must verify an annotated signed release tag before publishing.');
+    }
+    if (!publishing.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
+      || !publishing.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
+      errors.push(specification.name + ' must import the configured release public key and pin its fingerprint.');
+    }
     if (!specification.source.includes("- 'v*.*.*'")) {
       errors.push(specification.name + ' must be restricted to semantic-version tags.');
     }
@@ -149,6 +156,21 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets }) {
   }
   return errors;
 }
+export function inspectAptCandidateWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) return ['Signed APT candidate workflow is missing.'];
+  if (!source.includes('workflow_dispatch:')) errors.push('APT candidate workflow must be manual-only.');
+  if (!source.includes('contents: read')) errors.push('APT candidate workflow must keep repository permissions read-only.');
+  if (source.includes('contents: write') || source.includes('actions/deploy-pages') || source.includes('softprops/action-gh-release')) {
+    errors.push('APT candidate workflow must not publish, deploy Pages or create releases.');
+  }
+  if (!source.includes('scripts/build-deb.sh') || !source.includes('scripts/build-apt-repo.sh')) {
+    errors.push('APT candidate workflow must build both the Debian package and signed repository metadata.');
+  }
+  if (!source.includes('actions/upload-artifact')) errors.push('APT candidate workflow must preserve the candidate as a review artifact.');
+  return errors;
+}
+
 export function inspectReleaseCandidate({ manifest, lockfile, packlist, changelog, candidateVersion = '', releaseTag = '' }) {
   const errors = [
     ...inspectReleaseMetadata({ manifest, lockfile, candidateVersion, releaseTag }),
@@ -188,6 +210,9 @@ function run() {
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
   }));
+  report.errors.push(...inspectAptCandidateWorkflow(
+    readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),
+  ));
   report.ok = report.errors.length === 0;
   if (!report.ok) {
     process.stderr.write(report.errors.join('\n') + '\n');
