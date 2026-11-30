@@ -248,3 +248,36 @@ test('runWhen skips when its expected terminal result does not match', async () 
   assert.equal(results[0].status, 'skipped');
   assert.match(results[0].error, /requires failed/);
 });
+
+test('manifest directory symlinks are rejected before reading workspace files', () => {
+  const fixture = workspace();
+  try {
+    const external = path.join(fixture.root, 'external');
+    mkdirSync(external);
+    writeFileSync(
+      path.join(external, 'verification-manifest.json'),
+      JSON.stringify({ schemaVersion: 1, checks: [{ name: 'node:lint' }] }),
+    );
+    rmSync(path.join(fixture.root, '.forge'), { recursive: true, force: true });
+    symlinkSync(external, path.join(fixture.root, '.forge'));
+    assert.throws(() => applyVerificationManifest(fixture.root, discovered), /real directory/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('filesystem conditions remain metadata and do not become outcome branches', async () => {
+  const calls = [];
+  const steps = [
+    executionStep('node:lint', 'lint', {
+      dependsOn: [],
+      condition: { exists: 'src' },
+      enabled: true,
+    }),
+  ];
+  const results = await runVerificationPlanAsync(steps, process.cwd(), {
+    spawn: fakeSpawn({ lint: 0 }, calls),
+  });
+  assert.deepEqual(calls, ['lint']);
+  assert.equal(results[0].status, 'passed');
+});

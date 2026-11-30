@@ -163,10 +163,13 @@ export function extendVerificationSteps({
   if (verification === undefined) return topologicallyOrder([...steps]);
   object(verification, 'package.json forge.verification');
 
-  const allowedFields = new Set(['checks', 'commandAllowlist']);
+  const allowedFields = new Set(['checks', 'commandAllowlist', 'requireApproval']);
   const unexpected = Object.keys(verification).filter((key) => !allowedFields.has(key));
   if (unexpected.length) {
     throw new TypeError('Unsupported forge.verification field(s): ' + unexpected.join(', '));
+  }
+  if (verification.requireApproval !== undefined && typeof verification.requireApproval !== 'boolean') {
+    throw new TypeError('forge.verification.requireApproval must be a boolean.');
   }
   const checks = verification.checks === undefined ? [] : verification.checks;
   if (!Array.isArray(checks) || checks.length > 100) {

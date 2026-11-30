@@ -156,6 +156,19 @@ forge config show
 forge doctor
 ```
 
+## Deterministic environment snapshots
+
+Every inferred execution plan includes a deterministic runtime fingerprint covering the Node.js runtime, operating-system type and release, architecture, and a bounded inventory of environment-variable names. Execution traces record the same snapshot and expose its SHA-256 fingerprint in the run result and evidence record.
+
+Environment values are never exported directly. Only a small explicit set of non-secret behavioural settings (such as `CI`, `NODE_ENV`, locale and terminal flags) receive SHA-256 value digests. Unknown variables, personal paths, user identifiers and credential-shaped names are represented by presence plus a redaction reason; secret-looking values are also redacted. The inventory is capped at 512 variables and individual digest inputs are capped at 4 KiB. This is a reproducibility fingerprint, not a dump of the process environment and not a sandbox.
+
+Portable plan and trace JSON exports preserve the validated snapshot. The export layer reconstructs an allowlisted schema and verifies its fingerprint before including it:
+
+~~~bash
+forge export plan . --format json
+forge export trace TRACE_UUID --format json
+~~~
+
 ## Local Control Center
 
 Run `forge gui` to start the local multi-page Control Center on `127.0.0.1`. The first boot creates a local owner account and selects a workspace, appearance and idle-session timeout. After sign-in, the GUI can plan and run checks, execute package scripts declared by the project after confirmation, edit local policy, browse and review project text-file edits, inspect traces and deployment gates, and optionally request advice from a local Ollama model. It does not expose a remote control plane or publish releases. Press Ctrl+C to stop it. See [GUI documentation](GUI.md) and [Control Center details](CONTROL_CENTER.md).

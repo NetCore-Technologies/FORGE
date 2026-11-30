@@ -19,6 +19,17 @@ function isRecord(value) {
 }
 
 function readManifest(projectRoot) {
+  const directory = path.join(projectRoot, '.forge');
+  let directoryInfo;
+  try {
+    directoryInfo = lstatSync(directory);
+  } catch (cause) {
+    if (cause?.code === 'ENOENT') return null;
+    throw cause;
+  }
+  if (directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) {
+    throw new Error('.forge must be a real directory; symbolic links and non-directory paths are not allowed.');
+  }
   const file = path.join(projectRoot, MANIFEST_PATH);
   let before;
   try {
