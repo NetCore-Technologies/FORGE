@@ -283,6 +283,60 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   }
   return errors;
 }
+export function inspectContainerDigestPromotion({ workflow, script } = {}) {
+  const errors = [];
+  const publish = extractNamedJob(workflow, 'publish');
+  if (!publish) return ['OCI digest promotion workflow is missing its publish job.'];
+  const stepBlock = (source, name) => {
+    const lines = source.split(/\r?\n/);
+    const start = lines.findIndex((line) => line === '      - name: ' + name);
+    if (start < 0) return '';
+    let end = lines.length;
+    for (let index = start + 1; index < lines.length; index += 1) {
+      if (/^      - /.test(lines[index])) { end = index; break; }
+    }
+    return lines.slice(start, end).join('\n');
+  };
+  const metadata = stepBlock(publish, 'Generate image metadata');
+  const build = stepBlock(publish, 'Build, attest and publish');
+  const promotion = stepBlock(publish, 'Promote immutable build digest to verified release tags');
+  const buildIndex = publish.indexOf('      - name: Build, attest and publish');
+  const promotionIndex = publish.indexOf('      - name: Promote immutable build digest to verified release tags');
+  const dollar = String.fromCharCode(36);
+  const directChannelTag = 'type=raw,value=' + dollar + '{{ steps.verify-tag.outputs.container_tag }}';
+  const digestOutput = 'FORGE_CONTAINER_DIGEST: ' + dollar + '{{ steps.build.outputs.digest }}';
+  const releaseOutput = 'FORGE_CONTAINER_RELEASE_TAG: ' + dollar + '{{ github.ref_name }}';
+  const channelOutput = 'FORGE_CONTAINER_CHANNEL_TAG: ' + dollar + '{{ steps.verify-tag.outputs.container_tag }}';
+  if (!metadata.includes('type=sha,format=short,prefix=sha-')
+    || metadata.includes('type=ref,event=tag')
+    || metadata.includes(directChannelTag)) {
+    errors.push('OCI release builds must publish an immutable SHA tag first, not mutable version/channel aliases.');
+  }
+  if (!build.includes('id: build') || !build.includes('push: true')
+    || !build.includes('platforms: linux/amd64,linux/arm64')) {
+    errors.push('OCI image build must expose its pushed multi-architecture manifest digest.');
+  }
+  if (buildIndex < 0 || promotionIndex <= buildIndex
+    || !promotion.includes("if: github.ref_type == 'tag'")
+    || !promotion.includes(digestOutput)
+    || !promotion.includes(releaseOutput)
+    || !promotion.includes(channelOutput)
+    || !promotion.includes('node scripts/promote-container-digest.js')) {
+    errors.push('Verified release tags must be promoted only after the build, from its exact digest and signed-tag channel.');
+  }
+  if (typeof script !== 'string'
+    || !script.includes('export function promoteContainerDigest')
+    || !script.includes('classifyReleaseChannel')
+    || !script.includes("'imagetools', 'inspect'")
+    || !script.includes("'imagetools', 'create'")
+    || !script.includes('source digest differs')
+    || !script.includes('not the requested immutable digest')
+    || !script.includes('shell: false')) {
+    errors.push('Container digest promoter must verify the source digest, signed-tag channel and each registry alias without a shell.');
+  }
+  return errors;
+}
+
 export function inspectNpmTrustedPublishingWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) {
@@ -950,6 +1004,10 @@ function run() {
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
     containerPublish: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
+  }));
+  report.errors.push(...inspectContainerDigestPromotion({
+    workflow: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
+    script: readFileSync(path.join(root, 'scripts/promote-container-digest.js'), 'utf8'),
   }));
   report.errors.push(...inspectAptCandidateWorkflow(
     readFileSync(path.join(root, '.github/workflows/apt-repository-candidate.yml'), 'utf8'),

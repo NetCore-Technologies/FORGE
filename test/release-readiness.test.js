@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectContainerDigestPromotion, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -143,6 +143,36 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: provenanceNotChecked, releaseAssets, containerPublish })
     .some((message) => message.includes('exact workflow identity')));
+});
+
+test('OCI release publication builds once by digest and promotes verified aliases afterwards', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflow = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
+  const script = readFileSync(path.join(root, 'scripts/promote-container-digest.js'), 'utf8');
+  assert.deepEqual(inspectContainerDigestPromotion({ workflow, script }), []);
+
+  const directTagBuild = workflow.replace(
+    '            type=sha,format=short,prefix=sha-',
+    '            type=sha,format=short,prefix=sha-\n            type=ref,event=tag',
+  );
+  assert.ok(inspectContainerDigestPromotion({ workflow: directTagBuild, script })
+    .some((message) => message.includes('immutable SHA tag first')));
+
+  const noDigestOutput = workflow.replace('        id: build\n', '');
+  assert.ok(inspectContainerDigestPromotion({ workflow: noDigestOutput, script })
+    .some((message) => message.includes('expose its pushed multi-architecture manifest digest')));
+
+  const wrongDigest = workflow.replace('steps.build.outputs.digest', 'steps.meta.outputs.digest');
+  assert.ok(inspectContainerDigestPromotion({ workflow: wrongDigest, script })
+    .some((message) => message.includes('exact digest')));
+
+  const wrongChannel = workflow.replace('steps.verify-tag.outputs.container_tag', 'steps.other.outputs.container_tag');
+  assert.ok(inspectContainerDigestPromotion({ workflow: wrongChannel, script })
+    .some((message) => message.includes('signed-tag channel')));
+
+  const unsafePromoter = script.replace("'imagetools', 'inspect'", "'imagetools', 'inspect-unsafe'");
+  assert.ok(inspectContainerDigestPromotion({ workflow, script: unsafePromoter })
+    .some((message) => message.includes('verify the source digest')));
 });
 
 test('release notes require a matching version and substantive populated sections', () => {

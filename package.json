@@ -46,7 +46,8 @@
     "check:support": "node scripts/support-windows.js --check",
     "compatibility:matrix": "node scripts/compatibility-matrix.js",
     "check:compatibility": "node scripts/compatibility-matrix.js --check",
-    "verify:archive": "node scripts/verify-cross-platform-archive.js"
+    "verify:archive": "node scripts/verify-cross-platform-archive.js",
+    "promote:container-digest": "node scripts/promote-container-digest.js"
   },
   "keywords": [
     "developer-tools",

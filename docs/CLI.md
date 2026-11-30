@@ -29,6 +29,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge guard explain --tool NAME` | Explain the matching rule that determined the decision |
 | `forge guard allow NAME` / `deny NAME` | Update policy rules |
 | `forge guard policy show` | Show policy |
+| `forge container verify IMAGE@DIGEST --identity URL` | Verify the official FORGE OCI digest with a pinned GitHub Actions identity using Cosign |
 | `forge hooks verify FILE --secret-env NAME --signature VALUE` | Verify webhook HMAC |
 | `forge trace list [options]` | Filter local evidence and export table, JSON or CSV |
 | `forge trace prune [--keep N]` | Safely retain the newest N event records |
@@ -105,6 +106,22 @@ When automatic retention is exceeded, FORGE keeps the newest configured records.
 ## Policy behaviour
 
 The policy evaluator accepts version 1 exact-match files and normalises them in memory to version 2. Version 2 supports constrained `*` and `?` wildcard rules; matching is anchored to the entire tool identifier, and any matching deny rule overrides allow rules. `forge guard explain --tool NAME` reports the winning rule. Policy evaluation reports a decision but does not intercept tools or enforce process isolation.
+
+## Container signature verification
+
+FORGE signs the immutable OCI digest produced by its container publishing workflow using Sigstore keyless signing. The workflow obtains its signing identity through GitHub Actions OIDC, then verifies the signature before any release tag is promoted.
+
+Install [Cosign](https://github.com/sigstore/cosign) on the machine performing verification. Use the image digest, not a mutable tag, and specify the expected certificate identity exactly:
+
+~~~bash
+forge container verify \
+  'ghcr.io/netcore-technologies/forge@sha256:<64-lowercase-hex-characters>' \
+  --identity 'https://github.com/NetCore-Technologies/FORGE/.github/workflows/container-publish.yml@refs/heads/latest/development'
+~~~
+
+For a versioned release, replace the final identity ref with the exact signed release tag, for example **@refs/tags/v0.2.0-beta.3**. The verifier accepts only the official FORGE GHCR image, the **latest/development** publishing workflow or a semantic-version release tag from that same workflow, and GitHub's OIDC issuer (**https://token.actions.githubusercontent.com**).
+
+Verification is performed by Cosign with an exact certificate identity and OIDC issuer. FORGE additionally checks the returned JSON payloads for the expected repository and exact image digest. It fails closed when Cosign exits unsuccessfully, returns no signatures, emits malformed output, or reports a different image/digest. The result is recorded in local **.forge/events.jsonl** evidence. The command contacts GHCR and Sigstore services; it does not pull or run the container.
 
 ## Webhook verification
 
