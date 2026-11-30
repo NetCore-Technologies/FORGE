@@ -240,6 +240,30 @@ class ForgeClient:
     def deployment_plan(self) -> dict[str, Any]:
         return self._request("/api/deployment/plan")
 
+    def release_candidate_plan(self) -> dict[str, Any]:
+        """Check local candidate build gates separately from protected publish gates."""
+        return self._request("/api/deployment/candidate-plan")
+
+    def release_candidates(self) -> list[dict[str, Any]]:
+        """List validated local candidate manifests and artifact checksums."""
+        return self._request("/api/deployment/candidates").get("candidates", [])
+
+    def build_release_candidate(
+        self,
+        *,
+        confirmed: bool = False,
+        include_debian: bool = True,
+    ) -> dict[str, Any]:
+        """Build an unsigned local candidate only after explicit confirmation."""
+        if not confirmed:
+            raise ValueError("Set confirmed=True only after reviewing release_candidate_plan().")
+        return self._request(
+            "/api/deployment/build",
+            method="POST",
+            payload={"confirmed": True, "includeDebian": bool(include_debian)},
+        )["candidate"]
+
+
     def scripts(self) -> list[dict[str, Any]]:
         return self._request("/api/tasks").get("scripts", [])
 

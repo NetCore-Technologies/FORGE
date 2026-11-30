@@ -43,7 +43,8 @@ client.logout()
 - `overview()`, `settings()` and `update_settings(...)` expose local workspace state.
 - `plan(...)`, `run_verification(...)`, `runs()`, `traces()` and `trace(...)` expose the engine.
 - `scripts()` lists declared package scripts. `run_script(..., confirmed=True)` requires an explicit confirmation flag.
-- `deployment_plan()` inspects release readiness without publishing.
+- `deployment_plan()` inspects protected release readiness without publishing.
+- `release_candidate_plan()`, `release_candidates()` and `build_release_candidate(confirmed=True)` plan, list and build unsigned local package candidates; explicit confirmation is required and no release or APT publication occurs.
 - `credentials(current_password)`, `save_credential(...)`, `reveal_credential(...)` and `delete_credential(...)` manage the encrypted local vault. Each operation re-authenticates with the owner password; revealed secrets are returned only on request.
 - `ai_status()` and `ai_explain(...)` call only a local Ollama instance at 127.0.0.1.
 

@@ -214,7 +214,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
   if (!plan.ready) {
     const blocked = plan.checks.filter((check) => check.status !== 'ready')
       .map((check) => check.label + ': ' + check.detail);
-    throw new Error('Release candidate build is blocked:\\n' + blocked.join('\\n'));
+    throw new Error('Release candidate build is blocked:\n' + blocked.join('\n'));
   }
 
   const commit = await requireGit(root, ['rev-parse', '--verify', 'HEAD']);
@@ -226,7 +226,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
   }
   const manifest = JSON.parse(readFileSync(packageFile, 'utf8'));
   const generatedAt = new Date().toISOString();
-  const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\\.\\d{3}Z$/, 'Z');
+  const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const candidateId = randomUUID();
   const shortCommit = commit.trim().slice(0, 8);
   const candidatesDirectory = ensureSafeOutputDirectory(root, path.join('dist', 'candidates'));
@@ -279,7 +279,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
         if (!debian) throw new Error('Debian package builder finished without producing an all-architecture .deb.');
         const debianPath = path.join(temporary, debian);
         const fields = await runCommand('dpkg-deb', ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
-        const metadata = fields.stdout.trim().split(/\\r?\\n/);
+        const metadata = fields.stdout.trim().split(/\r?\n/);
         if (metadata[0] !== 'forge' || metadata[1] !== manifest.version || metadata[2] !== 'all') {
           throw new Error('Debian package metadata does not match the FORGE release manifest.');
         }
@@ -313,7 +313,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
     };
     const manifestPath = path.join(outputDirectory, 'candidate.json');
     const temporaryManifest = manifestPath + '.' + candidateId + '.tmp';
-    writeFileSync(temporaryManifest, JSON.stringify(result, null, 2) + '\\n', { mode: 0o600, flag: 'wx' });
+    writeFileSync(temporaryManifest, JSON.stringify(result, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
     renameSync(temporaryManifest, manifestPath);
     appendEvidence(root, {
       id: candidateId,

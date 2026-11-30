@@ -92,4 +92,4 @@ Use ForgeClient from forge_sdk or the forge-sdk command. The SDK restricts its e
 
 ## Current limitations
 
-The Control Center is local-first and single-owner. It is not a remote team console, hosted authentication provider, cloud CI runner or general-purpose container sandbox. Deployment actions are intentionally limited to a preflight locally; actual release and APT publication remain in protected GitHub Actions environments.
+The Control Center is local-first and single-owner. It is not a remote team console, hosted authentication provider, cloud CI runner or general-purpose container sandbox. Deployment actions can produce local unsigned package candidates, but public releases and APT publication remain protected; actual release and APT publication remain in protected GitHub Actions environments.

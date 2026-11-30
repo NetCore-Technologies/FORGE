@@ -116,6 +116,31 @@ class ForgeClientTests(unittest.TestCase):
             client.save_credential("owner-password", "API token", "secret", username="u" * 161)
         client._request.assert_not_called()
 
+    def test_release_candidate_build_requires_explicit_confirmation(self):
+        client = ForgeClient()
+        client._request = Mock(return_value={"candidate": {"candidateId": "candidate-1"}})
+        with self.assertRaisesRegex(ValueError, "confirmed=True"):
+            client.build_release_candidate()
+        client._request.assert_not_called()
+        result = client.build_release_candidate(confirmed=True, include_debian=False)
+        self.assertEqual(result["candidateId"], "candidate-1")
+        client._request.assert_called_once_with(
+            "/api/deployment/build",
+            method="POST",
+            payload={"confirmed": True, "includeDebian": False},
+        )
+
+    def test_release_candidate_plan_and_history_share_the_local_api(self):
+        client = ForgeClient()
+        client._request = Mock(side_effect=[
+            {"ready": True, "mode": "local-candidate"},
+            {"candidates": [{"candidateId": "candidate-1"}]},
+        ])
+        self.assertTrue(client.release_candidate_plan()["ready"])
+        self.assertEqual(client.release_candidates()[0]["candidateId"], "candidate-1")
+        self.assertEqual(client._request.call_args_list[0].args[0], "/api/deployment/candidate-plan")
+        self.assertEqual(client._request.call_args_list[1].args[0], "/api/deployment/candidates")
+
     def test_invalid_timeout_is_rejected(self):
         with self.assertRaises(ValueError):
             ForgeClient(timeout=0)
