@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 49,
+  "completedFeatures": 50,
   "domains": [
     {
       "number": 1,
@@ -194,7 +194,7 @@
         },
         {
           "id": 38,
-          "complete": false,
+          "complete": true,
           "title": "Support-window metadata"
         },
         {

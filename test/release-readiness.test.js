@@ -616,10 +616,13 @@ test('release support windows are verified against the signed tag in all publica
     .some((message) => message.includes('OCI support gate must run only for versioned tag images')));
 
   const otherFingerprint = 'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '$' + '{{ vars.OTHER_FINGERPRINT }}';
-  const wrongSigner = npmPublish.replace(
-    'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '$' + '{{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}',
-    otherFingerprint,
-  );
+  const signerStepMarker = '      - name: Verify the approved support window for the signed release';
+  const signerStepIndex = npmPublish.indexOf(signerStepMarker);
+  const wrongSigner = npmPublish.slice(0, signerStepIndex)
+    + npmPublish.slice(signerStepIndex).replace(
+      'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '$' + '{{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}',
+      otherFingerprint,
+    );
   assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: wrongSigner })
     .some((message) => message.includes('pinned release signer')));
 });
