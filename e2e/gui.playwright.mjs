@@ -11,7 +11,7 @@ await mkdir(path.join(project, '.forge'));
 await writeFile(path.join(project, 'package.json'), JSON.stringify({
   name: 'forge-browser-fixture',
   version: '1.2.3',
-  scripts: { lint: 'eslint .', test: 'node --test', audit: 'npm audit' },
+  scripts: { lint: 'node -e "process.exit(0)"', test: 'node -e "process.exit(0)"', audit: 'node -e "process.exit(0)"' },
   dependencies: { example: '^1.0.0' },
 }));
 await writeFile(path.join(project, 'pyproject.toml'), '[project]\nname = "fixture"\n');
@@ -105,9 +105,20 @@ try {
   assert.match(selectedPlanText, /node:audit/);
   assert.doesNotMatch(selectedPlanText, /node:lint/);
   assert.match(await page.locator('#plan-execute-command').textContent(), /--timeout 300 --retries 2 --only node:test,node:audit/);
-  assert.equal(await page.locator('#activity-count').textContent(), '2 of 2 recent events');
+  await page.locator('#plan-profile').selectOption('quick');
+  await page.locator('#plan-timeout').fill('30');
+  await page.locator('#plan-retries').fill('0');
+  await page.locator('#plan-only').fill('node:test');
+  await page.locator('#preview-plan').click();
+  await page.locator('#run-verification').waitFor({ state: 'visible' });
+  await page.locator('#run-verification').click();
+  await page.waitForFunction(() => document.querySelector('#run-status')?.textContent === 'PASSED', null, { timeout: 15000 });
+  assert.equal(await page.locator('#run-count').textContent(), '1/1');
+  assert.match(await page.locator('#run-checks').innerText(), /node:test/);\n  assert.match(await page.locator('#run-checks').innerText(), /PASSED/);
+  assert.equal(await page.locator('#cancel-verification').isDisabled(), true);
+  await page.locator('#activity-count').getByText('3 of 3 recent events').waitFor();\n  assert.equal(await page.locator('#activity-count').textContent(), '3 of 3 recent events');
   await page.locator('#activity-filter').selectOption('guard-decision');
-  assert.equal(await page.locator('#activity-count').textContent(), '1 of 2 recent events');
+  assert.equal(await page.locator('#activity-count').textContent(), '1 of 3 recent events');
   await page.locator('#activity-search').fill('network.fetch');
   assert.match(await page.locator('#activity-list').innerText(), /network\.fetch/);
   await page.locator('[data-nav="planner"]').click();

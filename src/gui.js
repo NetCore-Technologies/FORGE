@@ -237,7 +237,7 @@ function requestError(statusCode, message) {
 
 async function readJsonRequest(request) {
   const contentType = String(request.headers['content-type'] || '');
-  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     throw requestError(415, 'Content-Type must be application/json.');
   }
   const declaredLength = Number(request.headers['content-length'] || 0);
@@ -341,6 +341,7 @@ function publicRun(run) {
     checks,
     evidenceSaved: run.evidenceSaved,
     ...(run.evidenceWarning ? { evidenceWarning: run.evidenceWarning } : {}),
+    ...(run.error ? { error: run.error } : {}),
   };
 }
 
@@ -574,7 +575,7 @@ export function createGuiServer(projectRoot) {
       }
       return;
     }
-    const cancelMatch = pathname.match(/^\\/api\\/verification-runs\\/([0-9a-f-]{36})\\/cancel$/i);
+    const cancelMatch = pathname.match(/^\/api\/verification-runs\/([0-9a-f-]{36})\/cancel$/i);
     if (cancelMatch && method === 'POST') {
       request.resume();
       const run = runs.get(cancelMatch[1]);
@@ -594,7 +595,7 @@ export function createGuiServer(projectRoot) {
       send(response, method, 202, 'application/json; charset=utf-8', JSON.stringify({ run: publicRun(run) }));
       return;
     }
-    const runMatch = pathname.match(/^\\/api\\/verification-runs\\/([0-9a-f-]{36})$/i);
+    const runMatch = pathname.match(/^\/api\/verification-runs\/([0-9a-f-]{36})$/i);
     if (runMatch && (method === 'GET' || method === 'HEAD')) {
       const run = runs.get(runMatch[1]);
       if (!run) {

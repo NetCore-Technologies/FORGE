@@ -19,7 +19,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge --help` | Show help |
 | `forge --version` | Show version |
 | `forge init [directory]` | Initialise local configuration and event history |
-| `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
+| `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |\n| `forge backends [directory] [--profile quick|standard|release] [--json]` | Show detected project backends and the exact checks each profile will execute |
 | `forge config show` / `forge config migrate` | Inspect or upgrade local FORGE configuration |
 | `forge config set KEY VALUE` | Update an allow-listed verification or retention setting |
 | `forge inspect [directory] [--deep] [--json]` | Audit repository readiness and optional workflow/container security posture without running project code |
@@ -55,7 +55,7 @@ Run `forge gui` to start the dashboard on `127.0.0.1`. It shows repository check
 
 ## Repository inspection
 
-`forge inspect` checks common open-source repository standards, package metadata, GitHub Actions, documentation, website pages and Git state. It never executes package scripts or makes network requests. Missing recommendations are warnings, while invalid package metadata is an error.
+`forge backends` reports the project manifests that activate each adapter and lists each planned command without executing it. The output can be used to select checks for `forge verify --only`.\n\n`forge inspect` checks common open-source repository standards, package metadata, GitHub Actions, documentation, website pages and Git state. It never executes package scripts or makes network requests. Missing recommendations are warnings, while invalid package metadata is an error.
 
 ## Deep repository inspection
 

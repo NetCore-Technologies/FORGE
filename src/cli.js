@@ -39,12 +39,14 @@ Usage:
 Core commands:
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
+  backends [directory] [--profile quick|standard|release] [--json]
+                               List project-detected verification adapters and exact checks
   config show                  Display local FORGE configuration
   config set KEY VALUE         Update a validated configuration setting
   config migrate [--json]      Upgrade local configuration schema
   inspect [directory] [--deep] [--json]
                                Audit repository readiness and security posture
-  gui [directory] [--port N]   Start the read-only local Control Center
+  gui [directory] [--port N]   Start the local Control Center and verification runner
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts and safe spawn retries
   trace list [options]         Filter and export local execution evidence
@@ -475,6 +477,63 @@ function runInit(projectRoot, flags, io) {
   }
   io.stdout.write(`Initialised FORGE in ${forgeDirectory}\n`);
   io.stdout.write('Tool access defaults to deny. Explicitly allow only the tools your workflow needs.\n');
+  return 0;
+}
+
+function runBackends(projectRoot, flags, io) {
+  const profile = flags.profile || 'standard';
+  const plan = createVerificationPlan(projectRoot, { profile });
+  const labels = {
+    node: 'Node.js',
+    typescript: 'TypeScript',
+    python: 'Python',
+    go: 'Go',
+    rust: 'Rust',
+    java: 'Java',
+    css: 'CSS',
+    html: 'HTML',
+    shell: 'Shell',
+  };
+  const groups = new Map();
+  for (const step of plan.steps) {
+    if (!groups.has(step.adapter)) {
+      groups.set(step.adapter, {
+        id: step.adapter,
+        name: labels[step.adapter] || step.adapter,
+        checks: [],
+      });
+    }
+    groups.get(step.adapter).checks.push({
+      name: step.name,
+      command: step.command,
+      args: step.args,
+      shell: step.shell,
+      timeoutMs: step.timeoutMs,
+    });
+  }
+  const backends = [...groups.values()];
+  const result = {
+    command: 'backends',
+    project: projectRoot,
+    profile,
+    backendCount: backends.length,
+    checkCount: plan.steps.length,
+    backends,
+  };
+  if (flags.json) {
+    writeJson(io, result);
+    return 0;
+  }
+  io.stdout.write('FORGE verification backends · ' + projectRoot + '\n');
+  io.stdout.write('Profile: ' + profile + ' · ' + result.backendCount + ' backend(s) · ' + result.checkCount + ' check(s)\n\n');
+  for (const backend of backends) {
+    io.stdout.write(backend.name + ' · ' + backend.checks.length + ' check(s)\n');
+    for (const check of backend.checks) {
+      io.stdout.write('  ' + check.name + '  ' + [check.command, ...check.args].join(' ') + '\n');
+    }
+    io.stdout.write('\n');
+  }
+  io.stdout.write('Checks are planned from detected manifests. Run them with forge verify . --profile ' + profile + '.\n');
   return 0;
 }
 
@@ -1119,13 +1178,17 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     const { positionals, flags } = parseArgs(argv);
     const command = positionals.shift();
-    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui'].includes(command) ? positionals[0] : '.');
+    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends'].includes(command) ? positionals[0] : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'init') {
       if (positionals[0] && positionals[0] !== requestedProject) throw new Error('unexpected extra argument');
       return runInit(projectRoot, flags, io);
     }
     if (command === 'doctor') return runDoctor(projectRoot, flags, io, overrides.env || process.env, overrides.nodeVersion || process.versions.node);
+    if (command === 'backends') {
+      if (positionals.length > 1) throw new Error('forge backends accepts at most one project directory');
+      return runBackends(projectRoot, flags, io);
+    }
     if (command === 'config') return runConfig(projectRoot, positionals, flags, io);
     if (command === 'verify') {
       const controller = new globalThis.AbortController();
