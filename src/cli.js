@@ -70,8 +70,8 @@ Core commands:
   credentials reveal ID        Reveal one credential after owner re-authentication
   credentials delete ID        Delete a credential after typed confirmation
   gui [directory] [--port N]   Start the local Control Center and verification runner
-  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
-                               Run selected checks with bounded timeouts and safe spawn retries
+  verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--junit FILE] [--stream-json] [--json]
+                               Run selected checks with bounded timeouts, retries and limited parallel workers
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
   engine plan [directory]     Infer the project execution workflow without running it
@@ -112,6 +112,7 @@ Options:
   --json                       Print machine-readable JSON
   --timeout SECONDS            Bound each verification step (default: 120; maximum: 1800)
   --retries N                  Default transient process-start retry budget (0–3)
+  --concurrency N              Maximum concurrent checks (1–8; default: 1)
   --retry-budget CHECK=N,...   Override retry count for named checks (0–3 each)
   --stream-json                Emit structured verification events as JSON Lines
   --only CHECK[,CHECK...]      Run only named checks from the generated plan
@@ -575,6 +576,7 @@ function runBackends(projectRoot, flags, io) {
 async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   let timeoutMs;
   let retries = 0;
+  let concurrency = 1;
   if (flags.retries !== undefined) {
     if (typeof flags.retries !== 'string' || !/^[0-9]+$/.test(flags.retries)) {
       throw new Error('--retries must be an integer between 0 and 3');
@@ -582,6 +584,15 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
     retries = Number(flags.retries);
     if (!Number.isSafeInteger(retries) || retries < 0 || retries > 3) {
       throw new Error('--retries must be an integer between 0 and 3');
+    }
+  }
+  if (flags.concurrency !== undefined) {
+    if (typeof flags.concurrency !== 'string' || !/^[0-9]+$/.test(flags.concurrency)) {
+      throw new Error('--concurrency must be an integer between 1 and 8');
+    }
+    concurrency = Number(flags.concurrency);
+    if (!Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8) {
+      throw new Error('--concurrency must be an integer between 1 and 8');
     }
   }
   if (flags.timeout !== undefined) {
@@ -672,7 +683,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   }));
   if (flags['dry-run']) {
     const result = {
-      command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true,
+      command: 'verify', project: projectRoot, profile: plan.profile, dryRun: true, concurrency,
       checks: selectedSteps.map((step) => ({
         adapter: step.adapter,
         name: step.name,
@@ -697,7 +708,7 @@ async function runVerify(projectRoot, flags, io, env = process.env, signal) {
   const onEvent = flags['stream-json'] ? (event) => io.stdout.write(JSON.stringify(event) + String.fromCharCode(10)) : undefined;
   const checks = await runVerificationPlanAsync(selectedSteps, projectRoot, {
     capture: Boolean(flags.json || flags.junit || flags['stream-json']), env, timeoutMs, retries,
-    onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
+    concurrency, onEvent, correlationId, signal, failFast: Boolean(flags['fail-fast']),
   });
   const cancelled = Boolean(signal?.aborted) || checks.some((check) => check.status === 'cancelled');
   const passed = checks.length > 0 && checks.every((check) => check.status === 'passed');
@@ -1569,6 +1580,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           profile: flags.profile || 'standard',
           timeoutSeconds: parseBoundedInteger('timeout', 120, 1, 1800),
           retries: parseBoundedInteger('retries', 0, 0, 5),
+          concurrency: parseBoundedInteger('concurrency', 1, 1, 8),
           only: flags.only === undefined ? null : flags.only,
         });
         if (flags.json) writeJson(io, plan);
@@ -1591,6 +1603,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
             profile: flags.profile || 'standard',
             timeoutSeconds: parseBoundedInteger('timeout', 120, 1, 1800),
             retries: parseBoundedInteger('retries', 0, 0, 5),
+            concurrency: parseBoundedInteger('concurrency', 1, 1, 8),
             only: flags.only === undefined ? null : flags.only,
             signal: controller.signal,
             source: 'cli',

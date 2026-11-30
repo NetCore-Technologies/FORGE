@@ -425,3 +425,71 @@ test('async verification does not retry ordinary non-zero process exits', async 
     assert.equal(results[0].attempts, 1);
   } finally { f.cleanup(); }
 });
+
+test('async verification scheduler enforces its worker cap and preserves discovered result order', async () => {
+  const f = fixture();
+  let active = 0;
+  let maximumActive = 0;
+  const spawn = (_command, args) => {
+    const child = new EventEmitter();
+    child.pid = undefined;
+    child.kill = () => true;
+    child.stdout = null;
+    child.stderr = null;
+    active += 1;
+    maximumActive = Math.max(maximumActive, active);
+    scheduleTimer(() => {
+      active -= 1;
+      child.emit('close', 0, null);
+    }, 40);
+    return child;
+  };
+  try {
+    const steps = ['first', 'second', 'third', 'fourth', 'fifth'].map((name) => ({
+      name: 'fixture:' + name,
+      command: 'fake',
+      args: [name],
+    }));
+    const results = await runVerificationPlanAsync(steps, f.root, {
+      concurrency: 2,
+      timeoutMs: 2000,
+      spawn,
+    });
+    assert.equal(maximumActive, 2);
+    assert.equal(active, 0);
+    assert.deepEqual(results.map((item) => item.name), steps.map((item) => item.name));
+    assert.ok(results.every((item) => item.status === 'passed'));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('async verification validates concurrency before spawning and retains sequential default', async () => {
+  const f = fixture();
+  let calls = 0;
+  const spawn = () => {
+    calls += 1;
+    const child = new EventEmitter();
+    child.pid = undefined;
+    child.kill = () => true;
+    child.stdout = null;
+    child.stderr = null;
+    process.nextTick(() => child.emit('close', 0, null));
+    return child;
+  };
+  try {
+    await assert.rejects(runVerificationPlanAsync([{
+      name: 'fixture:invalid', command: 'fake', args: [],
+    }], f.root, { concurrency: 9, spawn }), /concurrency must be an integer between 1 and 8/);
+    assert.equal(calls, 0);
+
+    const sequential = await runVerificationPlanAsync([
+      { name: 'fixture:one', command: 'fake', args: ['one'] },
+      { name: 'fixture:two', command: 'fake', args: ['two'] },
+    ], f.root, { spawn });
+    assert.equal(calls, 2);
+    assert.deepEqual(sequential.map((item) => item.status), ['passed', 'passed']);
+  } finally {
+    f.cleanup();
+  }
+});

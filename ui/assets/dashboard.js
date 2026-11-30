@@ -594,14 +594,14 @@
       + panel('Next step', 'VERIFY', '<p class="panel-copy">Readiness checks confirm that expected files and metadata exist. Run a project-native verification plan separately to execute tests, lint and build commands.</p><a href="/planner" data-route="/planner" class="button button-primary button-small">BUILD VERIFICATION PLAN ↗</a>') + '</div></section>';
   }
 
-  async function loadPlan(profile = 'standard', timeout = 120, retries = 0) {
-    const query = new URLSearchParams({ profile, timeout: String(timeout), retries: String(retries) });
+  async function loadPlan(profile = 'standard', timeout = 120, retries = 0, concurrency = 1) {
+    const query = new URLSearchParams({ profile, timeout: String(timeout), retries: String(retries), concurrency: String(concurrency) });
     return api('/api/engine/plan?' + query);
   }
 
   async function renderPlanner() {
-    const params = state.planner || { profile: state.aiPlanDraft?.profile || 'standard', timeout: 120, retries: 0 };
-    const plan = await loadPlan(params.profile, params.timeout, params.retries);
+    const params = state.planner || { profile: state.aiPlanDraft?.profile || 'standard', timeout: 120, retries: 0, concurrency: 1 };
+    const plan = await loadPlan(params.profile, params.timeout, params.retries, params.concurrency || 1);
     state.plan = plan;
     const draftedNames = new Set((state.aiPlanDraft?.selectedChecks || []).map((item) => item.name));
     const draftBanner = state.aiPlanDraft
@@ -613,10 +613,10 @@
     pageContent.innerHTML = pageHeader('02 / VERIFICATION', 'Plan before you run.', 'FORGE infers checks from project manifests and local toolchains. Review the commands, select the checks and then start a real local execution.')
       + draftBanner
       + '<section class="content-grid"><div class="stack">'
-      + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button></div></form></section>'
+      + '<section class="panel"><div class="eyebrow">CONFIGURATION</div><h2>Verification profile</h2><form id="planner-form" class="settings-form"><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick" ' + (params.profile === 'quick' ? 'selected' : '') + '>Quick</option><option value="standard" ' + (params.profile === 'standard' ? 'selected' : '') + '>Standard</option><option value="release" ' + (params.profile === 'release' ? 'selected' : '') + '>Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="' + params.timeout + '"></label><label>RETRIES<input name="retries" type="number" min="0" max="3" value="' + params.retries + '"></label><label>PARALLEL WORKERS<input name="concurrency" type="number" min="1" max="8" value="' + (params.concurrency || 1) + '"><small>Maximum checks running together</small></label></div><div class="form-actions"><button type="submit" class="button button-secondary">REBUILD PLAN ↻</button><button type="button" class="button button-primary" data-action="run-plan">RUN SELECTED CHECKS ↗</button></div></form></section>'
       + panel('Inferred checks', 'DETERMINISTIC PROJECT DISCOVERY', '<p class="panel-copy">' + plan.total + ' check(s) detected. Review every command before execution. Deselect checks you do not want to run.</p><div class="plan-check-list">' + plan.checks.map((check, index) => '<label class="plan-check"><input type="checkbox" name="selected-check" value="' + escapeHtml(check.name) + '" ' + (!state.aiPlanDraft || draftedNames.has(check.name) ? 'checked' : '') + '><span class="check-number">' + String(index + 1).padStart(2, '0') + '</span><span><strong>' + escapeHtml(check.name) + '</strong><small>' + escapeHtml([check.command, ...check.args].join(' ')) + '</small></span><em>' + escapeHtml(check.adapter) + '</em></label>').join('') + '</div>')
       + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
-      + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
+      + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>PARALLEL WORKERS</small><strong>' + (params.concurrency || 1) + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
   }
 
 
@@ -695,6 +695,7 @@
     const profile = form ? form.elements.profile.value : 'standard';
     const timeoutSeconds = form ? Number(form.elements.timeout.value) : 120;
     const retries = form ? Number(form.elements.retries.value) : 0;
+    const concurrency = form ? Number(form.elements.concurrency.value) : 1;
     const selected = $$('input[name="selected-check"]:checked').map((input) => input.value);
     if (!selected.length) {
       notify('Select at least one check before executing.', 'error');
@@ -705,12 +706,12 @@
     try {
       const result = await api('/api/verification-runs', {
         method: 'POST',
-        body: { profile, timeoutSeconds, retries, only: selected.join(',') },
+        body: { profile, timeoutSeconds, retries, concurrency, only: selected.join(',') },
       });
       state.aiPlanDraft = null;
       state.currentRun = result.run;
       state.activeRunId = result.run.id;
-      state.planner = { profile, timeout: timeoutSeconds, retries };
+      state.planner = { profile, timeout: timeoutSeconds, retries, concurrency };
       navigate('execution');
       pollRun(result.run.id);
       notify('Execution queued on this machine.');
@@ -1211,6 +1212,7 @@
     const action = String(data.get('action') || '');
     const profile = String(data.get('profile') || 'standard');
     const timeoutSeconds = Math.min(1800, Math.max(1, Number(data.get('timeout')) || 120));
+    const concurrency = Math.min(8, Math.max(1, Number(data.get('concurrency')) || 1));
     const tool = String(data.get('tool') || '').trim();
     if (action === 'engine-run' && !window.confirm(
       'Run the selected FORGE checks in this workspace? Project test/build commands may execute.'
@@ -1226,6 +1228,7 @@
           action,
           profile,
           timeoutSeconds,
+          concurrency,
           ...(action === 'policy-evaluate' ? { tool } : {}),
           ...(action === 'engine-run' ? { confirmed: true } : {}),
         },
@@ -1287,7 +1290,7 @@
       ['policy-evaluate', 'Evaluate a tool policy'],
     ];
     pageContent.innerHTML = pageHeader('09 / TERMINAL', 'CLI commands', 'Run a curated set of native FORGE CLI operations against the selected workspace. No browser-supplied shell text is executed.')
-      + panel('Live FORGE command runner', 'LOCAL EXECUTION', '<form id="cli-command-form" class="settings-form"><label>COMMAND<select name="action">' + actions.map(([id,label]) => '<option value="' + id + '">' + escapeHtml(label) + '</option>').join('') + '</select></label><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="120"></label></div><label>TOOL IDENTIFIER <input name="tool" maxlength="128" placeholder="filesystem.read (policy evaluation only)"></label><p class="panel-copy">Only the operations listed here can run. Execution uses argv directly with no shell; project checks require a second confirmation before starting.</p><button type="submit" class="button button-primary">RUN FORGE COMMAND ↗</button></form><pre id="cli-command-output" class="cli-run-output" hidden aria-live="polite"></pre>')
+      + panel('Live FORGE command runner', 'LOCAL EXECUTION', '<form id="cli-command-form" class="settings-form"><label>COMMAND<select name="action">' + actions.map(([id,label]) => '<option value="' + id + '">' + escapeHtml(label) + '</option>').join('') + '</select></label><div class="form-grid"><label>PROFILE<select name="profile"><option value="quick">Quick</option><option value="standard" selected>Standard</option><option value="release">Release</option></select></label><label>TIMEOUT (SECONDS)<input name="timeout" type="number" min="1" max="1800" value="120"></label><label>PARALLEL WORKERS<input name="concurrency" type="number" min="1" max="8" value="1"></label></div><label>TOOL IDENTIFIER <input name="tool" maxlength="128" placeholder="filesystem.read (policy evaluation only)"></label><p class="panel-copy">Only the operations listed here can run. Execution uses argv directly with no shell; project checks require a second confirmation before starting.</p><button type="submit" class="button button-primary">RUN FORGE COMMAND ↗</button></form><pre id="cli-command-output" class="cli-run-output" hidden aria-live="polite"></pre>')
       + '<section class="panel"><div class="eyebrow">FORGE COMMAND REFERENCE</div><h2>Run from your project root</h2><div class="cli-list">' + commands.map(([label, command]) => '<div class="cli-row"><div><strong>' + escapeHtml(label) + '</strong>' + commandBox(command) + '</div></div>').join('') + '</div></section>'
       + panel('Advanced interactive terminal', 'YOUR TERMINAL', '<p class="panel-copy">Use your system terminal for advanced flags and custom shell composition. The browser runner intentionally does not accept arbitrary commands or shell expressions.</p><code class="path-code">cd ' + escapeHtml(state.settings.workspacePath) + '</code>');
   }

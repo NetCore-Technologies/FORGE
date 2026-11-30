@@ -26,8 +26,9 @@ test('engine infers project-native checks and exposes explicit pipeline stages',
       version: '1.0.0',
       scripts: { lint: 'node -e "process.exit(0)"', test: 'node --test' },
     }));
-    const plan = inferExecutionPlan(f.root, { profile: 'quick', timeoutSeconds: 20, retries: 1 });
+    const plan = inferExecutionPlan(f.root, { profile: 'quick', timeoutSeconds: 20, retries: 1, concurrency: 3 });
     assert.equal(plan.engine, 'FORGE Execution Engine');
+    assert.equal(plan.concurrency, 3);
     assert.deepEqual(plan.stages.map((stage) => stage.id),
       ['discover', 'infer', 'execute', 'evaluate', 'trace', 'deploy']);
     assert.deepEqual(plan.checks.map((step) => step.name), ['node:lint', 'node:test']);

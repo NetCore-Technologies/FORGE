@@ -52,6 +52,13 @@ def _validate_execution_options(
     return normalized or None
 
 
+def _validate_concurrency(concurrency: int) -> int:
+    """Validate the maximum number of simultaneously running project checks."""
+    if isinstance(concurrency, bool) or not isinstance(concurrency, int) or not 1 <= concurrency <= 8:
+        raise ValueError("concurrency must be an integer between 1 and 8.")
+    return concurrency
+
+
 class ForgeClient:
     """Authenticated client for a loopback FORGE Control Center.
 
@@ -292,13 +299,16 @@ class ForgeClient:
         profile: str = "standard",
         timeout: int = 120,
         retries: int = 0,
+        concurrency: int = 1,
         only: list[str] | None = None,
     ) -> dict[str, Any]:
         selected = _validate_execution_options(profile, timeout, retries, only)
+        _validate_concurrency(concurrency)
         query = urllib.parse.urlencode({
             "profile": profile,
             "timeout": timeout,
             "retries": retries,
+            "concurrency": concurrency,
             **({"only": ",".join(selected)} if selected else {}),
         })
         return self._request("/api/engine/plan?" + query)
@@ -309,9 +319,11 @@ class ForgeClient:
         profile: str = "standard",
         timeout_seconds: int = 120,
         retries: int = 0,
+        concurrency: int = 1,
         only: list[str] | None = None,
     ) -> dict[str, Any]:
         selected = _validate_execution_options(profile, timeout_seconds, retries, only)
+        _validate_concurrency(concurrency)
         return self._request(
             "/api/verification-runs",
             method="POST",
@@ -319,6 +331,7 @@ class ForgeClient:
                 "profile": profile,
                 "timeoutSeconds": timeout_seconds,
                 "retries": retries,
+                "concurrency": concurrency,
                 **({"only": ",".join(selected)} if selected else {}),
             },
         )["run"]
