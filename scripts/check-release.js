@@ -180,10 +180,10 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     const disabled = jobBlock(specification.disabledJob);
     const expectedGate = "if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}";
     const expectedDisabledGate = "if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}";
-    if (!publishing.split('\n').some((line, index) => index === 1 && line.trim() === expectedGate)) {
+    if (!publishing.split('\n').some((line) => line === '    ' + expectedGate)) {
       errors.push(specification.name + ' must be gated at job level by FORGE_RELEASE_ENABLED == true.');
     }
-    if (!disabled.split('\n').some((line, index) => index === 1 && line.trim() === expectedDisabledGate)) {
+    if (!disabled.split('\n').some((line) => line === '    ' + expectedDisabledGate)) {
       errors.push(specification.name + ' must provide a visible disabled-by-default job.');
     }
     if (specification.name === 'GitHub Release creation' && !publishing.includes('dist/*.asc')) {
@@ -397,6 +397,37 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
   };
   inspectPublisher(npmPublish, 'publish', 'npm', 'npm publish dist/*.tgz');
   inspectPublisher(releaseAssets, 'release', 'release', 'uses: softprops/action-gh-release@');
+  const inspectAuthorizationJob = (source, jobName, environmentName, publisherJob, publisherEnvironmentOrder) => {
+    const authorizationJob = extractNamedJob(source, jobName);
+    const finalJob = extractNamedJob(source, publisherJob);
+    if (!authorizationJob || !finalJob) {
+      errors.push(environmentName + ' two-person authorization job is missing.');
+      return;
+    }
+    if (!authorizationJob.includes('FORGE_RELEASE_ENABLED ==')) {
+      errors.push(environmentName + ' first authorization job must remain behind the release-enabled switch.');
+    }
+    if (!authorizationJob.includes('environment:\n      name: ' + environmentName)
+      || !authorizationJob.includes('actions: read')
+      || !authorizationJob.includes('FORGE_RELEASE_ENVIRONMENT: ' + environmentName)
+      || !authorizationJob.includes('npm run verify:environment')
+      || !authorizationJob.includes('npm run verify:approvals')
+      || !authorizationJob.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')
+      || authorizationJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS:')) {
+      errors.push(environmentName + ' first authorization job must pass its own protected environment and verify its reviewer approval.');
+    }
+    if (!finalJob.includes('needs: ' + jobName)) {
+      errors.push(publisherJob + ' must depend on the first protected environment approval job.');
+    }
+    if (!finalJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: ' + publisherEnvironmentOrder)) {
+      errors.push(publisherJob + ' must require distinct approvals in both npm and release environments.');
+    }
+    if (!finalJob.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')) {
+      errors.push(publisherJob + ' must identify the release-triggering actor when verifying independent approvals.');
+    }
+  };
+  inspectAuthorizationJob(npmPublish, 'authorize-release', 'release', 'publish', 'npm,release');
+  inspectAuthorizationJob(releaseAssets, 'authorize-npm', 'npm', 'release', 'release,npm');
   if (typeof manualAudit !== 'string' || !manualAudit.includes('  workflow_dispatch:')
     || manualAudit.includes('\n  push:') || manualAudit.includes('\n  schedule:')) {
     errors.push('Manual environment audit must be workflow_dispatch-only.');
@@ -417,6 +448,72 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
   }
   return errors;
 }
+export function inspectReleaseFreezeWorkflows({
+  freezeScript,
+  npmPublish,
+  releaseAssets,
+  releaseReadiness,
+  containerPublish,
+} = {}) {
+  const errors = [];
+  if (typeof freezeScript !== 'string' || !freezeScript.includes('inspectReleaseFreezeConfiguration')
+    || !freezeScript.includes('MAX_CONFIGURATION_BYTES = 32 * 1024')
+    || !freezeScript.includes('MAX_WINDOWS = 64')
+    || !freezeScript.includes('frozen: true')) {
+    errors.push('Release freeze verifier must enforce bounded configuration and fail closed on invalid input.');
+  }
+
+  const inspectFreezePreflight = (workflow, authorizationJob, label) => {
+    const preflight = extractNamedJob(workflow, 'release-freeze-check');
+    const authorization = extractNamedJob(workflow, authorizationJob);
+    if (!preflight) {
+      errors.push(label + ' workflow is missing its release-freeze-check job.');
+      return;
+    }
+    if (!preflight.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")
+      || !preflight.includes('permissions:\n      contents: read')
+      || !preflight.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')
+      || !preflight.includes('run: node scripts/release-freeze.js')) {
+      errors.push(label + ' release-freeze-check must be release-gated, read-only and evaluate the repository freeze variable.');
+    }
+    if (!authorization || !authorization.includes('needs: release-freeze-check')) {
+      errors.push(label + ' first approval job must depend on the release-freeze-check job.');
+    }
+  };
+  inspectFreezePreflight(npmPublish, 'authorize-release', 'npm publishing');
+  inspectFreezePreflight(releaseAssets, 'authorize-npm', 'GitHub Release');
+
+  const inspectPublisher = (workflow, jobName, label) => {
+    const job = extractNamedJob(workflow, jobName);
+    if (!job || !job.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')
+      || !job.includes('run: npm run check')) {
+      errors.push(label + ' publishing job must re-check the configured freeze windows in the full release checks.');
+    }
+  };
+  inspectPublisher(npmPublish, 'publish', 'npm');
+  inspectPublisher(releaseAssets, 'release', 'GitHub Release');
+
+  const readiness = extractNamedJob(releaseReadiness, 'preflight');
+  if (!readiness
+    || !readiness.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')
+    || !readiness.includes('run: npm run check')) {
+    errors.push('Candidate readiness must evaluate the configured release freeze windows.');
+  }
+
+  const container = extractNamedJob(containerPublish, 'publish');
+  const freezeIndex = container.indexOf('run: node scripts/release-freeze.js');
+  const buildIndex = container.indexOf('uses: docker/build-push-action@');
+  if (!container
+    || freezeIndex < 0
+    || buildIndex < 0
+    || freezeIndex > buildIndex
+    || !container.includes("if: github.ref_type == 'tag'")
+    || !container.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')) {
+    errors.push('Versioned container publication must check release freezes before the image build/push action.');
+  }
+  return errors;
+}
+
 export function inspectAptCandidateWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) return ['Signed APT candidate workflow is missing.'];
@@ -596,6 +693,13 @@ function run() {
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
     manualAudit: readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8'),
+  }));
+  report.errors.push(...inspectReleaseFreezeWorkflows({
+    freezeScript: readFileSync(path.join(root, 'scripts/release-freeze.js'), 'utf8'),
+    npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
+    releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
+    releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
+    containerPublish: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
   }));
   report.errors.push(...inspectArtifactRetentionPolicy({
     releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),

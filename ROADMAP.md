@@ -46,9 +46,9 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0025 —** npm trusted-publisher configuration audit
 - [x] **F0026 —** OIDC token audience validation
 - [x] **F0027 —** Protected release environment checks
-- [ ] **F0028 —** Required reviewer approval evidence
-- [ ] **F0029 —** Two-person release authorization
-- [ ] **F0030 —** Release freeze windows
+- [x] **F0028 —** Required reviewer approval evidence
+- [x] **F0029 —** Two-person release authorization
+- [x] **F0030 —** Release freeze windows
 - [ ] **F0031 —** Scheduled release preparation
 - [ ] **F0032 —** Release candidate promotion records
 - [ ] **F0033 —** Canary package publication mode

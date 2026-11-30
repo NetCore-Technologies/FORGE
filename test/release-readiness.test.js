@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -102,8 +102,8 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
   assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }), []);
   const unsafe = npmPublish.replace(
-    "    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
-    '    if: always()',
+    "  publish:\n    needs: authorize-release\n    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}",
+    "  publish:\n    needs: authorize-release\n    if: always()",
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsafe, releaseAssets, containerPublish })
     .some((message) => message.includes('must be gated at job level')));
@@ -181,8 +181,10 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
     .some((message) => message.includes('official registry')));
 
   const tagEnvironment = '      FORGE_RELEASE_TAG: ${{ github.ref_name }}';
-  const legacyToken = source.replace(tagEnvironment,
-    tagEnvironment + String.fromCharCode(10) + '      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+  const publishJobStart = source.indexOf('  publish:');
+  const legacyToken = source.slice(0, publishJobStart) + source.slice(publishJobStart)
+    .replace(tagEnvironment,
+      tagEnvironment + String.fromCharCode(10) + '      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
   assert.ok(inspectNpmTrustedPublishingWorkflow(legacyToken)
     .some((message) => message.includes('repository npm token secrets')));
 
@@ -337,8 +339,22 @@ test('protected release workflows require the matching environment audit and a m
   const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
   const manualAudit = readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8');
   assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
-  const missingAudit = npmPublish.replace('npm run verify:environment', 'echo skipped');
-  const missingApprovalEvidenceStep = npmPublish.replace('npm run verify:approvals', 'echo skipped-approval-check');
+  const publisherStartForAudit = npmPublish.indexOf('  publish:');
+  const missingAudit = npmPublish.slice(0, publisherStartForAudit)
+    + npmPublish.slice(publisherStartForAudit).replace('npm run verify:environment', 'echo skipped');
+  const publishStart = npmPublish.indexOf('  publish:');
+  const missingApprovalEvidenceStep = npmPublish.slice(0, publishStart)
+    + npmPublish.slice(publishStart).replace('npm run verify:approvals', 'echo skipped-approval-check');
+  const missingTwoPersonAuthorizationJob = npmPublish.replace('  authorize-release:', '  authorize-release-disabled:');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingTwoPersonAuthorizationJob, releaseAssets, manualAudit })
+    .some((message) => message.includes('two-person authorization job is missing')));
+  const singleEnvironmentApproval = npmPublish.replace('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release', 'FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: singleEnvironmentApproval, releaseAssets, manualAudit })
+    .some((message) => message.includes('distinct approvals in both')));
+  const missingDependency = releaseAssets.replace('    needs: authorize-npm\n', '');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: missingDependency, manualAudit })
+    .some((message) => message.includes('must depend on the first protected environment')));
+
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingApprovalEvidenceStep, releaseAssets, manualAudit })
     .some((message) => message.includes('approved reviewer evidence')));
 
@@ -350,4 +366,73 @@ test('protected release workflows require the matching environment audit and a m
   const manualCanPublish = manualAudit + String.fromCharCode(10) + 'npm publish dist/*.tgz';
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit: manualCanPublish })
     .some((message) => message.includes('must never publish')));
+});
+
+
+test('two-person release approval waits for both protected environments in sequence', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const manualAudit = readFileSync(path.join(root, '.github/workflows/release-environment-audit.yml'), 'utf8');
+  assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
+
+  const firstAuthorization = npmPublish.slice(
+    npmPublish.indexOf('  authorize-release:'),
+    npmPublish.indexOf('  publish:'),
+  );
+  assert.match(firstAuthorization, /GITHUB_ACTOR_ID: \$\{\{ github\.actor_id \}\}/);
+  assert.doesNotMatch(firstAuthorization, /FORGE_REQUIRED_APPROVAL_ENVIRONMENTS:/);
+
+  const finalPublisher = npmPublish.slice(npmPublish.indexOf('  publish:'));
+  assert.match(finalPublisher, /FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release/);
+  assert.match(finalPublisher, /GITHUB_ACTOR_ID: \$\{\{ github\.actor_id \}\}/);
+
+  const earlyTwoEnvironmentCheck = npmPublish.replace(
+    'FORGE_RELEASE_ENVIRONMENT: release\n      GITHUB_ACTOR_ID:',
+    'FORGE_RELEASE_ENVIRONMENT: release\n      FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release\n      GITHUB_ACTOR_ID:',
+  );
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: earlyTwoEnvironmentCheck, releaseAssets, manualAudit })
+    .some((message) => message.includes('first authorization job')));
+
+  const releaseJobStart = releaseAssets.indexOf('  release:');
+  const missingActor = releaseAssets.slice(0, releaseJobStart) + releaseAssets.slice(releaseJobStart)
+    .replace('GITHUB_ACTOR_ID: \u0024{{ github.actor_id }}', 'GITHUB_ACTOR: \u0024{{ github.actor }}');
+  assert.ok(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets: missingActor, manualAudit })
+    .some((message) => message.includes('identify the release-triggering actor')));
+});
+
+
+test('release freeze windows are checked before authorization and every release publication path', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const freezeScript = readFileSync(path.join(root, 'scripts/release-freeze.js'), 'utf8');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const releaseReadiness = readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8');
+  const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
+  assert.deepEqual(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish, releaseAssets, releaseReadiness, containerPublish,
+  }), []);
+
+  const missingFreeze = npmPublish.replace('node scripts/release-freeze.js', 'echo skipped-freeze');
+  assert.ok(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish: missingFreeze, releaseAssets, releaseReadiness, containerPublish,
+  }).some((message) => message.includes('release-freeze-check')));
+
+  const missingReadinessVariable = releaseReadiness.replace(
+    'FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}',
+    'FORGE_RELEASE_FREEZE_WINDOWS: []',
+  );
+  assert.ok(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish, releaseAssets,
+    releaseReadiness: missingReadinessVariable, containerPublish,
+  }).some((message) => message.toLowerCase().includes('candidate readiness')));
+
+  const lateContainerCheck = containerPublish.replace(
+    'node scripts/release-freeze.js',
+    'echo skipped-freeze',
+  );
+  assert.ok(inspectReleaseFreezeWorkflows({
+    freezeScript, npmPublish, releaseAssets, releaseReadiness,
+    containerPublish: lateContainerCheck,
+  }).some((message) => message.toLowerCase().includes('versioned container publication')));
 });

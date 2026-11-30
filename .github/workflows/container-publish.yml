@@ -48,6 +48,11 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
+      - name: Enforce release freeze before publishing a versioned image
+        if: github.ref_type == 'tag'
+        env:
+          FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
+        run: node scripts/release-freeze.js
       - name: Configure QEMU
         uses: docker/setup-qemu-action@v4.4.0
       - name: Configure Buildx

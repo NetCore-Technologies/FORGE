@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 39,
+  "completedFeatures": 42,
   "domains": [
     {
       "number": 1,
@@ -144,17 +144,17 @@
         },
         {
           "id": 28,
-          "complete": false,
+          "complete": true,
           "title": "Required reviewer approval evidence"
         },
         {
           "id": 29,
-          "complete": false,
+          "complete": true,
           "title": "Two-person release authorization"
         },
         {
           "id": 30,
-          "complete": false,
+          "complete": true,
           "title": "Release freeze windows"
         },
         {

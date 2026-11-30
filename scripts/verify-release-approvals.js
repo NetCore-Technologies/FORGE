@@ -16,15 +16,19 @@ function parseRepository(repository) {
 
 export function inspectReleaseApprovalHistory(approvals, {
   environmentName,
+  environmentNames,
   actorId,
   minimumApprovals = 1,
 } = {}) {
   const errors = [];
+  const targets = environmentNames === undefined ? [environmentName] : environmentNames;
+  if (!Array.isArray(targets) || targets.length === 0 || targets.length > 2
+    || targets.some((name) => !['npm', 'release'].includes(name))
+    || new Set(targets).size !== targets.length) {
+    errors.push('Expected approval environments must be a unique list containing npm and/or release.');
+  }
   if (!Array.isArray(approvals) || approvals.length === 0 || approvals.length > MAX_APPROVALS) {
     return ['Workflow run approval history is missing or exceeds the 100-record limit.'];
-  }
-  if (typeof environmentName !== 'string' || !['npm', 'release'].includes(environmentName)) {
-    errors.push('Expected release environment must be exactly npm or release.');
   }
   if (!Number.isSafeInteger(actorId) || actorId <= 0) {
     errors.push('GITHUB_ACTOR_ID must identify the actor who triggered the release.');
@@ -34,34 +38,53 @@ export function inspectReleaseApprovalHistory(approvals, {
   }
   if (errors.length) return errors;
 
-  const matching = approvals.filter((entry) => (
-    entry
-    && entry.state === 'approved'
-    && Array.isArray(entry.environments)
-    && entry.environments.some((environment) => environment && environment.name === environmentName)
-  ));
-  if (matching.length === 0) {
-    errors.push('Workflow run has no approved review record for the ' + environmentName + ' environment.');
-    return errors;
-  }
-
-  const reviewers = new Map();
-  for (const approval of matching) {
-    const user = approval.user;
-    if (!user || !Number.isSafeInteger(user.id) || user.id <= 0
-      || typeof user.login !== 'string' || !user.login.trim()) {
-      errors.push('Approved environment review contains an invalid reviewer identity.');
+  const reviewersByEnvironment = new Map(targets.map((name) => [name, new Map()]));
+  for (const environment of targets) {
+    const matching = approvals.filter((entry) => (
+      entry
+      && entry.state === 'approved'
+      && Array.isArray(entry.environments)
+      && entry.environments.some((item) => item && item.name === environment)
+    ));
+    if (matching.length === 0) {
+      errors.push('Workflow run has no approved review record for the ' + environment + ' environment.');
       continue;
     }
-    if (user.id === actorId) {
-      errors.push('The release-triggering actor cannot count as an independent environment approver.');
-      continue;
+    const reviewers = reviewersByEnvironment.get(environment);
+    for (const record of matching) {
+      const user = record.user;
+      if (!user || !Number.isSafeInteger(user.id) || user.id <= 0
+        || typeof user.login !== 'string' || !user.login.trim()) {
+        errors.push('Approved ' + environment + ' review contains an invalid reviewer identity.');
+        continue;
+      }
+      if (user.id === actorId) {
+        errors.push('The release-triggering actor cannot count as an independent environment approver.');
+        continue;
+      }
+      reviewers.set(user.id, { id: user.id, login: user.login });
     }
-    reviewers.set(user.id, { id: user.id, login: user.login });
+    if (reviewers.size < minimumApprovals) {
+      errors.push('Workflow run needs at least ' + minimumApprovals + ' distinct non-triggering reviewer approval(s) for ' + environment + '.');
+    }
   }
 
-  if (reviewers.size < minimumApprovals) {
-    errors.push('Workflow run needs at least ' + minimumApprovals + ' distinct non-triggering reviewer approval(s) for ' + environmentName + '.');
+  if (targets.length > 1) {
+    const owners = new Map();
+    for (const [environment, reviewers] of reviewersByEnvironment) {
+      for (const reviewerId of reviewers.keys()) {
+        const previous = owners.get(reviewerId);
+        if (previous) {
+          errors.push('Two-person release authorization requires different reviewers for the '
+            + previous + ' and ' + environment + ' environments.');
+        } else {
+          owners.set(reviewerId, environment);
+        }
+      }
+    }
+    if (owners.size < targets.length) {
+      errors.push('Two-person release authorization requires one distinct independent reviewer per environment.');
+    }
   }
   return errors;
 }
@@ -98,6 +121,7 @@ export async function fetchReleaseApprovalEvidence({
   repository,
   runId,
   environmentName,
+  environmentNames,
   actorId,
   token,
   minimumApprovals = 1,
@@ -118,26 +142,37 @@ export async function fetchReleaseApprovalEvidence({
   const approvals = await readApiJson(url, token, fetchImpl);
   const errors = inspectReleaseApprovalHistory(approvals, {
     environmentName,
+    environmentNames,
     actorId: typeof actorId === 'string' && /^\d+$/.test(actorId) ? Number(actorId) : actorId,
     minimumApprovals,
   });
   if (errors.length) throw new Error('Release approval evidence validation failed: ' + errors.join(' '));
 
-  const approvedUsers = new Map();
-  for (const approval of approvals) {
-    if (approval && approval.state === 'approved'
-      && Array.isArray(approval.environments)
-      && approval.environments.some((environment) => environment && environment.name === environmentName)
-      && approval.user && Number.isSafeInteger(approval.user.id)
-      && approval.user.id !== Number(actorId)) {
-      approvedUsers.set(approval.user.id, { id: approval.user.id, login: approval.user.login });
+  const targetEnvironments = environmentNames || [environmentName];
+  const approvalsByEnvironment = {};
+  const allReviewers = new Map();
+  for (const target of targetEnvironments) {
+    const approvedUsers = new Map();
+    for (const approvalRecord of approvals) {
+      if (approvalRecord && approvalRecord.state === 'approved'
+        && Array.isArray(approvalRecord.environments)
+        && approvalRecord.environments.some((environment) => environment && environment.name === target)
+        && approvalRecord.user && Number.isSafeInteger(approvalRecord.user.id)
+        && approvalRecord.user.id !== Number(actorId)) {
+        const reviewer = { id: approvalRecord.user.id, login: approvalRecord.user.login };
+        approvedUsers.set(reviewer.id, reviewer);
+        allReviewers.set(reviewer.id, reviewer);
+      }
     }
+    approvalsByEnvironment[target] = [...approvedUsers.values()].sort((left, right) => left.id - right.id);
   }
   return {
     ok: true,
     runId: numericRunId,
     environment: environmentName,
-    approvals: [...approvedUsers.values()].sort((left, right) => left.id - right.id),
+    environments: targetEnvironments,
+    approvals: [...allReviewers.values()].sort((left, right) => left.id - right.id),
+    approvalsByEnvironment,
   };
 }
 
@@ -154,6 +189,8 @@ async function run() {
   const actorId = process.env.GITHUB_ACTOR_ID || '';
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || '';
   const minimumApprovalsText = process.env.FORGE_MINIMUM_RELEASE_APPROVALS || '1';
+  const requiredEnvironmentsText = process.env.FORGE_REQUIRED_APPROVAL_ENVIRONMENTS || environmentName;
+  const requiredEnvironments = requiredEnvironmentsText.split(',').map((value) => value.trim());
   if (!/^[1-6]$/.test(minimumApprovalsText)) {
     throw new Error('FORGE_MINIMUM_RELEASE_APPROVALS must be an integer from 1 to 6.');
   }
@@ -161,6 +198,7 @@ async function run() {
     repository,
     runId,
     environmentName,
+    environmentNames: requiredEnvironments,
     actorId,
     token,
     minimumApprovals: Number(minimumApprovalsText),
