@@ -1,4 +1,5 @@
 import { discoverVerificationHooks } from './hooks.js';
+import { validateApprovalReceipt } from './approval.js';
 import { runVerificationPlanAsync } from './verify.js';
 
 function terminalFailure(results) {
@@ -25,6 +26,8 @@ export async function runVerificationLifecycleAsync(steps, projectRoot, options 
     hooks: suppliedHooks,
     maxChecksPerRun = 500,
     timeoutSeconds,
+    approval,
+    approvalScope = 'verification-run',
     ...runnerOptions
   } = options;
   const hooks = suppliedHooks || discoverVerificationHooks(projectRoot, {
@@ -40,6 +43,11 @@ export async function runVerificationLifecycleAsync(steps, projectRoot, options 
   if (steps.length + hookCount > maxChecksPerRun || steps.length + hookCount > 500) {
     throw new RangeError('verification checks and hooks exceed this project\'s limit of ' + maxChecksPerRun + ' total steps.');
   }
+  const approvalReceipt = approval === undefined || approval === null
+    ? null : validateApprovalReceipt(approval, { scope: approvalScope });
+  if (hooks.requireApproval && !approvalReceipt) {
+    throw new Error('This workspace requires an explicit manual approval. Review the plan and approve the run before continuing.');
+  }
   const signal = runnerOptions.signal;
   const onEvent = runnerOptions.onEvent;
   const correlationId = runnerOptions.correlationId;
@@ -50,6 +58,12 @@ export async function runVerificationLifecycleAsync(steps, projectRoot, options 
       timestamp: new Date().toISOString(),
     });
   };
+  if (approvalReceipt) {
+    emit({
+      type: 'verification.approval.granted',
+      ...approvalReceipt,
+    });
+  }
   const hookTimeoutMs = Number.isSafeInteger(runnerOptions.timeoutMs) && runnerOptions.timeoutMs > 0
     ? runnerOptions.timeoutMs
     : Number.isSafeInteger(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
