@@ -48,6 +48,12 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
+      - name: Verify the approved support window for the signed release
+        if: github.ref_type == 'tag'
+        env:
+          FORGE_RELEASE_TAG: ${{ github.ref_name }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        run: node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
       - name: Enforce release freeze before publishing a versioned image
         if: github.ref_type == 'tag'
         env:

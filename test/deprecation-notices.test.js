@@ -77,7 +77,7 @@ test('registry accepts every valid deprecation lifecycle state', () => {
     id: 'removed-feature',
     status: 'removed',
     deprecatedIn: '0.2.0',
-    deprecatedAt: '2026-01-01',
+    deprecatedAt: '2026-01-15',
     removalIn: '0.3.0',
     removalAt: '2026-02-01',
     removedIn: '0.4.0',

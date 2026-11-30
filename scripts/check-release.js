@@ -722,6 +722,56 @@ export function inspectPreviousVersionRestorationGuide(source) {
   return errors;
 }
 
+export function inspectReleaseSupportWorkflows({
+  supportScript, supportRegistry, packageScripts, packageVersion, npmPublish, releaseAssets, containerPublish,
+} = {}) {
+  const errors = [];
+  if (typeof supportScript !== 'string' || !supportScript.includes('inspectSupportRegistry')
+    || !supportScript.includes('verifyReleaseSupportRecord') || !supportScript.includes('fullSupportUntil')
+    || !supportScript.includes('securitySupportUntil') || !supportScript.includes('end-of-life')) {
+    errors.push('Release support-window implementation must validate full and security end dates and derive end-of-life status.');
+  }
+  if (!packageScripts || packageScripts['support:windows'] !== 'node scripts/support-windows.js'
+    || packageScripts['check:support'] !== 'node scripts/support-windows.js --check'
+    || typeof packageScripts.check !== 'string' || !packageScripts.check.includes('npm run check:support')) {
+    errors.push('Support-window preview, drift check and full npm quality gate must be exposed through package scripts.');
+  }
+  let registry;
+  try { registry = JSON.parse(supportRegistry); } catch { registry = null; }
+  if (!registry || registry.schemaVersion !== 1 || !Array.isArray(registry.releases) || registry.releases.length > 500) {
+    errors.push('Support-window registry must be a bounded schema-version-one release array.');
+  }
+  const envTag = 'FORGE_RELEASE_TAG: ' + '${{ github.ref_name }}';
+  const envSigner = 'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}';
+  const npmCommand = 'npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"';
+  const scriptCommand = 'node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"';
+  const verify = (source, jobName, publishMarker, label, command, tagOnly = false) => {
+    const job = extractNamedJob(source, jobName);
+    if (!job) { errors.push(label + ' publishing job is missing.'); return; }
+    const signed = job.indexOf('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
+    const gated = job.indexOf(command);
+    const published = job.indexOf(publishMarker);
+    if (signed < 0 || gated < 0 || published < 0 || signed > gated || gated > published) {
+      errors.push(label + ' must verify the approved support record after tag signature validation and before publishing.');
+    }
+    const stepStart = job.lastIndexOf('      - name: Verify the approved support window for the signed release', gated);
+    const nextStep = stepStart >= 0 ? job.indexOf('\n      - name:', stepStart + 1) : -1;
+    const step = stepStart >= 0 ? job.slice(stepStart, nextStep > stepStart ? nextStep : job.length) : '';
+    if (!step.includes(envTag) || !step.includes(envSigner)) {
+      errors.push(label + ' support gate must use the pushed tag and pinned release signer.');
+    }
+    if (tagOnly && !step.includes("if: github.ref_type == 'tag'")) {
+      errors.push(label + ' support gate must run only for versioned tag images, not development branch builds.');
+    }
+  };
+  if (typeof packageVersion !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(packageVersion)) {
+    errors.push('Support-window release check requires a valid current package version.');
+  }
+  verify(npmPublish, 'publish', 'npm stage publish ./dist/*.tgz', 'npm', npmCommand);
+  verify(releaseAssets, 'release', 'uses: softprops/action-gh-release@v3.0.4', 'GitHub Release', npmCommand);
+  verify(containerPublish, 'publish', 'uses: docker/build-push-action@v7.4.0', 'OCI', scriptCommand, true);
+  return errors;
+}
 export function inspectScheduledReleasePreparationWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) {
@@ -937,6 +987,15 @@ function run() {
   report.errors.push(...inspectPreviousVersionRestorationGuide(
     readFileSync(path.join(root, 'docs/ROLLBACK.md'), 'utf8'),
   ));
+  report.errors.push(...inspectReleaseSupportWorkflows({
+    supportScript: readFileSync(path.join(root, 'scripts/support-windows.js'), 'utf8'),
+    supportRegistry: readFileSync(path.join(root, 'support/registry.json'), 'utf8'),
+    packageScripts: manifest.scripts,
+    packageVersion: manifest.version,
+    npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
+    releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
+    containerPublish: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
+  }));
   report.errors.push(...inspectScheduledReleasePreparationWorkflow(
     readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
   ));

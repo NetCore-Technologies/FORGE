@@ -110,6 +110,11 @@ jobs:
         run: npm install --global npm@latest
       - name: Install dependencies
         run: npm ci
+      - name: Verify the approved support window for the signed release
+        env:
+          FORGE_RELEASE_TAG: ${{ github.ref_name }}
+          FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+        run: npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
       - name: Audit protected npm environment and release tag policy
         env:
           GH_TOKEN: ${{ github.token }}

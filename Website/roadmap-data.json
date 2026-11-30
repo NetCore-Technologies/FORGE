@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 48,
+  "completedFeatures": 49,
   "domains": [
     {
       "number": 1,
@@ -189,7 +189,7 @@
         },
         {
           "id": 37,
-          "complete": false,
+          "complete": true,
           "title": "Deprecation notice generation"
         },
         {
