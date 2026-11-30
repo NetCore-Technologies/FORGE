@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 92,
+  "completedFeatures": 94,
   "domains": [
     {
       "number": 1,
@@ -254,7 +254,7 @@
         },
         {
           "id": 50,
-          "complete": false,
+          "complete": true,
           "title": "Release readiness dashboard"
         }
       ]
@@ -360,7 +360,7 @@
         },
         {
           "id": 70,
-          "complete": false,
+          "complete": true,
           "title": "Lockfile integrity preflight"
         },
         {

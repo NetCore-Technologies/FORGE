@@ -68,7 +68,7 @@ Release workflows, provenance, immutable artifacts, promotion and rollback
 - [x] **F0047 —** Release attestation download verifier
 - [x] **F0048 —** Post-release smoke-test plan
 - [x] **F0049 —** Release health observation window
-- [ ] **F0050 —** Release readiness dashboard
+- [x] **F0050 —** Release readiness dashboard
 
 ### 02 · Verification orchestration engine
 
@@ -93,7 +93,7 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 - [x] **F0067 —** Secret-aware environment redaction
 - [x] **F0068 —** Environment variable allowlists
 - [ ] **F0069 —** Toolchain version pinning
-- [ ] **F0070 —** Lockfile integrity preflight
+- [x] **F0070 —** Lockfile integrity preflight
 - [ ] **F0071 —** Isolated temporary workspaces
 - [ ] **F0072 —** Read-only verification mode
 - [ ] **F0073 —** Offline verification mode

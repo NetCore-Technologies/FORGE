@@ -205,15 +205,19 @@ export function inspectNpmLockfileIntegrity({ manifest, lockfile } = {}) {
       errors.push('package-lock.json entry ' + (location || '<root>') + ' must be an object.');
       continue;
     }
-    if (!location) continue;
-    const label = 'package-lock.json entry ' + location;
-    if (entry.link !== true) {
-      if (typeof entry.version !== 'string' || !SEMVER.test(entry.version)) errors.push(label + ' must declare an exact semantic package version.');
-      if (entry.name !== undefined && (typeof entry.name !== 'string' || !PACKAGE_NAME.test(entry.name))) errors.push(label + ' has an invalid package name.');
+    const label = 'package-lock.json entry ' + (location || '<root>');
+    if (location) {
+      if (entry.link !== true) {
+        if (typeof entry.version !== 'string' || !SEMVER.test(entry.version)) errors.push(label + ' must declare an exact semantic package version.');
+        if (entry.name !== undefined && (typeof entry.name !== 'string' || !PACKAGE_NAME.test(entry.name))) errors.push(label + ' has an invalid package name.');
+      }
+      validateResolved(entry.resolved, entry, label, errors);
+      if (entry.integrity !== undefined) validateIntegrity(entry.integrity, label + ' integrity', errors);
     }
-    validateResolved(entry.resolved, entry, label, errors);
-    if (entry.integrity !== undefined) validateIntegrity(entry.integrity, label + ' integrity', errors);
-    for (const [field, optional] of [['dependencies', false], ['optionalDependencies', true], ['peerDependencies', false]]) {
+    const dependencyMaps = location
+      ? [['dependencies', false], ['optionalDependencies', true], ['peerDependencies', false]]
+      : [['dependencies', false], ['devDependencies', false], ['optionalDependencies', true], ['peerDependencies', false]];
+    for (const [field, optional] of dependencyMaps) {
       const dependencies = validateDependencyMap(entry[field], label + ' ' + field, errors);
       const peerMeta = isRecord(entry.peerDependenciesMeta) ? entry.peerDependenciesMeta : {};
       for (const dependencyName of Object.keys(dependencies)) {
