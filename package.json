@@ -1,6 +1,6 @@
 {
   "name": "@netcore-technologies/forge",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "A local-first developer workbench CLI for repository readiness, project verification, automation guardrails, webhook signatures and execution evidence.",
   "type": "module",
   "bin": {

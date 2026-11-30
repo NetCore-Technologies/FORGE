@@ -2,7 +2,7 @@
 
 All notable changes to FORGE are documented here. Entries remain marked as unreleased until a versioned GitHub Release and package publication have actually been approved and completed.
 
-## [0.1.0] - Unreleased
+## [0.0.1] - Unreleased
 
 ### Added
 - Machine-readable release compatibility matrix cross-checked against runtime manifests, CI, installers, Debian candidates and OCI publication.

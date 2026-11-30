@@ -128,6 +128,7 @@ jobs:
       - name: Build the exact npm archive to publish and its SBOM
         run: |
           set -euo pipefail
+          rm -rf -- dist
           mkdir -p dist
           npm pack --pack-destination dist
           npm sbom --sbom-format spdx > dist/forge.spdx.json
