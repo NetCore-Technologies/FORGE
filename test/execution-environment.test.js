@@ -92,6 +92,17 @@ test('environment policy refuses symlinked .forge directories and writes to lega
   } finally { f.cleanup(); }
 });
 
+test('diagnostic redaction also handles common bearer, token and key-value patterns', () => {
+  const output = redactExecutionSecrets(
+    'Authorization: Bearer abc.def.ghi\npassword=visible-password token: "visible-token"',
+    {},
+  );
+  assert.equal(output.includes('abc.def.ghi'), false);
+  assert.equal(output.includes('visible-password'), false);
+  assert.equal(output.includes('visible-token'), false);
+  assert.match(output, /REDACTED/);
+});
+
 test('environment builder bounds individual values and ignores non-string and NUL values', () => {
   const f = fixture(configV2());
   try {

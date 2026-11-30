@@ -210,6 +210,20 @@ test('configuration settings validate values and control the default verificatio
       maxChecksPerRun: 12,
     });
     f.out.value = '';
+    assert.equal(await main(['config', 'set', 'verification.environmentAllowlist', 'DEPLOY_REGION,API_BASE_URL', '--json'], { cwd: f.cwd, ...f.io }), 0);
+    assert.deepEqual(JSON.parse(f.out.value.trim()).value, ['DEPLOY_REGION', 'API_BASE_URL']);
+    const environmentConfig = JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8'));
+    assert.deepEqual(environmentConfig.verification.environmentAllowlist, ['DEPLOY_REGION', 'API_BASE_URL']);
+    f.out.value = '';
+    assert.equal(await main(['config', 'show'], { cwd: f.cwd, ...f.io }), 0);
+    assert.deepEqual(JSON.parse(f.out.value.trim()).verification.environmentAllowlist, ['DEPLOY_REGION', 'API_BASE_URL']);
+    f.out.value = '';
+    assert.equal(await main(['config', 'set', 'verification.environmentAllowlist', 'none'], { cwd: f.cwd, ...f.io }), 0);
+    assert.deepEqual(JSON.parse(readFileSync(path.join(f.cwd, '.forge/config.json'), 'utf8')).verification.environmentAllowlist, []);
+    f.err.value = '';
+    assert.equal(await main(['config', 'set', 'verification.environmentAllowlist', 'NODE_OPTIONS'], { cwd: f.cwd, ...f.io }), 2);
+    assert.match(f.err.value, /execution-sensitive/);
+    f.out.value = '';
     assert.equal(await main(['config', 'show'], { cwd: f.cwd, ...f.io }), 0);
     assert.equal(JSON.parse(f.out.value.trim()).verification.resourceBudget.maxConcurrency, 2);
     f.err.value = '';

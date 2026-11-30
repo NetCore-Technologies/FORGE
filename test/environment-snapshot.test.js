@@ -103,6 +103,32 @@ test('inferred plans and portable exports include the redacted runtime fingerpri
   }
 });
 
+test('inferred plan snapshots describe the filtered child environment, not parent secrets', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'snapshot-environment-fixture',
+      version: '1.0.0',
+      scripts: { test: 'node -e "process.exit(0)"', lint: 'node -e "process.exit(0)"' },
+    }));
+    const plan = inferExecutionPlan(f.root, {
+      profile: 'quick',
+      env: {
+        PATH: process.env.PATH || '',
+        HOME: '/home/private-user',
+        FORGE_PARENT_TOKEN: 'must-not-enter-child-environment',
+      },
+    });
+    const names = plan.environmentSnapshot.variables.map((item) => item.name);
+    assert.ok(names.includes('PATH'));
+    assert.ok(names.includes('HOME'));
+    assert.equal(names.includes('FORGE_PARENT_TOKEN'), false);
+    assert.equal(JSON.stringify(plan.environmentSnapshot).includes('/home/private-user'), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('execution traces and portable trace exports retain the safe environment snapshot', async () => {
   const f = fixture();
   try {

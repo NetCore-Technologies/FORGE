@@ -4,6 +4,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { sanitizeDiagnosticText } from './trace-analysis.js';
 
 const CONFIG_DIRECTORY = '.forge';
 const CONFIG_FILE = 'config.json';
@@ -146,13 +147,15 @@ export function createVerificationEnvironment(projectRoot, parentEnvironment = p
 }
 
 export function redactExecutionSecrets(value, environment) {
-  if (typeof value !== 'string' || !environment || typeof environment !== 'object') return '';
+  if (typeof value !== 'string') return '';
   let output = value;
-  for (const [name, secret] of Object.entries(environment)) {
-    if (!SENSITIVE_NAME.test(name) || typeof secret !== 'string' || secret.length < 4) continue;
-    output = output.split(secret).join('[REDACTED ' + name + ']');
+  if (environment && typeof environment === 'object' && !Array.isArray(environment)) {
+    for (const [name, secret] of Object.entries(environment)) {
+      if (!SENSITIVE_NAME.test(name) || typeof secret !== 'string' || secret.length < 4) continue;
+      output = output.split(secret).join('[REDACTED ' + name + ']');
+    }
   }
-  return output;
+  return sanitizeDiagnosticText(output, 4000);
 }
 
 export const DEFAULT_VERIFICATION_ENVIRONMENT = BASELINE_NAMES;

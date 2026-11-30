@@ -15,6 +15,7 @@ import { getProjectResourceBudget } from '../resource-budget.js';
 import { applyVerificationManifest } from './manifest.js';
 import { selectVerificationSteps } from '../verification-manifest.js';
 import { createEnvironmentSnapshot } from '../environment-snapshot.js';
+import { createVerificationEnvironment } from '../execution-environment.js';
 
 const TRACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_TRACE_BYTES = 5 * 1024 * 1024;
@@ -86,6 +87,16 @@ function safeEventData(event, captureOutput = false) {
       data[key] = event[key];
     }
   }
+  if (event.type === 'verification.approval.granted') {
+    if (event.approved === true) data.approved = true;
+    if (typeof event.actor === 'string' && event.actor.length <= 80) data.actor = event.actor;
+    if (['control-center', 'cli-flag', 'python-sdk'].includes(event.method)) data.method = event.method;
+    if (['verification-run', 'saved-profile', 'engine-run'].includes(event.scope)) data.scope = event.scope;
+    if (typeof event.approvedAt === 'string' && !Number.isNaN(Date.parse(event.approvedAt))) {
+      data.approvedAt = event.approvedAt;
+    }
+    if (typeof event.note === 'string' && event.note.length <= 240) data.note = event.note;
+  }
   if (captureOutput && typeof event.output === 'string') {
     const diagnostic = sanitizeDiagnosticText(event.output);
     if (diagnostic) data.diagnostic = diagnostic;
@@ -125,6 +136,7 @@ export function inferExecutionPlan(projectRoot, {
   timeoutSeconds = 120,
   retries = 0,
   concurrency = 1,
+  env = process.env,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   const resourceBudget = getProjectResourceBudget(root);
@@ -162,7 +174,8 @@ export function inferExecutionPlan(projectRoot, {
     timeoutMs: timeoutSeconds * 1000,
     retryBudget: retries,
   }));
-  const environmentSnapshot = createEnvironmentSnapshot();
+  const executionEnvironment = createVerificationEnvironment(root, env);
+  const environmentSnapshot = createEnvironmentSnapshot({ env: executionEnvironment });
   return {
     schemaVersion: 1,
     engine: 'FORGE Execution Engine',
@@ -230,6 +243,7 @@ export async function runExecutionEngine({
   maxOutputBytes,
   runHooks = true,
   approval,
+  env = process.env,
 } = {}) {
   const root = assertProjectRoot(projectRoot);
   if (!TRACE_ID.test(traceId)) throw new TypeError('traceId must be a UUID');
@@ -248,7 +262,7 @@ export async function runExecutionEngine({
   const resourceBudget = getProjectResourceBudget(root);
   const plan = suppliedSteps
     ? null
-    : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency });
+    : inferExecutionPlan(root, { profile, only, timeoutSeconds: plannedTimeout, retries, concurrency, env });
   const hooks = runHooks
     ? discoverVerificationHooks(root, { timeoutSeconds: plannedTimeout })
     : { preVerification: [], postVerification: [], total: 0, requireApproval: false };
@@ -257,7 +271,9 @@ export async function runExecutionEngine({
   if (hooks.requireApproval && !approvalReceipt) {
     throw new Error('This workspace requires an explicit manual approval before verification can start.');
   }
-  const environmentSnapshot = plan?.environmentSnapshot || createEnvironmentSnapshot();
+  const executionEnvironment = createVerificationEnvironment(root, env);
+  const environmentSnapshot = plan?.environmentSnapshot
+    || createEnvironmentSnapshot({ env: executionEnvironment });
   const steps = suppliedSteps || plan.checks.map((item) => ({
     ...item,
     timeoutMs: item.timeoutMs,
@@ -327,6 +343,7 @@ export async function runExecutionEngine({
       timeoutSeconds: plannedTimeout,
       approval: approvalReceipt,
       capture: captureOutput,
+      env: executionEnvironment,
       timeoutMs: Number.isSafeInteger(timeoutMs) && timeoutMs > 0 ? timeoutMs : undefined,
       retries,
       concurrency,
