@@ -24,6 +24,7 @@ import { appendEvidence, pruneEvidence, readEvidence } from './evidence.js';
 import { reserveWebhookDelivery } from './replay.js';
 import { verifyContainerSignature } from './container-signature.js';
 import { DEFAULT_REQUIRED_PLATFORMS, verifyContainerManifest } from './container-manifest.js';
+import { inferExecutionPlan, runExecutionEngine, readExecutionTrace, createDeploymentPlan } from './engine/index.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -51,6 +52,11 @@ Core commands:
                                Run selected checks with bounded timeouts and safe spawn retries
   trace list [options]         Filter and export local execution evidence
   trace prune [--keep N]       Retain the newest N evidence events (default: config)
+  engine plan [directory]     Infer the project execution workflow without running it
+  engine run [directory]      Execute checks, evaluate gates and persist a correlated trace
+  engine trace ID             Inspect a complete execution trace
+  engine evaluate ID          Read the recorded quality-gate evaluation
+  engine deploy --dry-run     Inspect release and signed APT deployment readiness
     --type TYPE                Filter by event type
     --status STATUS            Filter by event outcome
     --since ISO                Include events at or after an ISO timestamp
@@ -1178,7 +1184,10 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
     }
     const { positionals, flags } = parseArgs(argv);
     const command = positionals.shift();
-    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends'].includes(command) ? positionals[0] : '.');
+    const engineAction = command === 'engine' ? positionals[0] : null;
+    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends'].includes(command)
+      ? positionals[0]
+      : command === 'engine' && ['plan', 'run', 'deploy'].includes(engineAction) ? (positionals[1] || '.') : '.');
     const projectRoot = resolveProject(cwd, requestedProject);
     if (command === 'init') {
       if (positionals[0] && positionals[0] !== requestedProject) throw new Error('unexpected extra argument');
@@ -1221,6 +1230,103 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         process.removeListener('SIGTERM', terminate);
         externalSignal?.removeEventListener('abort', forwardExternalAbort);
       }
+    }
+    if (command === 'engine') {
+      const action = positionals.shift();
+      const parseBoundedInteger = (name, fallback, minimum, maximum) => {
+        if (flags[name] === undefined) return fallback;
+        if (typeof flags[name] === 'boolean' || !/^[0-9]+$/.test(String(flags[name]))) {
+          throw new Error('--' + name + ' must be a whole number');
+        }
+        const value = Number(flags[name]);
+        if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
+          throw new Error('--' + name + ' must be between ' + minimum + ' and ' + maximum);
+        }
+        return value;
+      };
+      if (action === 'plan') {
+        if (positionals.length > 1) throw new Error('usage: forge engine plan [directory]');
+        const plan = inferExecutionPlan(projectRoot, {
+          profile: flags.profile || 'standard',
+          timeoutSeconds: parseBoundedInteger('timeout', 120, 1, 1800),
+          retries: parseBoundedInteger('retries', 0, 0, 5),
+          only: flags.only === undefined ? null : flags.only,
+        });
+        if (flags.json) writeJson(io, plan);
+        else {
+          io.stdout.write('FORGE Execution Engine · inferred ' + plan.total + ' check(s) · ' + plan.profile + ' profile\n');
+          for (const stage of plan.stages) io.stdout.write('  STAGE  ' + stage.id.padEnd(10) + stage.label + '\n');
+          for (const check of plan.checks) io.stdout.write('  CHECK  ' + check.name + '  ' + check.command + ' ' + check.args.join(' ') + '\n');
+        }
+        return 0;
+      }
+      if (action === 'run') {
+        if (positionals.length > 1) throw new Error('usage: forge engine run [directory]');
+        const controller = new globalThis.AbortController();
+        const interrupt = () => controller.abort(new Error('Engine execution interrupted.'));
+        process.once('SIGINT', interrupt);
+        process.once('SIGTERM', interrupt);
+        try {
+          const result = await runExecutionEngine({
+            projectRoot,
+            profile: flags.profile || 'standard',
+            timeoutSeconds: parseBoundedInteger('timeout', 120, 1, 1800),
+            retries: parseBoundedInteger('retries', 0, 0, 5),
+            only: flags.only === undefined ? null : flags.only,
+            signal: controller.signal,
+            source: 'cli',
+          });
+          if (flags.json) writeJson(io, result);
+          else {
+            io.stdout.write('FORGE Execution Engine · ' + result.status.toUpperCase() + '\n');
+            io.stdout.write('  Checks: ' + result.evaluation.counts.passed + '/' + result.evaluation.counts.total + ' passed\n');
+            io.stdout.write('  Quality score: ' + result.evaluation.score + '/100 · ' + result.evaluation.verdict + '\n');
+            io.stdout.write('  Trace: ' + result.traceId + '\n');
+            io.stdout.write('  Evidence: ' + (result.evidenceSaved ? 'saved' : 'warning') + '\n');
+            if (result.traceWarning) io.stdout.write('  Trace warning: ' + result.traceWarning + '\n');
+            if (result.evidenceWarning) io.stdout.write('  Evidence warning: ' + result.evidenceWarning + '\n');
+          }
+          return result.status === 'passed' ? 0 : result.status === 'cancelled' ? 130 : 1;
+        } finally {
+          process.removeListener('SIGINT', interrupt);
+          process.removeListener('SIGTERM', interrupt);
+        }
+      }
+      if (action === 'trace' || action === 'evaluate') {
+        const traceId = positionals.shift();
+        if (!traceId || positionals.length) throw new Error('usage: forge engine ' + action + ' TRACE_ID');
+        const trace = readExecutionTrace(projectRoot, traceId);
+        const result = action === 'evaluate' ? {
+          traceId: trace.traceId,
+          status: trace.status,
+          evaluation: trace.evaluation,
+        } : trace;
+        if (flags.json) writeJson(io, result);
+        else if (action === 'evaluate') {
+          io.stdout.write('Evaluation ' + (trace.evaluation?.verdict || 'unavailable').toUpperCase()
+            + ' · score ' + (trace.evaluation?.score ?? '—') + '/100\n');
+        } else {
+          io.stdout.write('Trace ' + trace.traceId + ' · ' + trace.status + ' · ' + trace.events.length + ' event(s)\n');
+          for (const event of trace.events) {
+            io.stdout.write('  ' + event.timestamp + '  ' + event.type + '\n');
+          }
+        }
+        return trace.status === 'passed' || action === 'trace' ? 0 : 1;
+      }
+      if (action === 'deploy') {
+        if (positionals.length > 1) throw new Error('usage: forge engine deploy [directory] --dry-run');
+        if (flags['dry-run'] !== true) throw new Error('deployment is preflight-only locally; pass --dry-run and use the protected GitHub Release workflow to publish');
+        const plan = createDeploymentPlan(projectRoot);
+        if (flags.json) writeJson(io, plan);
+        else {
+          io.stdout.write('FORGE deployment preflight · ' + (plan.ready ? 'READY' : 'BLOCKED') + '\n');
+          io.stdout.write('  Release version: ' + (plan.releaseVersion || 'invalid') + '\n');
+          for (const check of plan.checks) io.stdout.write('  ' + check.status.toUpperCase().padEnd(8) + check.label + ' — ' + check.detail + '\n');
+          io.stdout.write('  Publish performed: no\n');
+        }
+        return plan.ready ? 0 : 1;
+      }
+      throw new Error('usage: forge engine <plan|run|trace|evaluate|deploy>');
     }
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') {
