@@ -143,7 +143,7 @@ function npmInvocation(args, cwd) {
 export function createReleaseCandidatePlan(projectRoot) {
   const root = path.resolve(projectRoot || '');
   const deployment = createDeploymentPlan(root);
-  const candidateGateIds = ['manifest', 'runtime', 'release-pipeline', 'apt-pipeline', 'verification', 'git'];
+  const candidateGateIds = ['manifest', 'lockfile', 'runtime', 'release-pipeline', 'apt-pipeline', 'verification', 'git'];
   const checks = deployment.checks.filter((check) => candidateGateIds.includes(check.id));
   return {
     schemaVersion: 1,

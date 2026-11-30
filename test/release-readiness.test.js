@@ -17,12 +17,18 @@ function manifest() {
   };
 }
 function lockfile() {
-  return { name: '@netcore-technologies/forge', version: '0.1.0', lockfileVersion: 3 };
+  return {
+    name: '@netcore-technologies/forge',
+    version: '0.1.0',
+    lockfileVersion: 3,
+    requires: true,
+    packages: { '': { name: '@netcore-technologies/forge', version: '0.1.0' } },
+  };
 }
 function packageFiles() {
   return [
     'package.json', 'README.md', 'docs/LICENSE', 'bin/forge.js', 'src/cli.js', 'src/gui.js',
-    'src/verify.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
+    'src/verify.js', 'src/lockfile-integrity.js', 'src/policy.js', 'src/replay.js', 'src/evidence.js', 'docs/CHANGELOG.md',
     'src/gui/index.html', 'src/gui/dashboard.js', 'src/gui/dashboard.css',
     'build/ui/asset-manifest.json', 'build/ui/index.html',
     'build/ui/assets/dashboard.css', 'build/ui/assets/dashboard.js', 'build/ui/assets/forge-mark.svg',
@@ -63,6 +69,17 @@ test('release preflight rejects shipping raw GUI source or the release artifact 
   releaseOutput.files = [...releaseOutput.files, 'dist/'];
   const releaseOutputErrors = inspectReleaseMetadata({ manifest: releaseOutput, lockfile: lockfile() });
   assert.ok(releaseOutputErrors.some((message) => message.includes('dist/ because that directory is reserved')));
+});
+
+test('release preflight rejects incomplete dependency graph and missing package integrity', () => {
+  const invalid = lockfile();
+  invalid.packages['node_modules/example'] = {
+    name: 'example',
+    version: '1.0.0',
+    resolved: 'https://registry.npmjs.org/example/-/example-1.0.0.tgz',
+  };
+  const errors = inspectReleaseMetadata({ manifest: manifest(), lockfile: invalid });
+  assert.ok(errors.some((message) => message.includes('without an integrity digest')));
 });
 
 test('release preflight rejects manifest and lockfile drift', () => {

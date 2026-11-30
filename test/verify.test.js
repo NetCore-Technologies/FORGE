@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
@@ -23,6 +24,62 @@ test('Node profiles select progressively broader declared checks', () => {
     assert.deepEqual(createVerificationPlan(f.root).steps.map((step) => step.name), ['node:lint', 'node:typecheck', 'node:test', 'node:build']);
     assert.ok(createVerificationPlan(f.root, { profile: 'release' }).steps.some((step) => step.name === 'node:audit'));
   } finally { f.cleanup(); }
+});
+
+test('npm verification plans fail closed before execution when lockfile integrity fails', () => {
+  const f = fixture();
+  try {
+    const manifest = {
+      name: 'forge-plan-lockfile-fixture', version: '1.0.0',
+      scripts: { lint: 'node -e "process.exit(0)"' },
+      dependencies: { example: '^1.0.0' },
+    };
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify(manifest));
+    const digest = createHash('sha512').update('fixture package').digest('base64');
+    writeFileSync(path.join(f.root, 'package-lock.json'), JSON.stringify({
+      name: manifest.name, version: manifest.version, lockfileVersion: 3, requires: true,
+      packages: {
+        '': { name: manifest.name, version: manifest.version, dependencies: { example: '^1.0.0' } },
+        'node_modules/example': {
+          name: 'example', version: '1.2.0',
+          resolved: 'https://registry.npmjs.org/example/-/example-1.2.0.tgz',
+          integrity: 'sha512-' + digest,
+        },
+      },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.equal(plan.lockfilePreflight.status, 'passed');
+    assert.equal(plan.lockfilePreflight.packageCount, 1);
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint']);
+
+    const invalid = JSON.parse(readFileSync(path.join(f.root, 'package-lock.json'), 'utf8'));
+    delete invalid.packages['node_modules/example'].integrity;
+    writeFileSync(path.join(f.root, 'package-lock.json'), JSON.stringify(invalid));
+    assert.throws(
+      () => createVerificationPlan(f.root, { profile: 'quick' }),
+      /Lockfile integrity preflight failed/,
+    );
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('non-npm package managers bypass the npm-only lockfile parser cleanly', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-pnpm-fixture',
+      version: '1.0.0',
+      packageManager: 'pnpm@9.0.0',
+      scripts: { lint: 'pnpm exec eslint .' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.equal(plan.lockfilePreflight.status, 'not-applicable');
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint']);
+    assert.equal(plan.steps[0].command, process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm');
+  } finally {
+    f.cleanup();
+  }
 });
 
 test('Python projects add syntax and pytest checks when tests exist', () => {

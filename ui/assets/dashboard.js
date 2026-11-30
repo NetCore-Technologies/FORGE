@@ -1299,7 +1299,7 @@
         + badge(verificationStatus, verifiedLabel) + '</div></article>';
     }).join('') + '</div>'
       : emptyState('No local candidates yet', 'A candidate will appear here after the local quality gate passes and you approve a build.');
-    pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Deployment readiness', 'Build reproducible local release candidates, inspect checksums and preserve the signed publication path behind protected approval.')
+    pageContent.innerHTML = pageHeader('05 / RELEASE ENGINEERING', 'Release readiness dashboard', 'Build reproducible local release candidates, inspect checksums and preserve the signed publication path behind protected approval.')
       + '<section class="panel deployment-hero"><div><div class="eyebrow">PUBLICATION PREFLIGHT / NO PUBLISH</div><h2>' + (plan.ready ? 'Ready for human review.' : 'Public promotion is currently blocked.') + '</h2><p>' + escapeHtml(plan.nextAction) + '</p></div><div class="preflight-score"><strong>' + readyCount + '/' + plan.checks.length + '</strong><small>READY / CONFIGURED GATES</small><span>' + badge(plan.ready ? 'ready' : 'blocked', plan.ready ? 'READY' : 'BLOCKED') + '</span></div></section>'
       + '<section class="content-grid"><div class="stack">'
       + panel('Local release candidate', 'BUILD / VERIFY / REVIEW', '<div class="candidate-build-status"><div><strong>' + (candidateReady ? 'Local build gates passed' : 'Candidate build blocked')
