@@ -3,6 +3,7 @@ import {
   renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 const PACKAGE_NAME = '@netcore-technologies/forge';
@@ -55,7 +56,7 @@ export function writeInstallMetadata({ packageRoot, source = 'installer', ref, c
   return metadata;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const [packageRoot, source, ref, commit, prefix] = process.argv.slice(2);
   try {
     writeInstallMetadata({ packageRoot, source, ref, commit, prefix });

@@ -64,6 +64,10 @@ printf '\nBuilding the FORGE Control Center…\n'
 
 printf '\nInstalling FORGE under %s…\n' "$PREFIX"
 npm install --global --prefix "$PREFIX" "$WORK_DIR/FORGE"
+GLOBAL_MODULES="$(npm root --global --prefix "$PREFIX")"
+GIT_COMMIT="$(git -C "$WORK_DIR/FORGE" rev-parse HEAD)"
+node "$WORK_DIR/FORGE/scripts/write-install-metadata.js" \
+  "$GLOBAL_MODULES/@netcore-technologies/forge" installer "$INSTALL_REF" "$GIT_COMMIT" "$PREFIX"
 
 BIN_DIR="$PREFIX/bin"
 export PATH="$BIN_DIR:$PATH"

@@ -22,6 +22,8 @@ cp -R "$ROOT_DIR/bin" "$ROOT_DIR/src" "$ROOT_DIR/ui" "$ROOT_DIR/build" "$PACKAGE
 install -m 0644 "$ROOT_DIR/package.json" "$PACKAGE_ROOT/usr/lib/forge/package.json"
 install -m 0644 "$ROOT_DIR/README.md" "$PACKAGE_ROOT/usr/lib/forge/README.md"
 install -m 0644 "$ROOT_DIR/docs/LICENSE" "$PACKAGE_ROOT/usr/lib/forge/LICENSE"
+GIT_COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || true)"
+node "$ROOT_DIR/scripts/write-install-metadata.js" "$PACKAGE_ROOT/usr/lib/forge" apt stable "$GIT_COMMIT" /usr
 cat > "$PACKAGE_ROOT/DEBIAN/control" <<CONTROL
 Package: forge
 Version: $VERSION

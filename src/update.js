@@ -180,6 +180,19 @@ export async function checkForUpdates({
     return status;
   }
 
+  if (installation.source === 'npm') {
+    try {
+      const latest = run('npm', ['view', '@netcore-technologies/forge', 'version', '--json'], { spawn, timeout: 30_000 });
+      const npmVersion = String(JSON.parse(latest)).replace(/^v/, '');
+      status.target = { version: npmVersion, ref: 'latest' };
+      const comparison = compareVersions(npmVersion, version);
+      status.updateAvailable = comparison === null || comparison > 0;
+      status.message = status.updateAvailable ? 'A newer npm registry package is available.' : 'The npm registry package matches this version.';
+    } catch (cause) {
+      status.message = 'Unable to query the npm registry: ' + cause.message;
+    }
+    return status;
+  }
   const stable = installation.channel === 'stable' || installation.ref === 'main';
   const remote = await fetchJson(
     stable ? API + '/releases/latest' : API + '/commits/' + encodeURIComponent(installation.ref || 'main'),
@@ -190,9 +203,12 @@ export async function checkForUpdates({
     : { version, ref: installation.ref, commit: remote.sha || null };
   if (!target.ref || (!stable && !target.commit)) throw new Error('GitHub returned incomplete FORGE update metadata.');
   status.target = target;
-  status.updateAvailable = installation.commit && target.commit
-    ? installation.commit !== target.commit
-    : compareVersions(target.version, version) === null || compareVersions(target.version, version) > 0;
+  const versionComparison = compareVersions(target.version, version);
+  status.updateAvailable = stable
+    ? versionComparison === null || versionComparison > 0
+    : installation.commit && target.commit
+      ? installation.commit !== target.commit
+      : true;
   status.message = status.updateAvailable
     ? 'An update is available on the ' + installation.channel + ' channel.'
     : 'FORGE is up to date on the ' + installation.channel + ' channel.';
@@ -227,7 +243,12 @@ export async function applyUpdate({
     return { updated: true, source: 'source', message: 'The source checkout was fast-forwarded. Reinstall dependencies and rebuild before restarting.' };
   }
 
-  if (installation.source === 'installer' || installation.source === 'npm') {
+  if (installation.source === 'npm') {
+    run('npm', ['install', '--global', '@netcore-technologies/forge@latest', '--no-audit', '--no-fund'], { env, spawn, timeout: 300_000 });
+    return { updated: true, source: 'npm', message: 'The npm package was updated. Restart the Control Center to load the new version.' };
+  }
+
+  if (installation.source === 'installer') {
     const prefix = installation.prefix;
     const ref = status.target.ref;
     if (!prefix || !path.isAbsolute(prefix)) throw new Error('The global npm prefix could not be resolved safely.');

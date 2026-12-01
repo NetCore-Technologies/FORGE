@@ -58,6 +58,12 @@ try {
     Write-Host "Installing FORGE under $prefix…"
     & npm install --global --prefix $prefix (Join-Path $tempRoot 'FORGE')
     if ($LASTEXITCODE -ne 0) { throw 'npm installation failed.' }
+    $globalModules = (& npm root --global --prefix $prefix).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Could not locate the global npm installation directory.' }
+    $gitCommit = (& git -C $repository rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Could not identify the installed FORGE commit.' }
+    & node (Join-Path $repository 'scripts/write-install-metadata.js') (Join-Path $globalModules '@netcore-technologies/forge') 'installer' $installRef $gitCommit $prefix
+    if ($LASTEXITCODE -ne 0) { throw 'Could not record FORGE installation provenance.' }
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     $pathEntries = @($userPath -split ';' | Where-Object { $_ })
     if ($pathEntries -notcontains $prefix) {
