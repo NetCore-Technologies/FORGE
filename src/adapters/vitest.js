@@ -42,7 +42,7 @@ export function createVitestChecks(projectRoot, {
   platform = process.platform,
 } = {}) {
   const root = path.resolve(projectRoot);
-  if (!manifest || !hasVitestConfiguration(root, manifest)) return [];
+  if (!hasVitestConfiguration(root, manifest)) return [];
   const executableName = platform === 'win32' ? 'vitest.cmd' : 'vitest';
   const localExecutable = path.join(root, 'node_modules', '.bin', executableName);
   const command = existsSync(localExecutable) ? localExecutable : executableName;
