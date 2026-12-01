@@ -3,6 +3,7 @@ import path from 'node:path';
 import { makeVerificationStep } from './step.js';
 import { createVitestChecks } from './vitest.js';
 import { createJestChecks } from './jest.js';
+import { createPlaywrightChecks } from './playwright.js';
 
 const NODE_TEST_EXTENSIONS = new Set(['.js', '.cjs', '.mjs']);
 const IGNORED_DIRECTORIES = new Set([
@@ -131,6 +132,7 @@ export function createNodeChecks(projectRoot, {
     : [
       ...createVitestChecks(root, { manifest, platform }),
       ...createJestChecks(root, { manifest, platform }),
+      ...createPlaywrightChecks(root, { manifest, platform }),
     ];
   if (frameworkChecks.length) {
     steps.push(...frameworkChecks);

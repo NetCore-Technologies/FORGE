@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 100,
+  "completedFeatures": 101,
   "domains": [
     {
       "number": 1,
@@ -556,7 +556,7 @@
         },
         {
           "id": 108,
-          "complete": false,
+          "complete": true,
           "title": "Playwright test adapter"
         },
         {

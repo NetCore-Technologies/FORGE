@@ -136,7 +136,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0105 —** Biome lint and format adapter
 - [x] **F0106 —** Vitest test adapter
 - [x] **F0107 —** Jest test adapter
-- [ ] **F0108 —** Playwright test adapter
+- [x] **F0108 —** Playwright test adapter
 - [ ] **F0109 —** Cypress test adapter
 - [x] **F0110 —** Node.js built-in test adapter
 - [ ] **F0111 —** pnpm workspace adapter

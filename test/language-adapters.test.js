@@ -33,6 +33,7 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('biome'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('vitest'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('jest'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('playwright'));
   assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('biome.jsonc'));
 });
 
@@ -435,6 +436,74 @@ test('Vitest and Jest adapters can coexist when both are explicitly configured',
       devDependencies: { vitest: '^3.0.0', jest: '^30.0.0' },
     }));
     assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:vitest', 'node:jest']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Playwright config invokes the test runner and suppresses duplicate Node tests', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'playwright.config.ts'), 'import { defineConfig } from "@playwright/test";\\nexport default defineConfig({ testDir: "./e2e" });\\n');
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-playwright-fixture',
+      version: '1.0.0',
+      devDependencies: { '@playwright/test': '^1.52.0' },
+    }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'playwright');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    mkdirSync(path.join(f.root, 'test'));
+    writeFileSync(path.join(f.root, 'test', 'old.test.js'), 'throw new Error("must not run twice");\\n');
+    const checks = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(checks.map((step) => step.name), ['node:playwright']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['test']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 300_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Playwright detection supports config-only and dependency-only projects', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'playwright.config.mjs'), 'export default {};\\n');
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:playwright']);
+
+    rmSync(path.join(f.root, 'playwright.config.mjs'));
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-playwright-dependency-only',
+      version: '1.0.0',
+      dependencies: { '@playwright/test': '^1.52.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:playwright']);
+    assert.equal(createLanguageVerificationChecks(f.root)[0].command, 'playwright');
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Playwright adapter uses the Windows command shim and respects declared test scripts', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'playwright.config.js'), 'module.exports = {};\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'playwright.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:playwright']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
+
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-playwright-user-script',
+      version: '1.0.0',
+      scripts: { test: 'playwright test' },
+      devDependencies: { '@playwright/test': '^1.52.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, { platform: 'win32' }), []);
   } finally {
     f.cleanup();
   }

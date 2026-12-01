@@ -110,6 +110,17 @@ forge verify . --profile standard
 
 Projects that explicitly configure both Jest and Vitest receive separate framework checks; FORGE does not guess which runner should be removed.
 
+## Playwright test discovery
+
+FORGE detects root `playwright.config.*` files or a declared `@playwright/test` dependency. It runs the Playwright test runner with `playwright test`, using the project-local executable when available and the Windows command shim where required. A bounded timeout is applied, and generic Node built-in test discovery is suppressed to prevent duplicate test execution. An explicit `scripts.test` remains authoritative.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Browser binaries remain the project's responsibility; FORGE does not download browsers or modify the Playwright configuration automatically.
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.
