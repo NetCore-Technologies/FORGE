@@ -4,6 +4,7 @@ import {
   lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
+import { readRegularFile } from '../src/safe-fs.js';
 import path from 'node:path';
 import {
   deleteExecutionProfile, getExecutionProfile, listExecutionProfiles, saveExecutionProfile,
@@ -36,10 +37,15 @@ test('named execution profiles persist bounded settings and discovered check IDs
     assert.deepEqual(listExecutionProfiles(f.root).map((item) => item.name), ['pre-merge']);
 
     const file = path.join(f.root, '.forge', 'profiles.json');
+    const stored = JSON.parse(readRegularFile(file, {
+      label: 'Stored execution profiles',
+      minBytes: 1,
+      maxBytes: 64 * 1024,
+      encoding: 'utf8',
+    }));
     const stat = lstatSync(file);
     assert.equal(stat.isFile(), true);
     if (process.platform !== 'win32') assert.equal(stat.mode & 0o777, 0o600);
-    const stored = JSON.parse(readFileSync(file, 'utf8'));
     assert.equal(stored.version, 1);
     assert.equal(stored.profiles.length, 1);
 
