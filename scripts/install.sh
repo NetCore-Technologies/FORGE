@@ -59,6 +59,9 @@ trap cleanup EXIT INT TERM
 
 printf '\nFetching FORGE ref %s…\n' "$INSTALL_REF"
 git clone --depth 1 --single-branch --branch "$INSTALL_REF" "$REPOSITORY" "$WORK_DIR/FORGE"
+printf '\nBuilding the FORGE Control Center…\n'
+(cd "$WORK_DIR/FORGE" && npm run build)
+
 printf '\nInstalling FORGE under %s…\n' "$PREFIX"
 npm install --global --prefix "$PREFIX" "$WORK_DIR/FORGE"
 

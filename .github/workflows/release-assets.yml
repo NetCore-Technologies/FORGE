@@ -143,6 +143,7 @@ jobs:
           install -m 0755 scripts/install.sh release-assets/forge-install.sh
           install -m 0644 scripts/install.ps1 release-assets/forge-install.ps1
           install -m 0755 scripts/install-apt.sh release-assets/forge-install-apt.sh
+          install -m 0755 installers/apt.sh release-assets/forge-apt.sh
           install -m 0644 docs/INSTALLATION.md release-assets/INSTALLATION.md
           install -m 0644 support/keys/forge-release-signing-public-key.asc release-assets/forge-release-signing-public-key.asc
           node scripts/pin-release-installers.js release-assets "$FORGE_RELEASE_TAG"
@@ -216,7 +217,7 @@ jobs:
           expected="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
           [[ "$expected" =~ ^([A-F0-9]{40}|[A-F0-9]{64})$ ]]
           cd release-assets
-          files=(forge_*.deb forge-install.sh forge-install.ps1 forge-install-apt.sh INSTALLATION.md forge-release-signing-public-key.asc)
+          files=(forge_*.deb forge-install.sh forge-install.ps1 forge-install-apt.sh forge-apt.sh INSTALLATION.md forge-release-signing-public-key.asc)
           for file in "${files[@]}"; do
             test -f "$file"
           done
