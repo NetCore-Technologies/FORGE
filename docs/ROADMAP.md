@@ -139,7 +139,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0108 —** Playwright test adapter
 - [x] **F0109 —** Cypress test adapter
 - [x] **F0110 —** Node.js built-in test adapter
-- [ ] **F0111 —** pnpm workspace adapter
+- [x] **F0111 —** pnpm workspace adapter
 - [ ] **F0112 —** Yarn workspace adapter
 - [ ] **F0113 —** Bun workspace adapter
 - [x] **F0114 —** Python pytest adapter

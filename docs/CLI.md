@@ -57,6 +57,17 @@ The npm package is not yet published. Do not rely on a global registry install u
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
 
+## pnpm workspace verification
+
+A root `pnpm-workspace.yaml` activates recursive pnpm verification. FORGE plans the selected profile checks as `pnpm --recursive --include-workspace-root --if-present run <script>`, so checks declared only in child packages are included while missing scripts are skipped safely. The workspace root is included, and a declared `packageManager` version is respected. Windows uses the pnpm command shim.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The pnpm lockfile remains owned by pnpm; FORGE does not parse it as an npm lockfile or silently rewrite workspace dependencies.
+
 ## JavaScript test and ESLint discovery
 
 For Node.js workspaces, FORGE discovers Node's built-in test files when the package does not declare its own `test` script. When a flat, legacy, or `package.json` ESLint configuration is present, it adds a bounded `eslint --max-warnings 0 .` verification step. A project-local `node_modules/.bin/eslint` executable is preferred; otherwise the normal platform command lookup is used.

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createVerificationEnvironment, redactExecutionSecrets } from './execution-environment.js';
 import { spawn as spawnProcess, spawnSync } from 'node:child_process';
@@ -14,10 +14,21 @@ const PROFILES = {
   standard: ['lint', 'typecheck', 'test', 'build'],
   release: ['lint', 'typecheck', 'test', 'build', 'audit', 'check:docs', 'check:website'],
 };
+function isRegularFileWithoutSymlink(file) {
+  try {
+    const info = lstatSync(file);
+    return info.isFile() && !info.isSymbolicLink();
+  } catch (cause) {
+    if (cause?.code === 'ENOENT' || cause?.code === 'EACCES' || cause?.code === 'EPERM') return false;
+    throw cause;
+  }
+}
+
 function packageManager(projectRoot, manifest) {
   const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : null;
   if (declared && ['npm', 'pnpm', 'yarn', 'bun'].includes(declared)) return declared;
-  if (existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (isRegularFileWithoutSymlink(path.join(projectRoot, 'pnpm-workspace.yaml'))
+    || existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) return 'pnpm';
   if (existsSync(path.join(projectRoot, 'yarn.lock'))) return 'yarn';
   if (existsSync(path.join(projectRoot, 'bun.lock')) || existsSync(path.join(projectRoot, 'bun.lockb'))) return 'bun';
   return 'npm';
@@ -46,6 +57,8 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     packageManifest = manifest;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
     const manager = packageManager(projectRoot, manifest);
+    const pnpmWorkspace = manager === 'pnpm'
+      && isRegularFileWithoutSymlink(path.join(projectRoot, 'pnpm-workspace.yaml'));
     lockfilePreflight = manager === 'npm'
       ? inspectProjectNpmLockfile(projectRoot, manifest)
       : {
@@ -60,8 +73,11 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
     packageCommand = command;
     for (const check of PROFILES[profile]) {
-      if (typeof scripts[check] === 'string' && scripts[check].trim()) {
-        add('node', check, command, ['run', check], process.platform === 'win32');
+      if (pnpmWorkspace || (typeof scripts[check] === 'string' && scripts[check].trim())) {
+        const args = pnpmWorkspace
+          ? ['--recursive', '--include-workspace-root', '--if-present', 'run', check]
+          : ['run', check];
+        add('node', check, command, args, process.platform === 'win32');
       }
     }
     if (profile !== 'quick') {
@@ -71,8 +87,11 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
         ['lint:shell', 'shell'],
       ];
       for (const [script, adapter] of optionalScripts) {
-        if (typeof scripts[script] === 'string' && scripts[script].trim()) {
-          add(adapter, 'lint', command, ['run', script], process.platform === 'win32');
+        if (pnpmWorkspace || (typeof scripts[script] === 'string' && scripts[script].trim())) {
+          const args = pnpmWorkspace
+            ? ['--recursive', '--include-workspace-root', '--if-present', 'run', script]
+            : ['run', script];
+          add(adapter, 'lint', command, args, process.platform === 'win32');
         }
       }
     }

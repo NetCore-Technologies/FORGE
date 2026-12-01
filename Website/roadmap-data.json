@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 102,
+  "completedFeatures": 103,
   "domains": [
     {
       "number": 1,
@@ -571,7 +571,7 @@
         },
         {
           "id": 111,
-          "complete": false,
+          "complete": true,
           "title": "pnpm workspace adapter"
         },
         {
@@ -5124,4 +5124,4 @@
       ]
     }
   ]
-}
+}\n

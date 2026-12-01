@@ -82,6 +82,101 @@ test('non-npm package managers bypass the npm-only lockfile parser cleanly', () 
   }
 });
 
+test('pnpm workspaces plan recursive checks from package scripts, including workspace root', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-pnpm-workspace',
+      version: '1.0.0',
+      packageManager: 'pnpm@9.15.0',
+      private: true,
+    }));
+    writeFileSync(path.join(f.root, 'pnpm-workspace.yaml'), [
+      'packages:',
+      '  - "packages/*"',
+      '',
+    ].join('\\n'));
+    mkdirSync(path.join(f.root, 'packages', 'core'), { recursive: true });
+    writeFileSync(path.join(f.root, 'packages', 'core', 'package.json'), JSON.stringify({
+      name: '@fixture/core',
+      version: '1.0.0',
+      scripts: {
+        lint: 'eslint .',
+        typecheck: 'tsc --noEmit',
+        test: 'node --test',
+        build: 'node build.js',
+      },
+    }));
+
+    const quick = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.equal(quick.lockfilePreflight.status, 'not-applicable');
+    assert.deepEqual(quick.steps.map((step) => step.name), [
+      'node:lint', 'node:typecheck', 'node:test',
+    ]);
+    assert.ok(quick.steps.every((step) => step.command === 'pnpm'));
+    assert.deepEqual(quick.steps[0].args, [
+      '--recursive', '--include-workspace-root', '--if-present', 'run', 'lint',
+    ]);
+    assert.deepEqual(quick.steps[1].args, [
+      '--recursive', '--include-workspace-root', '--if-present', 'run', 'typecheck',
+    ]);
+    assert.deepEqual(quick.steps[2].args, [
+      '--recursive', '--include-workspace-root', '--if-present', 'run', 'test',
+    ]);
+
+    const standard = createVerificationPlan(f.root, { profile: 'standard' });
+    assert.deepEqual(standard.steps.map((step) => step.name), [
+      'node:lint', 'node:typecheck', 'node:test', 'node:build',
+    ]);
+    assert.deepEqual(standard.steps[3].args, [
+      '--recursive', '--include-workspace-root', '--if-present', 'run', 'build',
+    ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('pnpm workspace detection works without packageManager metadata or a pnpm lockfile', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-pnpm-workspace-inferred',
+      version: '1.0.0',
+      private: true,
+    }));
+    writeFileSync(path.join(f.root, 'pnpm-workspace.yaml'), 'packages:\\n  - packages/*\\n');
+    mkdirSync(path.join(f.root, 'apps', 'web'), { recursive: true });
+    writeFileSync(path.join(f.root, 'apps', 'web', 'package.json'), JSON.stringify({
+      name: 'web',
+      scripts: { lint: 'eslint .' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint', 'node:typecheck', 'node:test']);
+    assert.ok(plan.steps.every((step) => step.command === 'pnpm'));
+    assert.equal(plan.lockfilePreflight.status, 'not-applicable');
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('pnpm workspace commands use the Windows shim and shell contract', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-pnpm-windows',
+      version: '1.0.0',
+      packageManager: 'pnpm@9.15.0',
+    }));
+    writeFileSync(path.join(f.root, 'pnpm-workspace.yaml'), 'packages:\\n  - packages/*\\n');
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint', 'node:typecheck', 'node:test']);
+    assert.ok(plan.steps.every((step) => step.command === 'pnpm.cmd' && step.shell === true));
+    assert.ok(plan.steps.every((step) => step.args[0] === '--recursive'));
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('Python projects add syntax and pytest checks when tests exist', () => {
   const f = fixture();
   try {
