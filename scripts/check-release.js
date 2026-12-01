@@ -172,6 +172,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3' },
   ];
   for (const specification of specifications) {
+    if (!specification.source.includes('uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@d2ddd83cdef57cc07620d4fbfe03d104709266bb')) {
+      errors.push(specification.name + ' must call the pinned, repaired release CI workflow so tag retries do not load stale reusable workflow code.');
+    }
     if (typeof specification.source !== 'string' || !specification.source.trim()) {
       errors.push(specification.name + ' workflow is missing.');
       continue;
@@ -376,7 +379,7 @@ export function inspectPypiPublishingWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) return ['PyPI publishing workflow is missing.'];
   if (!source.includes("- 'v*.*.*'")) errors.push('PyPI publishing must be restricted to semantic-version tags.');
-  if (!source.includes('  quality-gates:\n    name: Reusable cross-platform release quality gates\n    uses: ./.github/workflows/ci.yml')) {
+  if (!source.includes('  quality-gates:\n    name: Reusable cross-platform release quality gates\n    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@d2ddd83cdef57cc07620d4fbfe03d104709266bb')) {
     errors.push('PyPI publishing must wait for the shared cross-platform quality gates.');
   }
   if (!source.includes("if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}")

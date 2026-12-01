@@ -209,6 +209,15 @@ test('PyPI publication is gated, signed-tag and support-window verified, reviewe
     .some((message) => message.includes('disabled unless FORGE_RELEASE_ENABLED')));
 });
 
+test('release publishers use the pinned repaired CI workflow when dispatching an existing tag', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const expected = 'uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@d2ddd83cdef57cc07620d4fbfe03d104709266bb';
+  for (const file of ['release-assets.yml', 'npm-publish.yml', 'publish-pypi.yml']) {
+    const workflow = readFileSync(path.join(root, '.github/workflows', file), 'utf8');
+    assert.ok(workflow.includes(expected), file + ' must use the pinned release CI workflow');
+  }
+});
+
 test('reusable CI concurrency is scoped to the calling workflow to prevent cross-publisher cancellation', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const workflow = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');

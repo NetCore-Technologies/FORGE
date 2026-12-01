@@ -9,6 +9,8 @@ Formal publishing is **disabled by default**. Both tag-triggered publishing work
 
 When the variable is absent or any other value, the tag workflow records a clear skipped job and performs no release creation or registry publishing. Do not enable this variable until the package, trusted publisher, release notes, version, checksums and approval requirements have been reviewed.
 
+The release publishers call the repaired cross-platform CI workflow by an immutable commit SHA rather than a relative workflow path. This deliberately keeps the CI concurrency repair in force when a manual retry targets an older, already-signed tag; the called workflow still evaluates the selected tag commit.
+
 The repository also runs CI, dedicated documentation validation, dependency review, scheduled dependency audits, nightly verification, GitHub Pages deployment and OpenSSF Scorecard.
 
 ## Lockfile integrity preflight
