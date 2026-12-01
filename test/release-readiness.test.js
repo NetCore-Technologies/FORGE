@@ -238,9 +238,9 @@ test('PyPI publication is gated, signed-tag and support-window verified, reviewe
     .some((message) => message.includes('version preflight/recheck')));
   assert.ok(inspectPypiPublishingWorkflow(workflow.replace('pypi-version-recheck:', 'registry-recheck:'))
     .some((message) => message.includes('version preflight/recheck')));
-  const selfDependentRecheck = workflow.replace('  pypi-version-recheck:\n    needs: build', '  pypi-version-recheck:\n    needs: [build, pypi-version-recheck]');
+  const selfDependentRecheck = workflow.replace('needs: build', 'needs: [build, pypi-version-recheck]');
   assert.ok(inspectPypiPublishingWorkflow(selfDependentRecheck)
-    .some((message) => message.includes('version preflight/recheck')));
+    .some((message) => message.includes('re-check the complete immutable version')));
 });
 
 test('release publishers use the pinned repaired CI workflow when dispatching an existing tag', () => {
