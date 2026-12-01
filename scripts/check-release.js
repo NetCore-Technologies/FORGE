@@ -468,7 +468,7 @@ export function inspectPypiPublishingWorkflow(source) {
     errors.push('PyPI publication must pin the tag signer and audit its exact protected environment and triggering actor.');
   }
   if (!publish.includes('skip-existing: true')) {
-    errors.push('PyPI publication must safely skip distributions already uploaded and retain skip-existing as a final race-condition guard.');
+    errors.push('PyPI publication must safely skip distribution files already uploaded and retain skip-existing as a final race-condition guard.');
   }
   return errors;
 }
