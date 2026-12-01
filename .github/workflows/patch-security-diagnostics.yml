@@ -53,7 +53,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api --paginate --slurp --jq '[.[][] | {number: .number, rule: .rule.id, severity: .rule.security_severity_level, state: .state, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, url: .html_url}]' \\
+          gh api --paginate --jq '[.[] | {number: .number, rule: .rule.id, severity: .rule.security_severity_level, state: .state, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, url: .html_url}] | @json' \\
             "repos/${GITHUB_REPOSITORY}/code-scanning/alerts?state=open&per_page=100" \\
-            > "${RUNNER_TEMP}/code-scanning-alerts.json"
-          node --input-type=module -e 'import { readFileSync } from "node:fs"; const a = JSON.parse(readFileSync(process.argv[1], "utf8")); console.log("OPEN_CODE_SCANNING_ALERTS=" + a.length); console.log(JSON.stringify(a, null, 2));' "${RUNNER_TEMP}/code-scanning-alerts.json"
+            > "${RUNNER_TEMP}/code-scanning-alerts-pages.jsonl"
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; const pages = readFileSync(process.argv[1], "utf8").trim().split(/\\r?\\n/).filter(Boolean).map((line) => JSON.parse(line)); const a = pages.flatMap((page) => JSON.parse(page)); console.log("OPEN_CODE_SCANNING_ALERTS=" + a.length); console.log(JSON.stringify(a, null, 2));' "${RUNNER_TEMP}/code-scanning-alerts-pages.jsonl"
