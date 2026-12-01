@@ -214,7 +214,7 @@ test('PyPI publication is gated, signed-tag and support-window verified, reviewe
   assert.deepEqual(inspectPypiPublishingWorkflow(workflow), []);
   assert.ok(inspectPypiPublishingWorkflow(workflow.replace('skip-existing: true', 'skip-existing: false'))
     .some((message) => message.includes('safely skip distribution files')));
-  assert.ok(inspectPypiPublishingWorkflow(workflow.replace('node scripts/verify-release-approvals.js', 'echo skipped approval'))
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replace('node .forge-release-tools/scripts/verify-release-approvals.js', 'echo skipped approval'))
     .some((message) => message.includes('independent approval')));
   assert.ok(inspectPypiPublishingWorkflow(workflow.replaceAll("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}", 'if: always()'))
     .some((message) => message.includes('disabled unless FORGE_RELEASE_ENABLED')));
