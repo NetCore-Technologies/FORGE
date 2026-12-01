@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "forge-local-sdk"
+name = "FORGE-ALL"
 version = "0.0.1"
 description = "Python client for the local FORGE Control Center and execution engine"
 readme = "README.md"
