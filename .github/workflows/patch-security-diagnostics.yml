@@ -45,6 +45,4 @@ jobs:
           output: ../codeql-results
           upload: never
       - name: Print every finding with rule, severity, location and data flow
-        env:
-          SARIF_OUTPUT: ${{ steps.analyze.outputs.sarif-output }}
-        run: node scripts/codeql-report.mjs "$SARIF_OUTPUT"
+        run: node scripts/codeql-report.mjs
