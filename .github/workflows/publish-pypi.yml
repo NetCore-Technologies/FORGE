@@ -115,6 +115,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Checkout trusted release verification tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .forge-release-tools
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -144,11 +149,11 @@ jobs:
       - name: Audit the protected PyPI environment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/verify-release-environment.js
+        run: node .forge-release-tools/scripts/verify-release-environment.js
       - name: Verify independent PyPI environment approval evidence
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/verify-release-approvals.js
+        run: node .forge-release-tools/scripts/verify-release-approvals.js
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: pypi-dist

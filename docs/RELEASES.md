@@ -2,14 +2,16 @@
 
 ## Default-safe release controls
 
-Formal publishing is **disabled by default**. Both tag-triggered publishing workflows require the repository variable `FORGE_RELEASE_ENABLED` to equal the exact string `true`:
+Formal publishing is **disabled by default**. The tag-triggered GitHub Release, npm, PyPI and versioned OCI publishing jobs require the repository variable `FORGE_RELEASE_ENABLED` to equal the exact string `true`.
 
-- **Build and publish GitHub release assets** creates a GitHub Release only when the switch is enabled.
-- **Stage npm package for maintainer approval** publishes to npm only when the switch is enabled and the protected `npm` environment and npm trusted publisher allow it.
+- **Build and publish GitHub release assets** creates the versioned GitHub Release after signed-tag, support-window, artifact-security, provenance and independent approval gates pass.
+- **Stage npm package for maintainer approval** stages the signed tarball through npm trusted publishing; if the exact version is already public, the workflow reports an explicit skip and never attempts to overwrite it. A maintainer must still approve a new staged package with npm 2FA.
+- **Publish PyPI** builds the Python SDK and uploads its wheel and source distribution through PyPI trusted publishing after the protected `pypi` environment approves. Existing distribution files are skipped safely.
+- **Publish OCI image** builds a multi-platform image only for development-branch pushes or explicitly enabled, verified release tags.
 
-When the variable is absent or any other value, the tag workflow records a clear skipped job and performs no release creation or registry publishing. Do not enable this variable until the package, trusted publisher, release notes, version, checksums and approval requirements have been reviewed.
+When the variable is absent or any other value, each publishing workflow records a clear skipped job and performs no release creation or registry upload. Do not enable the switch until signing keys, support commitments, protected environments and registry trusted publishers are configured.
 
-The release publishers call the repaired cross-platform CI workflow by an immutable commit SHA rather than a relative workflow path. This deliberately keeps the CI concurrency repair in force when a manual retry targets an older, already-signed tag; the called workflow still evaluates the selected tag commit.
+The release publishers call the repaired cross-platform CI workflow by an immutable commit SHA rather than a relative workflow path. This keeps the CI concurrency repair in force when a manual retry targets an older, already-signed tag; the called workflow still checks out and tests the selected tag commit.
 
 The repository also runs CI, dedicated documentation validation, dependency review, scheduled dependency audits, nightly verification, GitHub Pages deployment and OpenSSF Scorecard.
 
@@ -74,7 +76,7 @@ The archive verifier is a packaging integrity check, not a malware scanner or pr
 3. Open the package on npmjs.com → Settings → Trusted publishing → GitHub Actions.
 4. Configure owner `NetCore-Technologies`, repository `FORGE`, workflow filename `npm-publish.yml`, and environment `npm`. Do not grant direct `npm publish` permission; CI uses the stage-only `npm stage publish` path and a maintainer performs the later 2FA approval.
 5. Create the GitHub `npm` environment. Add required reviewers if releases need approval.
-6. The workflow uses Node.js 24, current npm, `id-token: write`, GitHub-hosted runners and no long-lived npm write token. It stages the exact prebuilt and attested tarball with `npm stage publish` rather than calling `npm publish` directly. Keep direct-publish permission disabled in the npm trusted-publisher settings; staged publishing is supported by the trusted publisher. A separate maintainer approval with npm 2FA is required before the staged version becomes public.
+6. The workflow uses Node.js 24, current npm, `id-token: write`, GitHub-hosted runners and no long-lived npm write token. It checks the exact version against the public registry first: an already-published immutable version is reported and skipped, while unavailable/unknown registry state fails closed. For a new version it stages the exact prebuilt and attested tarball with `npm stage publish` rather than calling `npm publish` directly. Keep direct-publish permission disabled in the npm trusted-publisher settings; staged publishing is supported by the trusted publisher. A separate maintainer approval with npm 2FA is required before the staged version becomes public.
 
 npm trusted publishing requires npm CLI 11.5.1+ and Node.js 22.14.0+. The staged-publishing command requires npm CLI 11.15.0+; the workflow installs the current npm CLI before staging. See [npm's trusted publisher documentation](https://docs.npmjs.com/trusted-publishers/).
 
@@ -180,9 +182,11 @@ Version monotonicity follows Semantic Versioning precedence, including prereleas
 
 ## PyPI
 
-FORGE currently contains a **Node.js CLI only**. It does not have a Python import package or `pyproject.toml`, so there is no truthful PyPI distribution to upload today. Do not upload a placeholder package or wrap the Node executable and describe it as a Python implementation.
+FORGE ships a Python SDK from `python/pyproject.toml` (distribution name `FORGE-ALL`, import package `forge_sdk`). The tag-triggered publisher builds both a wheel and source distribution, runs `twine check`, and preserves the exact files as a workflow artifact before publication.
 
-A future real Python SDK would need a maintained package, `pyproject.toml`, wheel/sdist build, tests and a separate trusted publisher using `pypa/gh-action-pypi-publish@release/v1`, `id-token: write` and a protected GitHub environment named `pypi`. See [PyPI trusted publishers](https://docs.pypi.org/trusted-publishers/).
+The PyPI publisher is gated by `FORGE_RELEASE_ENABLED`, the release-freeze check, the annotated signed tag and pinned release fingerprint, the approved support-window record, and the protected GitHub environment named `pypi`. That environment must require at least one independent reviewer, prevent self-review and permit the exact `v*.*.*` tag pattern. The workflow audits the environment configuration and current run approval history before requesting the short-lived PyPI trusted-publisher OIDC token. It checks out the current trusted release-verification tools separately from the selected tag so an older tag can still use the current `pypi` environment policy. Configure the PyPI Trusted Publisher for owner `NetCore-Technologies`, repository `FORGE`, workflow filename `publish-pypi.yml` and environment `pypi`; no long-lived PyPI token is stored in GitHub.
+
+The upload uses `skip-existing: true`. PyPI versions and distribution files are immutable: when a retry sees an identical filename/version already uploaded, the action skips that file and continues with any remaining distributions instead of failing the entire workflow. It does not replace or overwrite an existing artifact. The initial `0.0.1` attempt was rejected because the exact wheel already existed; this retry is now idempotent. See [PyPI trusted publishers](https://docs.pypi.org/trusted-publishers/) and the [publisher action's skip-existing option](https://github.com/pypa/gh-action-pypi-publish#tolerating-release-package-file-duplicates).
 
 ## Versioning
 

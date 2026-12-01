@@ -90,6 +90,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Checkout trusted release helper tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .forge-release-tools
       - name: Verify signed annotated release tag
         id: verify-tag
         env:
@@ -107,6 +112,9 @@ jobs:
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
+      - name: Check whether the exact npm version is already published
+        id: npm-version
+        run: node .forge-release-tools/scripts/check-registry-availability.js --publication-guard --version "${FORGE_RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
       - name: Set up Node.js for OIDC publishing
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -177,8 +185,15 @@ jobs:
           FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml
         run: npm run verify:oidc
       - name: Stage the signed archive for maintainer approval with npm trusted publishing
+        if: steps.npm-version.outputs.already_published != 'true'
         run: npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance
+      - name: Report existing npm version without attempting an immutable overwrite
+        if: steps.npm-version.outputs.already_published == 'true'
+        env:
+          FORGE_EXISTING_NPM_VERSION: ${{ github.ref_name }}
+        run: echo "${FORGE_EXISTING_NPM_VERSION} already exists on npm; skipped staging and left the published version untouched." >> "$GITHUB_STEP_SUMMARY"
       - name: Explain the required final registry approval
+        if: steps.npm-version.outputs.already_published != 'true'
         env:
           FORGE_STAGED_TAG: ${{ github.ref_name }}
           FORGE_STAGED_CHANNEL: ${{ steps.verify-tag.outputs.channel }}

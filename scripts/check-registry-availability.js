@@ -188,18 +188,41 @@ export async function checkNpmRegistryAvailability({
   };
 }
 
+export function inspectNpmPublicationGuard(report) {
+  if (!report || typeof report !== 'object' || Array.isArray(report) || report.ok !== true) {
+    return { ok: false, alreadyPublished: null, errors: report?.errors || ['npm registry availability is unknown.'] };
+  }
+  if (report.available === true) return { ok: true, alreadyPublished: false, errors: [] };
+  if (report.available === false && report.packageExists === true) {
+    return { ok: true, alreadyPublished: true, errors: [] };
+  }
+  return { ok: false, alreadyPublished: null, errors: ['npm registry did not establish whether this exact version is already published.'] };
+}
+
 async function run() {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const packageJson = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
   const args = process.argv.slice(2);
-  if (args.length !== 2 || args[0] !== '--version' || !args[1]) {
+  const publicationGuard = args[0] === '--publication-guard';
+  const versionArgs = publicationGuard ? args.slice(1) : args;
+  if (versionArgs.length !== 2 || versionArgs[0] !== '--version' || !versionArgs[1]) {
     throw new Error('Provide exactly --version VERSION.');
   }
-  const version = args[1];
-  if (version !== packageJson.version) {
+  const version = versionArgs[1];
+  if (!publicationGuard && version !== packageJson.version) {
     throw new Error('Candidate version must match package.json (' + packageJson.version + ').');
   }
   const report = await checkNpmRegistryAvailability({ packageName: packageJson.name, version });
+  if (publicationGuard) {
+    const guard = inspectNpmPublicationGuard(report);
+    if (!guard.ok) {
+      process.stderr.write(guard.errors.join('\n') + '\n');
+      process.exitCode = 1;
+      return;
+    }
+    process.stdout.write('already_published=' + String(guard.alreadyPublished) + '\n');
+    return;
+  }
   if (!report.ok || !report.available) {
     process.stderr.write(report.errors.join('\n') + '\n');
     process.exitCode = 1;

@@ -5,6 +5,7 @@ import { ReadableStream } from 'node:stream/web';
 import {
   checkNpmRegistryAvailability,
   inspectRegistryMetadata,
+  inspectNpmPublicationGuard,
 } from '../scripts/check-registry-availability.js';
 
 const PACKAGE = '@netcore-technologies/forge';
@@ -40,6 +41,17 @@ test('registry metadata fails closed for wrong packages, malformed responses and
   assert.equal(inspectRegistryMetadata({
     packageName: PACKAGE, version: VERSION, status: 503,
   }).available, false);
+});
+
+test('npm publication guard skips an existing immutable version and fails closed on unknown status', () => {
+  assert.deepEqual(inspectNpmPublicationGuard({ ok: true, available: true, packageExists: true }), {
+    ok: true, alreadyPublished: false, errors: [],
+  });
+  assert.deepEqual(inspectNpmPublicationGuard({ ok: true, available: false, packageExists: true }), {
+    ok: true, alreadyPublished: true, errors: [],
+  });
+  assert.equal(inspectNpmPublicationGuard({ ok: false, available: false, packageExists: null }).ok, false);
+  assert.equal(inspectNpmPublicationGuard({ ok: true, available: false, packageExists: false }).ok, false);
 });
 
 test('registry client encodes the scope and returns an unused candidate version', async () => {

@@ -413,8 +413,8 @@ export function inspectPypiPublishingWorkflow(source) {
   }
   const signed = publish.indexOf('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
   const support = publish.indexOf('node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"');
-  const environment = publish.indexOf('node scripts/verify-release-environment.js');
-  const approval = publish.indexOf('node scripts/verify-release-approvals.js');
+  const environment = publish.indexOf('node .forge-release-tools/scripts/verify-release-environment.js');
+  const approval = publish.indexOf('node .forge-release-tools/scripts/verify-release-approvals.js');
   const action = publish.indexOf('uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086');
   if (signed < 0 || support < 0 || environment < 0 || approval < 0 || action < 0
     || !(signed < support && support < environment && environment < approval && approval < action)) {
@@ -422,6 +422,8 @@ export function inspectPypiPublishingWorkflow(source) {
   }
   if (!publish.includes('FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}')
     || !publish.includes('FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}')
+    || !publish.includes('path: .forge-release-tools')
+    || !publish.includes('ref: main')
     || !publish.includes('FORGE_RELEASE_ENVIRONMENT: pypi')
     || !publish.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')
     || !publish.includes('GH_TOKEN: ${{ github.token }}')) {
@@ -468,9 +470,17 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
     errors.push('npm publishing must configure Node.js 24 and the official registry without package-manager caching.');
   }
   const oidcStepIndex = job.indexOf('npm run verify:oidc');
+  const registryGuardIndex = job.indexOf('node .forge-release-tools/scripts/check-registry-availability.js --publication-guard --version');
   const stageStepIndex = job.indexOf('npm stage publish ./dist/*.tgz');
   if (oidcStepIndex === -1 || stageStepIndex === -1 || oidcStepIndex > stageStepIndex) {
     errors.push('npm publishing must validate the GitHub OIDC audience and exact workflow identity before publication.');
+  }
+  if (registryGuardIndex < 0 || registryGuardIndex > stageStepIndex
+    || !job.includes("if: steps.npm-version.outputs.already_published != 'true'")) {
+    errors.push('npm publishing must skip staging when the exact immutable version already exists in the public registry.');
+  }
+  if (!job.includes("if: steps.npm-version.outputs.already_published == 'true'")) {
+    errors.push('npm publishing must explain when an existing immutable version is intentionally skipped.');
   }
   if (job.includes('npm publish dist/*.tgz') || job.includes('npm stage approve') || job.includes('npm stage reject')) {
     errors.push('npm automation must stage the signed tarball only; direct publishing and interactive stage approval or rejection are forbidden in CI.');
@@ -487,6 +497,9 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
   if (!job.includes('FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org')
     || !job.includes('FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml')) {
     errors.push('npm publishing must pin the registry OIDC audience and exact trusted-publisher workflow filename.');
+  }
+  if (!job.includes('path: .forge-release-tools') || !job.includes('ref: main')) {
+    errors.push('npm publication must check out current trusted release helper tooling for immutable-version preflight.');
   }
   if (!job.includes('npm install --global npm@latest')) {
     errors.push('npm publishing must install an npm CLI version with trusted-publisher support.');

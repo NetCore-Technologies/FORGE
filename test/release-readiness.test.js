@@ -197,6 +197,17 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
     .some((message) => message.includes('exact workflow identity')));
 });
 
+test('tag retries use the current main helper checkout for registry idempotency and PyPI environment checks', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
+  const pypiPublish = readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8');
+  assert.match(npmPublish, /path: \.forge-release-tools\n/);
+  assert.match(npmPublish, /node \.forge-release-tools\/scripts\/check-registry-availability\.js --publication-guard/);
+  assert.match(pypiPublish, /path: \.forge-release-tools\n/);
+  assert.match(pypiPublish, /node \.forge-release-tools\/scripts\/verify-release-environment\.js/);
+  assert.match(pypiPublish, /node \.forge-release-tools\/scripts\/verify-release-approvals\.js/);
+});
+
 test('PyPI publication is gated, signed-tag and support-window verified, reviewer-protected and idempotent', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const workflow = readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8');
