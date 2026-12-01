@@ -98,12 +98,8 @@ function collectResults(filename) {
   return findings;
 }
 
-const suppliedDirectory = process.argv[2];
-if (!suppliedDirectory) {
-  fail('Usage: node scripts/codeql-report.mjs <sarif-output-directory>');
-} else {
-  try {
-    const directory = path.resolve(suppliedDirectory);
+try {
+  const directory = path.resolve(process.cwd(), '..', 'codeql-results');
     const files = sarifFiles(directory).sort();
     if (!files.length) throw new Error('No SARIF files were produced by CodeQL.');
     const findings = files.flatMap(collectResults);
