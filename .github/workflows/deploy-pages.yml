@@ -231,6 +231,6 @@ jobs:
             echo "- Release: $FORGE_RELEASE_TAG"
             echo "- Repository: https://netcore-technologies.github.io/FORGE/apt"
             echo "- APT key fingerprint: $FORGE_APT_KEY_FINGERPRINT"
-            echo "- APT key SHA-256: $(sha256sum Website/apt/forge-archive-keyring.asc | awk '{print $1}')"
+            echo "- APT key SHA-256: $(sha256sum Website/apt/forge-archive-keyring.gpg | awk '{print $1}')"
             echo "- Metadata: https://netcore-technologies.github.io/FORGE/apt/key-info.json"
           } >> "$GITHUB_STEP_SUMMARY"

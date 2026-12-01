@@ -63,6 +63,19 @@ test('GUI CLI runner exposes only allowlisted native commands and no shell input
       const data = await actions.json();
       assert.equal(data.arbitraryShell, false);
       assert.ok(data.actions.some((item) => item.id === 'engine-run'));
+      assert.ok(data.actions.some((item) => item.id === 'languages'));
+
+      const languageReport = await request(origin + '/api/cli/execute', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'languages' }),
+      });
+      assert.equal(languageReport.status, 200);
+      const languageResult = await languageReport.json();
+      assert.equal(languageResult.exitCode, 0);
+      const composition = JSON.parse(languageResult.stdout);
+      assert.ok(composition.languages.some((item) => item.id === 'python'));
+      assert.ok(composition.languages.some((item) => item.id === 'rust'));
 
       const rejected = await request(origin + '/api/cli/execute', {
         method: 'POST',
