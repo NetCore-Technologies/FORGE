@@ -169,7 +169,7 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
   const errors = [];
   const specifications = [
     { name: 'npm publishing', source: npmPublish, job: 'publish', disabledJob: 'release-disabled', publishLine: 'run: npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance' },
-    { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@v3.0.4' },
+    { name: 'GitHub Release creation', source: releaseAssets, job: 'release', disabledJob: 'release-disabled', publishLine: 'uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3' },
   ];
   for (const specification of specifications) {
     if (typeof specification.source !== 'string' || !specification.source.trim()) {
@@ -728,9 +728,9 @@ export function inspectReleaseRollbackWorkflow({
   const release = extractNamedJob(releaseAssets, 'release');
   if (!release) return [...errors, 'Protected GitHub Release job is missing for rollback manifest creation.'];
   if (!release.includes('packages: read')
-    || !release.includes('docker/login-action@v4.6.0')
+    || !release.includes('docker/login-action@dbcb813823bdd20940b903addbd779551569679f')
     || !release.includes('registry: ghcr.io')
-    || !release.includes('docker/setup-buildx-action@v4.4.1')) {
+    || !release.includes('docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069')) {
     errors.push('Release rollback workflow must use scoped read-only GHCR access to inspect previous immutable image digests.');
   }
   const provenance = release.indexOf('npm run verify:provenance -- dist');
@@ -749,7 +749,7 @@ export function inspectReleaseRollbackWorkflow({
   }
   const sign = release.indexOf('--armor --detach-sign --output release-rollback-manifest.json.asc');
   const signatureVerify = release.indexOf('gpg --batch --status-fd=1 --verify release-rollback-manifest.json.asc release-rollback-manifest.json');
-  const publish = release.indexOf('uses: softprops/action-gh-release@v3.0.4');
+  const publish = release.indexOf('uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3');
   if (provenance < 0 || create < 0 || verify < 0 || sign < 0 || signatureVerify < 0 || publish < 0
     || provenance > create || create > verify || verify > sign || sign > signatureVerify || signatureVerify > publish) {
     errors.push('Rollback manifest must be generated and registry-verified after build provenance, signed, and verified before GitHub Release publication.');
@@ -861,8 +861,8 @@ export function inspectReleaseSupportWorkflows({
     errors.push('Support-window release check requires a valid current package version.');
   }
   verify(npmPublish, 'publish', 'npm stage publish ./dist/*.tgz', 'npm', npmCommand);
-  verify(releaseAssets, 'release', 'uses: softprops/action-gh-release@v3.0.4', 'GitHub Release', npmCommand);
-  verify(containerPublish, 'publish', 'uses: docker/build-push-action@v7.4.0', 'OCI', scriptCommand, true);
+  verify(releaseAssets, 'release', 'uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3', 'GitHub Release', npmCommand);
+  verify(containerPublish, 'publish', 'uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc', 'OCI', scriptCommand, true);
   return errors;
 }
 export function inspectScheduledReleasePreparationWorkflow(source) {
