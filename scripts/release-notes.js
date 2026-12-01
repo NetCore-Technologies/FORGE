@@ -5,6 +5,7 @@ import {
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openNoFollowSync } from '../src/safe-fs.js';
 
 const ALLOWED_TYPES = new Set(['Added', 'Changed', 'Fixed', 'Security', 'Removed', 'Deprecated', 'Breaking']);
 const SAFE_FILENAME = /^[a-z0-9][a-z0-9-]{0,79}\.md$/;
@@ -161,7 +162,7 @@ export function insertReleaseNotes(changelog, version, notes) {
 function readFragment(directory, filename) {
   if (!SAFE_FILENAME.test(filename)) throw new Error('Unsafe release fragment filename: ' + filename);
   const file = path.join(directory, filename);
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Release fragment', flags: constants.O_RDONLY });
   try {
     const opened = fstatSync(descriptor);
     const current = lstatSync(file);
@@ -291,7 +292,7 @@ function run() {
     fragments: loaded.fragments,
   });
   const changelogPath = path.join(root, 'docs', 'CHANGELOG.md');
-  const changelogDescriptor = openSync(changelogPath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  const changelogDescriptor = openNoFollowSync(changelogPath, { label: 'Changelog', flags: constants.O_RDONLY });
   let current;
   try {
     const opened = fstatSync(changelogDescriptor);
