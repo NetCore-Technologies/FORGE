@@ -69,26 +69,26 @@ function evaluateCondition(projectRoot, value) {
   }
   if (!Object.keys(condition).length) throw new TypeError('A manifest when condition must not be empty.');
 
-  let matches = true;
+  const checks = [];
   const normalized = {};
   if (condition.exists !== undefined) {
     safeRelativePath(condition.exists);
     normalized.exists = condition.exists;
-    matches = matches && pathExistsWithoutSymlinks(projectRoot, condition.exists);
+    checks.push(() => pathExistsWithoutSymlinks(projectRoot, condition.exists));
   }
   if (condition.allExists !== undefined) {
     const paths = uniqueStringList(condition.allExists, 'when.allExists', /^.+$/, 20);
     if (!paths.length) throw new TypeError('when.allExists must contain at least one path.');
     for (const item of paths) safeRelativePath(item);
     normalized.allExists = paths;
-    matches = matches && paths.every((item) => pathExistsWithoutSymlinks(projectRoot, item));
+    checks.push(() => paths.every((item) => pathExistsWithoutSymlinks(projectRoot, item)));
   }
   if (condition.anyExists !== undefined) {
     const paths = uniqueStringList(condition.anyExists, 'when.anyExists', /^.+$/, 20);
     if (!paths.length) throw new TypeError('when.anyExists must contain at least one path.');
     for (const item of paths) safeRelativePath(item);
     normalized.anyExists = paths;
-    matches = matches && paths.some((item) => pathExistsWithoutSymlinks(projectRoot, item));
+    checks.push(() => paths.some((item) => pathExistsWithoutSymlinks(projectRoot, item)));
   }
   if (condition.platforms !== undefined) {
     const platforms = uniqueStringList(condition.platforms, 'when.platforms', /^[a-z0-9]+$/, 7);
@@ -96,8 +96,9 @@ function evaluateCondition(projectRoot, value) {
       throw new TypeError('when.platforms must contain supported Node.js platform identifiers.');
     }
     normalized.platforms = platforms;
-    matches = matches && platforms.includes(process.platform);
+    checks.push(() => platforms.includes(process.platform));
   }
+  const matches = checks.every((check) => check());
   return {
     enabled: matches,
     skipReason: matches ? null : 'Manifest condition did not match this workspace or platform.',
