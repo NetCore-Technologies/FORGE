@@ -146,7 +146,7 @@ export function scanProjectLanguages(projectRoot, options = {}) {
       id: backend.id,
       name: backend.name,
       checks: [...backend.checks],
-      detected: languages.some((language) => language.id === backend.id && language.files > 0),
+      detected: languages.some((language) => (language.id === 'javascript' || language.id === 'typescript' ? 'node' : language.id) === backend.id && language.files > 0),
     })),
     limits,
   };
