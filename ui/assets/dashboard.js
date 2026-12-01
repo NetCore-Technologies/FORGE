@@ -66,6 +66,7 @@
     assistant: 'AI ASSISTANT',
     evaluation: 'MODEL EVALUATION',
     installations: 'INSTALLATIONS',
+    updates: 'SOFTWARE UPDATES',
     credentials: 'CREDENTIALS',
     settings: 'SETTINGS',
   };
@@ -88,6 +89,7 @@
     assistant: 'AI assistant',
     evaluation: 'Model evaluation',
     installations: 'Installations',
+    updates: 'Software updates',
     credentials: 'Credentials',
     settings: 'Settings and account',
   });
@@ -647,6 +649,7 @@
         case 'assistant': await renderAssistant(); break;
         case 'evaluation': await renderModelEvaluation(); break;
         case 'installations': await renderInstallations(); break;
+        case 'updates': await renderUpdates(); break;
         case 'credentials': await renderCredentials(); break;
         case 'settings': await renderSettings(); break;
         default: await renderOverview();
@@ -1959,7 +1962,77 @@
       + installCard('WINDOWS / POWERSHELL', 'Interactive PowerShell installer', 'Choose your channel and install under your user profile. No administrator access is needed for the user-scoped install.', 'Invoke-WebRequest -Uri \'https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/install.ps1\' -OutFile .\\forge-install.ps1')
       + installCard('DEBIAN / UBUNTU', 'Signed APT package', 'The bootstrapper refuses inactive metadata and verifies both the archive key fingerprint and SHA-256 before configuring APT.', 'curl -fsSL https://raw.githubusercontent.com/NetCore-Technologies/FORGE/latest/development/installers/apt.sh -o forge-apt.sh && less forge-apt.sh && bash forge-apt.sh')
       + installCard('FROM SOURCE', 'Start the local Control Center', 'Run the multi-page application from the FORGE checkout. The dev server uses the local Node API and engine.', 'npm install && npm run dev')
-      + '</section><section class="panel apt-details"><div class="eyebrow">APT ACTIVATION GATE</div><h2>The repository must be genuinely signed.</h2><p class="panel-copy">Public APT activation requires the protected FORGE_APT_SIGNING_PRIVATE_KEY and FORGE_APT_SIGNING_PASSPHRASE secrets, the matching key ID and fingerprint variables, an approved release and a successful GitHub Pages deployment. The installer stays fail-closed until <code>key-info.json</code> is published as active.</p><div class="apt-command">' + commandBox('sudo apt update && sudo apt install forge') + '</div><p class="muted">The command above becomes usable after the signed archive is deployed. It is not an active installation route yet.</p></section>';
+      + '</section><section class="panel"><div class="eyebrow">SOFTWARE LIFECYCLE</div><h2>Manage installed updates</h2><p class="panel-copy">The Update Center detects whether this copy came from APT, the FORGE installer, npm or a source checkout.</p><a class="button button-secondary" href="/updates" data-route="/updates">OPEN UPDATE CENTER ↗</a></section><section class="panel apt-details"><div class="eyebrow">APT ACTIVATION GATE</div><h2>The repository must be genuinely signed.</h2><p class="panel-copy">Public APT activation requires the protected FORGE_APT_SIGNING_PRIVATE_KEY and FORGE_APT_SIGNING_PASSPHRASE secrets, the matching key ID and fingerprint variables, an approved release and a successful GitHub Pages deployment. The installer stays fail-closed until <code>key-info.json</code> is published as active.</p><div class="apt-command">' + commandBox('sudo apt update && sudo apt install forge') + '</div><p class="muted">The command above becomes usable after the signed archive is deployed. It is not an active installation route yet.</p></section>';
+  }
+
+  async function renderUpdates() {
+    const status = await api('/api/update/status');
+    state.updateStatus = status;
+    const installation = status.installation || {};
+    const sourceLabels = {
+      apt: 'Debian / APT package',
+      installer: 'FORGE channel installer · global npm prefix',
+      npm: 'npm registry package',
+      source: 'Git source checkout',
+      unknown: 'Unrecognised installation',
+    };
+    const source = sourceLabels[installation.source] || 'Unrecognised installation';
+    const target = status.target ? (status.target.version || status.target.ref || 'Available') : 'No newer version';
+    const methodCopy = installation.source === 'apt'
+      ? 'Updates are installed through the configured APT repository.'
+      : installation.source === 'installer'
+        ? 'Updates are staged from the same official GitHub channel/ref and installed into the recorded global npm prefix.'
+        : installation.source === 'npm'
+          ? 'Updates are installed through the npm registry and global package manager.'
+          : installation.source === 'source'
+            ? 'Only a clean checkout with the official FORGE remote can be fast-forwarded.'
+            : 'This installation source is not managed by FORGE.';
+    pageContent.innerHTML = pageHeader('13 / SOFTWARE LIFECYCLE', 'Software updates',
+      'FORGE checks the channel and package source this installation actually uses. Updates are never applied without your confirmation.',
+      '<button type="button" class="button button-secondary" data-action="check-updates">CHECK AGAIN ↻</button>')
+      + '<section class="metric-grid compact">'
+      + '<article class="metric-card">' + iconBox('◈', 'teal') + '<div><small>INSTALLED VERSION</small><strong>' + escapeHtml(status.currentVersion || 'UNKNOWN') + '</strong></div></article>'
+      + '<article class="metric-card">' + iconBox('↓', 'blue') + '<div><small>INSTALLATION SOURCE</small><strong>' + escapeHtml(installation.source || 'UNKNOWN').toUpperCase() + '</strong></div></article>'
+      + '<article class="metric-card">' + iconBox('↻', 'green') + '<div><small>UPDATE CHANNEL</small><strong>' + escapeHtml(installation.channel || 'UNKNOWN').toUpperCase() + '</strong></div></article>'
+      + '<article class="metric-card">' + iconBox('◎', 'amber') + '<div><small>AVAILABLE TARGET</small><strong>' + escapeHtml(target) + '</strong></div></article>'
+      + '</section><section class="content-grid"><div class="stack">'
+      + panel('Update status', 'AUTOMATIC SOURCE DETECTION',
+        '<div class="provider-card"><div class="provider-icon">↻</div><div><strong>' + escapeHtml(source) + '</strong><small>' + escapeHtml(installation.ref || 'No tracked ref') + '</small></div>'
+        + badge(status.updateAvailable ? 'warning' : status.supported ? 'ready' : 'pending',
+          status.updateAvailable ? 'UPDATE AVAILABLE' : status.supported ? 'UP TO DATE' : 'UNMANAGED') + '</div>'
+        + '<p class="panel-copy">' + escapeHtml(status.message || 'No update status is available.') + '</p>'
+        + '<p class="panel-copy">' + escapeHtml(methodCopy) + '</p>'
+        + '<div class="form-actions"><button type="button" class="button button-primary" data-action="apply-update" ' + (!status.updateAvailable ? 'disabled' : '') + '>INSTALL UPDATE ↗</button>'
+        + '<button type="button" class="button button-secondary" data-action="check-updates">CHECK AGAIN</button></div>')
+      + panel('Safe update policy', 'PROTECTED REPLACEMENT',
+        '<div class="feature-list">' + [
+          'Preserves the installation channel and package source',
+          'Rejects untrusted remotes and dirty source checkouts',
+          'Requires explicit confirmation before replacing software',
+          'Restarts are not automatic; review active runs before restarting',
+        ].map((item) => '<div class="feature-row"><span>✓</span>' + escapeHtml(item) + '</div>').join('') + '</div>')
+      + '</div><div class="stack">'
+      + panel('Installation provenance', 'LOCAL INSTALL METADATA',
+        '<div class="info-table"><div><small>INSTALL REF</small><strong>' + escapeHtml(installation.ref || 'Not recorded') + '</strong></div>'
+        + '<div><small>PACKAGE PREFIX</small><strong>' + escapeHtml(installation.prefix || 'Managed by operating system') + '</strong></div>'
+        + '<div><small>LAST CHECK</small><strong>' + escapeHtml(formatDate(status.checkedAt)) + '</strong></div></div>')
+      + panel('Command line', 'NATIVE FORGE COMMAND',
+        commandBox('forge update --check') + commandBox('forge update') + commandBox('forge update --yes --json'))
+      + '</div></section>';
+  }
+
+  async function applyUpdateFromCenter() {
+    const status = state.updateStatus;
+    if (!status?.updateAvailable) throw new Error('There is no update ready to install.');
+    const accepted = window.confirm(
+      'Install the FORGE ' + (status.target?.version || status.target?.ref || 'available') + ' update?\\n\\n'
+      + 'Source: ' + (status.installation?.source || 'unknown') + '\\n'
+      + 'Channel: ' + (status.installation?.channel || 'unknown')
+    );
+    if (!accepted) return;
+    const result = await api('/api/update/apply', { method: 'POST', body: { confirmed: true } });
+    notify(result.result?.message || 'FORGE update completed.');
+    await renderUpdates();
   }
 
   function installCard(group, title, description, command) {
@@ -2312,7 +2385,12 @@
     if (!actionElement) return;
     const action = actionElement.dataset.action;
     try {
-      if (action === 'copy') {
+      if (action === 'check-updates') {
+        await renderUpdates();
+        notify('Update status refreshed.');
+      } else if (action === 'apply-update') {
+        await applyUpdateFromCenter();
+      } else if (action === 'copy') {
         await navigator.clipboard.writeText(actionElement.dataset.copy || '');
         notify('Copied.');
       } else if (action === 'refresh-page') {

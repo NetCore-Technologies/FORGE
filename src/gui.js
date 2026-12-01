@@ -27,6 +27,7 @@ import {
 } from './execution-environment.js';
 import { applyVerificationManifest } from './engine/manifest.js';
 import { selectVerificationSteps } from './verification-manifest.js';
+import { checkForUpdates, applyUpdate } from './update.js';
 
 const PACKAGE_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCE_GUI_ROOT = path.join(PACKAGE_ROOT, 'ui');
@@ -66,7 +67,7 @@ const FILES = new Map([
 const APP_ROUTES = new Set([
   '/overview', '/readiness', '/planner', '/execution', '/traces', '/deployments',
   '/guardrails', '/activity', '/files', '/scripts', '/profiles', '/cli', '/python', '/assistant',
-  '/installations', '/credentials', '/settings', '/evaluation',
+  '/installations', '/updates', '/credentials', '/settings', '/evaluation',
 ]);
 
 function readBoundedFile(file, maxBytes) {
@@ -727,6 +728,8 @@ const ACTIVE_RUN_STATUSES = new Set(['queued', 'running', 'cancelling']);
 export function createGuiServer(projectRoot, options = {}) {
   const guiRoot = resolveGuiRoot(options.guiRoot);
   const fetchImplementation = typeof options.fetch === 'function' ? options.fetch : globalThis.fetch;
+  const readUpdateStatus = options.checkForUpdates || checkForUpdates;
+  const executeUpdate = options.applyUpdate || applyUpdate;
   const launchRoot = path.resolve(projectRoot || process.cwd());
   let root = launchRoot;
   let workspaceWarning = null;
@@ -1128,6 +1131,36 @@ export function createGuiServer(projectRoot, options = {}) {
           allowlist,
           baseline: DEFAULT_VERIFICATION_ENVIRONMENT,
         }));
+      } catch (cause) {
+        request.resume();
+        const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
+        send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : String(cause),
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/update/status' && (method === 'GET' || method === 'HEAD')) {
+      try {
+        const status = await readUpdateStatus({ packageRoot: PACKAGE_ROOT, fetchImplementation });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(status));
+      } catch (cause) {
+        send(response, method, 503, 'application/json; charset=utf-8', JSON.stringify({
+          error: cause instanceof Error ? cause.message : 'Unable to check FORGE updates.',
+        }));
+      }
+      return;
+    }
+    if (pathname === '/api/update/apply' && method === 'POST') {
+      try {
+        const body = await readJsonRequest(request, 1024);
+        if (Object.keys(body).some((key) => key !== 'confirmed') || body.confirmed !== true) {
+          throw requestError(400, 'Explicit update confirmation is required.');
+        }
+        const status = await readUpdateStatus({ packageRoot: PACKAGE_ROOT, fetchImplementation });
+        if (!status.updateAvailable) throw requestError(409, 'No supported FORGE update is currently available.');
+        const result = await executeUpdate({ status });
+        send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ result, status }));
       } catch (cause) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;

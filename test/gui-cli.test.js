@@ -16,8 +16,8 @@ function fixture() {
   return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-async function withControlCenter(root, callback) {
-  const server = createGuiServer(root, { stateDirectory: path.join(root, '.forge-auth-test') });
+async function withControlCenter(root, callback, options = {}) {
+  const server = createGuiServer(root, { stateDirectory: path.join(root, '.forge-auth-test'), ...options });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -46,6 +46,75 @@ async function withControlCenter(root, callback) {
     await new Promise((resolve) => server.close(resolve));
   }
 }
+
+test('Control Center reports the installation source and update channel', async () => {
+  const f = fixture();
+  const sample = {
+    currentVersion: '1.0.0',
+    installation: { source: 'installer', channel: 'development', ref: 'latest/development', prefix: '/home/user/.local' },
+    supported: true, updateAvailable: true,
+    target: { ref: 'latest/development', commit: 'a'.repeat(40) },
+    message: 'An update is available.',
+    checkedAt: '2026-12-01T00:00:00.000Z',
+  };
+  try {
+    await withControlCenter(f.root, async ({ origin, request }) => {
+      const response = await request(origin + '/api/update/status');
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.installation.source, 'installer');
+      assert.equal(result.installation.channel, 'development');
+      assert.equal(result.updateAvailable, true);
+    }, { checkForUpdates: async () => sample });
+  } finally { f.cleanup(); }
+});
+
+test('Control Center update route requires explicit confirmation', async () => {
+  const f = fixture();
+  let applied = false;
+  const sample = {
+    currentVersion: '1.0.0',
+    installation: { source: 'apt', channel: 'stable', ref: 'stable' },
+    supported: true, updateAvailable: true, target: { version: '1.1.0', ref: 'stable' },
+    message: 'Update available.',
+  };
+  try {
+    await withControlCenter(f.root, async ({ origin, request }) => {
+      const rejected = await request(origin + '/api/update/apply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: false }),
+      });
+      assert.equal(rejected.status, 400);
+      const response = await request(origin + '/api/update/apply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }),
+      });
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.result.updated, true);
+      assert.equal(applied, true);
+    }, {
+      checkForUpdates: async () => sample,
+      applyUpdate: async ({ status }) => {
+        assert.equal(status.installation.source, 'apt');
+        applied = true;
+        return { updated: true, message: 'APT updated FORGE.' };
+      },
+    });
+  } finally { f.cleanup(); }
+});
+
+test('Control Center update mutation enforces the same-origin boundary', async () => {
+  const f = fixture();
+  try {
+    await withControlCenter(f.root, async ({ origin }) => {
+      const response = await fetch(origin + '/api/update/apply', {
+        method: 'POST',
+        headers: { Origin: 'http://evil.invalid', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmed: true }),
+      });
+      assert.equal(response.status, 403);
+    }, { checkForUpdates: async () => ({ updateAvailable: true }) });
+  } finally { f.cleanup(); }
+});
 
 test('GUI CLI runner exposes only allowlisted native commands and no shell input', async () => {
   const f = fixture();
