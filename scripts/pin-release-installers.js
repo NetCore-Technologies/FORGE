@@ -1,7 +1,6 @@
 import {
   constants,
   lstatSync,
-  openSync,
   closeSync,
   fstatSync,
   readFileSync,
@@ -10,6 +9,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
@@ -30,7 +30,7 @@ const INSTALLERS = Object.freeze([
 ]);
 
 function readInstaller(file) {
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Release installer', flags: constants.O_RDONLY });
   try {
     const opened = fstatSync(descriptor);
     const current = lstatSync(file);
