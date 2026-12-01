@@ -54,7 +54,7 @@ function packageManager(projectRoot, manifest) {
   return 'npm';
 }
 
-export function createVerificationPlan(projectRoot, { profile = 'standard', platform = platform } = {}) {
+export function createVerificationPlan(projectRoot, { profile = 'standard', platform = process.platform } = {}) {
   if (!Object.hasOwn(PROFILES, profile)) {
     throw new Error('--profile must be one of: quick, standard, release');
   }
