@@ -145,6 +145,8 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
   const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
   assert.deepEqual(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, containerPublish }), []);
+  assert.ok(releaseAssets.includes("prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' || github.ref_name == 'v0.0.1' }}"));
+  assert.ok(releaseAssets.includes("make_latest: ${{ steps.verify-tag.outputs.github_prerelease != 'true' && github.ref_name != 'v0.0.1' }}"));
   const unpinnedInstallers = releaseAssets.replace(
     'node scripts/pin-release-installers.js release-assets "$FORGE_RELEASE_TAG"',
     'echo installers left on development',
