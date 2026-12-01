@@ -285,7 +285,7 @@ function publicErrorMessage(cause, fallback = 'The request could not be complete
   const message = cause.message.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
   const hasSafeClientShape = cause.clientMessage === true
     || (Number.isInteger(cause.statusCode) && cause.statusCode >= 400 && cause.statusCode < 500)
-    || /\b(?:must|unsupported|invalid|incorrect|different|blocked|requires?|confirmation|not found|cannot|not allowed|expected|exceeds|too many|select|unknown|missing|already|unavailable)\b/i.test(message);
+    || /\b(?:must|unsupported|invalid|incorrect|different|blocked|requires?|confirmation|verification|evaluation|not found|cannot|not allowed|expected|exceeds|too many|select|unknown|missing|already|unavailable)\b/i.test(message);
   const exposesPath = /(?:^|[\s'"(])(?:\/(?:home|tmp|etc|var|Users|opt|root)\/|[A-Za-z]:\\)/i.test(message);
   const exposesSystemError = /\b(?:ENOENT|EACCES|ELOOP|EPERM|EBUSY|EMFILE|ENFILE):/i.test(message);
   if (!hasSafeClientShape || !message || message.length > 512 || exposesPath || exposesSystemError) {
