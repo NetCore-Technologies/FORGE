@@ -13,6 +13,7 @@ const ESLINT_CONFIG_FILES = Object.freeze([
   '.eslintrc', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json',
   '.eslintrc.yaml', '.eslintrc.yml',
 ]);
+const BIOME_CONFIG_FILES = Object.freeze(['biome.json', 'biome.jsonc']);
 const PRETTIER_CONFIG_FILES = Object.freeze([
   'prettier.config.js', 'prettier.config.mjs', 'prettier.config.cjs',
   'prettier.config.ts', 'prettier.config.mts', 'prettier.config.cts',
@@ -98,6 +99,11 @@ export function hasPrettierConfiguration(projectRoot, manifest) {
     && !Array.isArray(manifest.prettier));
 }
 
+export function hasBiomeConfiguration(projectRoot) {
+  const root = path.resolve(projectRoot);
+  return BIOME_CONFIG_FILES.some((name) => isRegularConfigFile(root, name));
+}
+
 export function createNodeChecks(projectRoot, {
   runtime = process.execPath,
   platform = process.platform,
@@ -142,6 +148,16 @@ export function createNodeChecks(projectRoot, {
     const localExecutable = path.join(root, 'node_modules', '.bin', executableName);
     const command = existsSync(localExecutable) ? localExecutable : executableName;
     steps.push(makeVerificationStep('node', 'prettier', command, ['--check', '.'], {
+      shell: platform === 'win32',
+      timeoutMs: 180_000,
+    }));
+  }
+
+  if (hasBiomeConfiguration(root)) {
+    const executableName = platform === 'win32' ? 'biome.cmd' : 'biome';
+    const localExecutable = path.join(root, 'node_modules', '.bin', executableName);
+    const command = existsSync(localExecutable) ? localExecutable : executableName;
+    steps.push(makeVerificationStep('node', 'biome', command, ['check', '.'], {
       shell: platform === 'win32',
       timeoutMs: 180_000,
     }));

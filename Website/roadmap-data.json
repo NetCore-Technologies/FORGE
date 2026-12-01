@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 97,
+  "completedFeatures": 98,
   "domains": [
     {
       "number": 1,
@@ -541,7 +541,7 @@
         },
         {
           "id": 105,
-          "complete": false,
+          "complete": true,
           "title": "Biome lint and format adapter"
         },
         {

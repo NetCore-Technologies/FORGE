@@ -30,6 +30,8 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('test'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('eslint'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('prettier'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('biome'));
+  assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('biome.jsonc'));
 });
 
 test('Python backend detects source tests and release-configured static analysis', (t) => {
@@ -221,6 +223,57 @@ test('Node backend uses the Windows Prettier command shim', () => {
     writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
     const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
     assert.deepEqual(checks.map((step) => step.name), ['node:prettier']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend discovers Biome config and runs the local combined check', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'biome.json'), JSON.stringify({
+      '$schema': 'https://biomejs.dev/schemas/2.0.0/schema.json',
+      formatter: { enabled: true },
+      linter: { enabled: true },
+    }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'biome');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    const checks = createLanguageVerificationChecks(f.root, { profile: 'standard' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:biome']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['check', '.']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 180_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend accepts Biome JSONC configuration and falls back to platform lookup', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'biome.jsonc'), '{ // local configuration\\n "formatter": { "enabled": true }\\n}\\n');
+    const checks = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(checks.map((step) => step.name), ['node:biome']);
+    assert.equal(checks[0].command, 'biome');
+    assert.equal(checks[0].shell, false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend uses the Windows Biome command shim', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'biome.json'), '{}\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'biome.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:biome']);
     assert.equal(checks[0].command, executable);
     assert.equal(checks[0].shell, true);
   } finally {

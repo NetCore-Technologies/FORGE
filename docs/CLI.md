@@ -79,6 +79,17 @@ forge verify . --profile standard
 
 The check validates formatting without modifying project files. FORGE does not silently run Prettier or reformat user source when a project has not opted into it.
 
+## Biome lint and formatting discovery
+
+For JavaScript and TypeScript workspaces, FORGE detects root `biome.json` and `biome.jsonc` configuration files. It adds a read-only `biome check .` verification step, which combines Biome's enabled lint and formatting checks without applying changes. A project-local `node_modules/.bin/biome` executable is preferred; the Windows command shim is supported.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+FORGE does not invoke Biome when a workspace has no Biome configuration, and it does not install tools or change source files automatically.
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.
