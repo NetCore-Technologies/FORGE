@@ -271,7 +271,7 @@ test('OCI release publication builds once by digest and promotes verified aliase
   assert.ok(inspectContainerDigestPromotion({ workflow: wrongChannel, script })
     .some((message) => message.includes('signed-tag channel')));
 
-  const unsafePromoter = script.replace("'imagetools', 'inspect'", "'imagetools', 'inspect-unsafe'");
+  const unsafePromoter = script.replaceAll("'imagetools', 'inspect'", "'imagetools', 'inspect-unsafe'");
   const overwritingPromoter = script.replace('if (existing.exists && tag === releaseTag)', 'if (false && existing.exists && tag === releaseTag)');
   assert.ok(inspectContainerDigestPromotion({ workflow, script: overwritingPromoter })
     .some((message) => message.includes('protect immutable version tags')));

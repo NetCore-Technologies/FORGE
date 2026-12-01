@@ -365,10 +365,13 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
     || !promotion.includes('node scripts/promote-container-digest.js')) {
     errors.push('Verified release tags must be promoted only after the build, from its exact digest and signed-tag channel.');
   }
+  const inspectCalls = typeof script === 'string'
+    ? [...script.matchAll(/\['buildx',\s*'imagetools',\s*'inspect',\s*reference\]/g)].length
+    : 0;
   if (typeof script !== 'string'
     || !script.includes('export function promoteContainerDigest')
     || !script.includes('classifyReleaseChannel')
-    || !/\['buildx',\s*'imagetools',\s*'inspect',\s*reference\]/.test(script)
+    || inspectCalls !== 2
     || !script.includes("'imagetools', 'create'")
     || !script.includes('source digest differs')
     || !script.includes('not the requested immutable digest')
