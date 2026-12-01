@@ -765,8 +765,6 @@
     const readyCount = Number.isSafeInteger(overview?.readiness?.pass)
       ? overview.readiness.pass : readinessChecks.filter((item) => item.status === 'ready').length;
     const readiness = Math.round((readyCount / Math.max(1, total)) * 100);
-    const latestTrace = traceItems[0] || null;
-    const failed = latest?.failed || latest?.errors || 0;
     const recommendationHtml = recommendationItems.map((item) =>
       '<article class="recommendation-item"><div class="recommendation-heading"><span class="recommendation-priority ' + escapeHtml(item.priority) + '">' + escapeHtml(item.priority.toUpperCase()) + '</span><strong>' + escapeHtml(item.title) + '</strong></div><p>' + escapeHtml(item.reason) + '</p><a class="text-link" href="' + escapeHtml(item.route) + '" data-route="' + escapeHtml(item.route) + '">' + escapeHtml(item.actionLabel) + ' ↗</a></article>'
     ).join('') || emptyState('No recommendations', 'FORGE has no further next-step suggestions from the current local signals.');
@@ -1406,7 +1404,7 @@
   }
 
   async function savePolicyRule(effect, operation, pattern) {
-    const result = await api('/api/policy/rules', {
+    await api('/api/policy/rules', {
       method: 'POST',
       body: { effect, operation, pattern },
     });
@@ -2103,7 +2101,7 @@
     const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
-      const result = await api('/api/credentials', {
+      await api('/api/credentials', {
         method: 'POST',
         body: {
           currentPassword: state.vaultPassword,
@@ -2285,16 +2283,6 @@
       await api('/api/auth/password', { method: 'POST', body: Object.fromEntries(data.entries()) });
       showAuth(false, 'Password updated. Sign in again with your new password.');
     } catch (error) { notify(error.message, 'error'); }
-  }
-
-  function renderRunLinks(run) {
-    if (!run) return emptyState('No run selected', 'Start a verification or a project script.');
-    return '<div class="run-mini">' + badge(run.status) + '<strong>' + escapeHtml(run.profile) + '</strong><small>' + escapeHtml(run.id) + '</small></div>';
-  }
-
-  function renderSettingsQuick() {
-    const settings = state.settings || {};
-    return '<div class="settings-pill">' + escapeHtml(settings.theme || 'auto') + ' theme · ' + escapeHtml(settings.sessionTimeoutMinutes || 60) + ' min idle</div>';
   }
 
   async function refreshPage() {
