@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { constants, closeSync, fstatSync, lstatSync, openSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { fileURLToPath } from 'node:url';
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
