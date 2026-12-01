@@ -27,16 +27,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     env:
       FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
+      FORGE_RELEASE_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
       FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
       FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
-      FORGE_APT_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_APT_SIGNING_PRIVATE_KEY }}
-      FORGE_APT_SIGNING_PASSPHRASE: ${{ secrets.FORGE_APT_SIGNING_PASSPHRASE }}
-      FORGE_APT_SIGNING_KEY_ID: ${{ vars.FORGE_APT_SIGNING_KEY_ID }}
-      FORGE_APT_KEY_FINGERPRINT: ${{ vars.FORGE_APT_KEY_FINGERPRINT }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_tag }}
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@v7.1.0
         with:
@@ -48,10 +45,15 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
-          if [[ -z "$FORGE_RELEASE_TAG" ]]; then
-            mapfile -t release_tags < <(git tag --points-at HEAD --list 'v*')
+          if [[ -n "$FORGE_RELEASE_SOURCE_SHA" ]]; then
+            [[ "$FORGE_RELEASE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]] || {
+              echo "::error::The completed release workflow supplied an invalid source commit." >&2
+              exit 1
+            }
+            source_commit="$(git rev-parse --verify "${FORGE_RELEASE_SOURCE_SHA}^{commit}")"
+            mapfile -t release_tags < <(git tag --points-at "$source_commit" --list 'v*')
             if (( ${#release_tags[@]} != 1 )); then
-              echo "::error::Could not identify exactly one version tag for the release commit." >&2
+              echo "::error::The release source commit must have exactly one version tag." >&2
               exit 1
             fi
             FORGE_RELEASE_TAG="${release_tags[0]}"
@@ -61,12 +63,20 @@ jobs:
             echo "::error::APT deployment requires an exact semantic-version release tag." >&2
             exit 1
           }
+          release_commit="$(git rev-parse --verify "refs/tags/$FORGE_RELEASE_TAG^{commit}")"
+          if [[ -n "$FORGE_RELEASE_SOURCE_SHA" && "$release_commit" != "$FORGE_RELEASE_SOURCE_SHA" ]]; then
+            echo "::error::The published version tag does not identify the completed release workflow commit." >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$release_commit" refs/remotes/origin/main || {
+            echo "::error::The release commit is not an ancestor of trusted main." >&2
+            exit 1
+          }
           test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY"
           test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT"
           export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
-          test "$(git rev-parse --verify "refs/tags/$FORGE_RELEASE_TAG^{commit}")" = "$(git rev-parse --verify HEAD)"
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Install Debian repository tooling
         run: |
@@ -110,6 +120,11 @@ jobs:
           test "$(dpkg-deb -f "$deb" Architecture)" = "all"
           dpkg-deb -f "$deb" Depends | grep -F 'nodejs (>= 22.14.0)'
       - name: Build and sign the public APT repository
+        env:
+          FORGE_APT_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_APT_SIGNING_PRIVATE_KEY }}
+          FORGE_APT_SIGNING_PASSPHRASE: ${{ secrets.FORGE_APT_SIGNING_PASSPHRASE }}
+          FORGE_APT_SIGNING_KEY_ID: ${{ vars.FORGE_APT_SIGNING_KEY_ID }}
+          FORGE_APT_KEY_FINGERPRINT: ${{ vars.FORGE_APT_KEY_FINGERPRINT }}
         shell: bash
         run: |
           set -euo pipefail
