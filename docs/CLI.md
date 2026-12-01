@@ -90,6 +90,15 @@ forge verify . --profile standard
 
 FORGE does not invoke Biome when a workspace has no Biome configuration, and it does not install tools or change source files automatically.
 
+## Vitest project detection
+
+When a workspace has a root `vitest.config.*` or `vitest.workspace.*` file, or declares Vitest in its dependencies, FORGE runs `vitest run` as the Node test adapter. It prefers the local executable and uses a bounded timeout. The generic Node built-in test scanner is suppressed for that workspace, preventing duplicate test execution. An explicit package `scripts.test` remains authoritative and is never replaced.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.

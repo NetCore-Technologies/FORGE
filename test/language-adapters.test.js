@@ -31,6 +31,7 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('eslint'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('prettier'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('biome'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('vitest'));
   assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('biome.jsonc'));
 });
 
@@ -276,6 +277,76 @@ test('Node backend uses the Windows Biome command shim', () => {
     assert.deepEqual(checks.map((step) => step.name), ['node:biome']);
     assert.equal(checks[0].command, executable);
     assert.equal(checks[0].shell, true);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Vitest config invokes vitest run and suppresses duplicate Node built-in test discovery', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'vitest.config.ts'), 'import { defineConfig } from "vitest/config";\\nexport default defineConfig({ test: { environment: "node" } });\\n');
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-vitest-fixture',
+      version: '1.0.0',
+      devDependencies: { vitest: '^3.0.0' },
+    }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'vitest');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    mkdirSync(path.join(f.root, 'test'));
+    writeFileSync(path.join(f.root, 'test', 'legacy.test.js'), 'import test from "node:test";\\n');
+    const checks = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(checks.map((step) => step.name), ['node:vitest']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['run']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 240_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Vitest detection supports workspace config and dependency-only setups without local CLI installs', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'vitest.workspace.mjs'), 'export default [];\\n');
+    const workspace = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(workspace.map((step) => step.name), ['node:vitest']);
+    assert.equal(workspace[0].command, 'vitest');
+
+    rmSync(path.join(f.root, 'vitest.workspace.mjs'));
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-vitest-dependency-only',
+      version: '1.0.0',
+      dependencies: { vitest: '^3.0.0' },
+    }));
+    const dependencyOnly = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(dependencyOnly.map((step) => step.name), ['node:vitest']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Vitest backend uses the Windows command shim and respects a declared test script', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'vitest.config.js'), 'export default {};\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'vitest.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:vitest']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
+
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-vitest-user-script',
+      version: '1.0.0',
+      scripts: { test: 'vitest run --passWithNoTests' },
+      devDependencies: { vitest: '^3.0.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, { platform: 'win32' }), []);
   } finally {
     f.cleanup();
   }

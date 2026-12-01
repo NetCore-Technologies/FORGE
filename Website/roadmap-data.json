@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 98,
+  "completedFeatures": 99,
   "domains": [
     {
       "number": 1,
@@ -546,7 +546,7 @@
         },
         {
           "id": 106,
-          "complete": false,
+          "complete": true,
           "title": "Vitest test adapter"
         },
         {

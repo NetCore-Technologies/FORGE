@@ -134,7 +134,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0103 —** ESLint configuration discovery
 - [x] **F0104 —** Prettier formatting adapter
 - [x] **F0105 —** Biome lint and format adapter
-- [ ] **F0106 —** Vitest test adapter
+- [x] **F0106 —** Vitest test adapter
 - [ ] **F0107 —** Jest test adapter
 - [ ] **F0108 —** Playwright test adapter
 - [ ] **F0109 —** Cypress test adapter
