@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 105,
+  "completedFeatures": 106,
   "domains": [
     {
       "number": 1,
@@ -596,7 +596,7 @@
         },
         {
           "id": 116,
-          "complete": false,
+          "complete": true,
           "title": "Ruff lint adapter"
         },
         {

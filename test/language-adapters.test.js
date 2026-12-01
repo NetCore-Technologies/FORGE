@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  chmodSync, mkdtempSync, mkdirSync, rmSync, writeFileSync,
+  chmodSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,6 +61,81 @@ test('Python backend detects source tests and release-configured static analysis
     ]);
     assert.ok(steps.every((step) => step.command === process.execPath));
     assert.ok(steps.every((step) => step.timeoutMs === 120_000));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Python Ruff configuration enables standard-profile lint checks', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-ruff-project"',
+      '',
+      '[tool.ruff]',
+      'line-length = 100',
+      '',
+    ].join('\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:ruff']);
+    assert.deepEqual(standard[1].args, ['-m', 'ruff', 'check', '.']);
+    assert.equal(standard[1].command, process.execPath);
+
+    const quick = createLanguageVerificationChecks(f.root, {
+      profile: 'quick',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(quick.map((step) => step.name), ['python:syntax']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Python Ruff adapter recognises standalone and nested Ruff configuration', () => {
+  const standalone = fixture(), nested = fixture();
+  try {
+    writeFileSync(path.join(standalone.root, 'ruff.toml'), 'line-length = 100\n');
+    const standaloneChecks = createLanguageVerificationChecks(standalone.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standaloneChecks.map((step) => step.name), ['python:syntax', 'python:ruff']);
+
+    writeFileSync(path.join(nested.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-ruff-nested"',
+      '',
+      '[tool.ruff.lint]',
+      'select = ["E", "F"]',
+      '',
+    ].join('\n'));
+    const nestedChecks = createLanguageVerificationChecks(nested.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(nestedChecks.map((step) => step.name), ['python:syntax', 'python:ruff']);
+  } finally {
+    standalone.cleanup();
+    nested.cleanup();
+  }
+});
+
+test('Python Ruff config symlinks are not treated as trusted project configuration', () => {
+  const f = fixture();
+  try {
+    const target = path.join(f.root, 'outside.toml');
+    const config = path.join(f.root, 'ruff.toml');
+    writeFileSync(target, 'line-length = 100\n');
+    symlinkSync(target, config);
+    const checks = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(checks, []);
   } finally {
     f.cleanup();
   }

@@ -27,6 +27,7 @@ test('language report calculates percentages from recognised source bytes and ke
     assert.equal(byId.get('rust').percentage, 14.29);
     assert.equal(byId.get('python').verificationAdapter.available, true);
     assert.ok(byId.get('python').verificationAdapter.checks.includes('syntax'));
+    assert.ok(byId.get('python').verificationAdapter.checks.includes('ruff'));
     assert.ok(byId.get('rust').verificationAdapter.checks.includes('clippy'));
     assert.equal(result.adapters.find((adapter) => adapter.id === 'node').detected, true);
     assert.equal(result.adapters.find((adapter) => adapter.id === 'python').detected, true);
