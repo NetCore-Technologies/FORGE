@@ -177,6 +177,99 @@ test('pnpm workspace commands use the Windows shim and shell contract', () => {
   }
 });
 
+test('Yarn Classic workspaces run root scripts and all child workspace scripts', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-yarn-classic-root',
+      version: '1.0.0',
+      private: true,
+      packageManager: 'yarn@1.22.22',
+      workspaces: ['packages/*'],
+      scripts: { lint: 'eslint .' },
+    }));
+    writeFileSync(path.join(f.root, 'yarn.lock'), '# yarn lockfile v1\\n');
+    mkdirSync(path.join(f.root, 'packages', 'core'), { recursive: true });
+    writeFileSync(path.join(f.root, 'packages', 'core', 'package.json'), JSON.stringify({
+      name: '@fixture/core',
+      version: '1.0.0',
+      scripts: { lint: 'eslint .' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.deepEqual(plan.steps.map((step) => step.name), [
+      'node:lint', 'node:lint:workspaces',
+      'node:typecheck:workspaces', 'node:test:workspaces',
+    ]);
+    assert.equal(plan.steps[0].command, 'yarn');
+    assert.deepEqual(plan.steps[0].args, ['run', 'lint']);
+    assert.deepEqual(plan.steps[1].args, ['workspaces', 'run', 'lint']);
+    assert.deepEqual(plan.steps[2].args, ['workspaces', 'run', 'typecheck']);
+    assert.deepEqual(plan.steps[3].args, ['workspaces', 'run', 'test']);
+    assert.ok(plan.steps.every((step) => step.shell === false));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Yarn Berry workspaces use foreach with all workspaces', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-yarn-berry-root',
+      version: '1.0.0',
+      private: true,
+      packageManager: 'yarn@4.5.0',
+      workspaces: { packages: ['packages/*'] },
+      scripts: { lint: 'eslint .' },
+    }));
+    writeFileSync(path.join(f.root, 'yarn.lock'), '__metadata:\\n  version: 8\\n');
+    mkdirSync(path.join(f.root, 'packages', 'web'), { recursive: true });
+    writeFileSync(path.join(f.root, 'packages', 'web', 'package.json'), JSON.stringify({
+      name: '@fixture/web',
+      version: '1.0.0',
+      scripts: { lint: 'eslint .' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint', 'node:typecheck', 'node:test']);
+    assert.deepEqual(plan.steps[0].args, ['workspaces', 'foreach', '--all', 'run', 'lint']);
+    assert.deepEqual(plan.steps[1].args, ['workspaces', 'foreach', '--all', 'run', 'typecheck']);
+    assert.deepEqual(plan.steps[2].args, ['workspaces', 'foreach', '--all', 'run', 'test']);
+    assert.ok(plan.steps.every((step) => step.command === 'yarn'));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Yarn workspace detection infers Classic and Berry safely and uses Windows shims', () => {
+  const classic = fixture(), berry = fixture();
+  try {
+    writeFileSync(path.join(classic.root, 'package.json'), JSON.stringify({
+      name: 'forge-yarn-inferred',
+      version: '1.0.0',
+      workspaces: ['packages/*'],
+    }));
+    writeFileSync(path.join(classic.root, 'yarn.lock'), '# yarn lockfile v1\\n');
+    const classicPlan = createVerificationPlan(classic.root, { profile: 'quick' });
+    assert.deepEqual(classicPlan.steps.map((step) => step.name), [
+      'node:lint:workspaces', 'node:typecheck:workspaces', 'node:test:workspaces',
+    ]);
+    assert.ok(classicPlan.steps.every((step) => step.command === 'yarn'));
+
+    writeFileSync(path.join(berry.root, 'package.json'), JSON.stringify({
+      name: 'forge-yarn-windows',
+      version: '1.0.0',
+      packageManager: 'yarn@4.5.0',
+      workspaces: ['packages/*'],
+    }));
+    const windowsPlan = createVerificationPlan(berry.root, { profile: 'quick' });
+    assert.ok(windowsPlan.steps.every((step) => step.command === 'yarn.cmd' && step.shell));
+    assert.ok(windowsPlan.steps.every((step) => step.args[0] === 'workspaces'));
+  } finally {
+    classic.cleanup();
+    berry.cleanup();
+  }
+});
+
 test('Python projects add syntax and pytest checks when tests exist', () => {
   const f = fixture();
   try {

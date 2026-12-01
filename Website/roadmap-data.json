@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 103,
+  "completedFeatures": 104,
   "domains": [
     {
       "number": 1,
@@ -576,7 +576,7 @@
         },
         {
           "id": 112,
-          "complete": false,
+          "complete": true,
           "title": "Yarn workspace adapter"
         },
         {

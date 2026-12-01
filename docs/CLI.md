@@ -57,6 +57,17 @@ The npm package is not yet published. Do not rely on a global registry install u
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
 
+## Yarn workspace verification
+
+FORGE recognises Yarn workspace declarations in `package.json#workspaces`. Yarn Classic projects use `yarn workspaces run`; Yarn Berry projects use `yarn workspaces foreach --all run`. The major version comes from the `packageManager` field when provided, and a root package script is planned separately for Yarn Classic. Windows uses the Yarn command shim.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The workspace commands preserve each package's own scripts and dependency graph. FORGE does not rewrite Yarn lockfiles or install a different Yarn version.
+
 ## pnpm workspace verification
 
 A root `pnpm-workspace.yaml` activates recursive pnpm verification. FORGE plans the selected profile checks as `pnpm --recursive --include-workspace-root --if-present run <script>`, so checks declared only in child packages are included while missing scripts are skipped safely. The workspace root is included, and a declared `packageManager` version is respected. Windows uses the pnpm command shim.

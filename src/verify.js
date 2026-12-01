@@ -24,6 +24,26 @@ function isRegularFileWithoutSymlink(file) {
   }
 }
 
+function workspacePatterns(manifest) {
+  const value = manifest?.workspaces;
+  const patterns = Array.isArray(value) ? value : value && typeof value === 'object' ? value.packages : null;
+  return Array.isArray(patterns)
+    && patterns.length > 0
+    && patterns.every((pattern) => typeof pattern === 'string' && pattern.trim().length > 0);
+}
+
+function yarnMajorVersion(manifest) {
+  const declared = typeof manifest?.packageManager === 'string' ? manifest.packageManager : '';
+  const match = declared.match(/^yarn@(\\d+)(?:\\.|$)/);
+  return match ? Number(match[1]) : null;
+}
+
+function isYarnBerry(projectRoot, manifest) {
+  const major = yarnMajorVersion(manifest);
+  if (major !== null) return major >= 2;
+  return isRegularFileWithoutSymlink(path.join(projectRoot, '.yarnrc.yml'));
+}
+
 function packageManager(projectRoot, manifest) {
   const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : null;
   if (declared && ['npm', 'pnpm', 'yarn', 'bun'].includes(declared)) return declared;
@@ -59,6 +79,8 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     const manager = packageManager(projectRoot, manifest);
     const pnpmWorkspace = manager === 'pnpm'
       && isRegularFileWithoutSymlink(path.join(projectRoot, 'pnpm-workspace.yaml'));
+    const yarnWorkspace = manager === 'yarn' && workspacePatterns(manifest);
+    const yarnBerry = yarnWorkspace && isYarnBerry(projectRoot, manifest);
     lockfilePreflight = manager === 'npm'
       ? inspectProjectNpmLockfile(projectRoot, manifest)
       : {
@@ -73,11 +95,21 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
     packageCommand = command;
     for (const check of PROFILES[profile]) {
-      if (pnpmWorkspace || (typeof scripts[check] === 'string' && scripts[check].trim())) {
-        const args = pnpmWorkspace
-          ? ['--recursive', '--include-workspace-root', '--if-present', 'run', check]
-          : ['run', check];
-        add('node', check, command, args, process.platform === 'win32');
+      const rootHasScript = typeof scripts[check] === 'string' && scripts[check].trim();
+      if (pnpmWorkspace || yarnWorkspace || rootHasScript) {
+        if (yarnWorkspace && !yarnBerry && rootHasScript) {
+          add('node', check, command, ['run', check], process.platform === 'win32');
+          add('node', check + ':workspaces', command, ['workspaces', 'run', check], process.platform === 'win32');
+        } else {
+          const args = pnpmWorkspace
+            ? ['--recursive', '--include-workspace-root', '--if-present', 'run', check]
+            : yarnBerry
+              ? ['workspaces', 'foreach', '--all', 'run', check]
+              : yarnWorkspace
+                ? ['workspaces', 'run', check]
+                : ['run', check];
+          add('node', check, command, args, process.platform === 'win32');
+        }
       }
     }
     if (profile !== 'quick') {
@@ -87,11 +119,21 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
         ['lint:shell', 'shell'],
       ];
       for (const [script, adapter] of optionalScripts) {
-        if (pnpmWorkspace || (typeof scripts[script] === 'string' && scripts[script].trim())) {
-          const args = pnpmWorkspace
-            ? ['--recursive', '--include-workspace-root', '--if-present', 'run', script]
-            : ['run', script];
-          add(adapter, 'lint', command, args, process.platform === 'win32');
+        const rootHasScript = typeof scripts[script] === 'string' && scripts[script].trim();
+        if (pnpmWorkspace || yarnWorkspace || rootHasScript) {
+          if (yarnWorkspace && !yarnBerry && rootHasScript) {
+            add(adapter, 'lint', command, ['run', script], process.platform === 'win32');
+            add(adapter, 'lint:workspaces', command, ['workspaces', 'run', script], process.platform === 'win32');
+          } else {
+            const args = pnpmWorkspace
+              ? ['--recursive', '--include-workspace-root', '--if-present', 'run', script]
+              : yarnBerry
+                ? ['workspaces', 'foreach', '--all', 'run', script]
+                : yarnWorkspace
+                  ? ['workspaces', 'run', script]
+                  : ['run', script];
+            add(adapter, 'lint', command, args, process.platform === 'win32');
+          }
         }
       }
     }
