@@ -55,14 +55,31 @@ jobs:
           upload: never
       - name: Print every finding with rule, severity, location and data flow
         run: node scripts/codeql-report.mjs
-      - name: Inventory all open GitHub Code Scanning alerts
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api --paginate --jq '[.[] | {number: .number, rule: .rule.id, severity: .rule.security_severity_level, state: .state, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, url: .html_url}] | @json' \\
-            "repos/${GITHUB_REPOSITORY}/code-scanning/alerts?state=open&per_page=100" \\
-            > "${RUNNER_TEMP}/code-scanning-alerts-pages.jsonl"
           node --input-type=module -e 'import { readFileSync } from "node:fs"; const pages = readFileSync(process.argv[1], "utf8").trim().split(/\\r?\\n/).filter(Boolean).map((line) => JSON.parse(line)); const a = pages.flatMap((page) => JSON.parse(page)); console.log("OPEN_CODE_SCANNING_ALERTS=" + a.length); console.log(JSON.stringify(a, null, 2));' "${RUNNER_TEMP}/code-scanning-alerts-pages.jsonl"
+
+  baseline-latest-development:
+    name: CodeQL finding inventory on latest/development
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 8c009c5be0e65bc762c0cdcd94e6a24e768f3888
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Initialize CodeQL for all supported source languages
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: javascript, actions, python
+          queries: security-and-quality
+      - name: Analyze latest/development snapshot without upload
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          output: ../codeql-results
+          upload: never
+      - name: Print exact findings, source locations and fingerprints
+        run: node scripts/codeql-report.mjs
