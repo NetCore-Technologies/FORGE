@@ -45,6 +45,30 @@ function inspectDigest(run, reference, label) {
   return matches[0][1];
 }
 
+function inspectDigestState(run, reference, label) {
+  const result = run('docker', ['buildx', 'imagetools', 'inspect', reference], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    stdio: 'pipe',
+    timeout: 60_000,
+    maxBuffer: 2 * 1024 * 1024,
+    windowsHide: true,
+    shell: false,
+  });
+  if (result?.error || result?.status !== 0) {
+    const detail = result?.error?.message || (result?.stderr || result?.stdout || 'command failed').trim();
+    // Treat only explicit registry absence as a missing tag. Authentication,
+    // transport, timeout and rate-limit errors must remain fatal.
+    if (!result?.error && /\b404\b|manifest unknown|name unknown|no such manifest/i.test(detail)) {
+      return { exists: false, digest: null };
+    }
+    throw new Error('Could not inspect ' + label + ': ' + detail);
+  }
+  const matches = [...(result.stdout || '').matchAll(/^Digest:\s*(sha256:[a-f0-9]{64})\s*$/gm)];
+  if (matches.length !== 1) throw new Error('Registry inspection did not return exactly one SHA-256 digest for ' + label + '.');
+  return { exists: true, digest: matches[0][1] };
+}
+
 export function promoteContainerDigest({
   image,
   digest,
@@ -62,6 +86,26 @@ export function promoteContainerDigest({
   const promoted = [];
   for (const tag of tags) {
     const target = image + ':' + tag;
+    const existing = inspectDigestState(run, target, target);
+
+    // A version tag is immutable. Never replace an existing version tag,
+    // even when a rebuild produces different bytes.
+    if (existing.exists && tag === releaseTag) {
+      if (existing.digest !== digest) {
+        throw new Error('Immutable release tag ' + target + ' already points to ' + existing.digest
+          + ', not the requested digest ' + digest + '; it was left unchanged.');
+      }
+      promoted.push({ tag, reference: target, digest: existing.digest, status: 'skipped-existing' });
+      continue;
+    }
+
+    // A mutable channel alias is already correct when it resolves to this
+    // release digest; avoid a redundant registry write on retries.
+    if (existing.exists && existing.digest === digest) {
+      promoted.push({ tag, reference: target, digest: existing.digest, status: 'skipped-existing' });
+      continue;
+    }
+
     const created = run('docker', ['buildx', 'imagetools', 'create', '--tag', target, source], {
       cwd: process.cwd(),
       encoding: 'utf8',
@@ -72,6 +116,14 @@ export function promoteContainerDigest({
       shell: false,
     });
     if (created?.error || created?.status !== 0) {
+      // Another retry may have completed the exact promotion concurrently.
+      // Accept that race only when the registry now reports the requested
+      // digest; all other failures remain visible and fail closed.
+      const raced = inspectDigestState(run, target, target);
+      if (raced.exists && raced.digest === digest) {
+        promoted.push({ tag, reference: target, digest: raced.digest, status: 'skipped-existing' });
+        continue;
+      }
       const detail = created?.error?.message || (created?.stderr || created?.stdout || 'command failed').trim();
       throw new Error('Could not promote immutable digest to ' + target + ': ' + detail);
     }
@@ -79,7 +131,12 @@ export function promoteContainerDigest({
     if (actual !== digest) {
       throw new Error('Promoted tag ' + target + ' resolves to ' + actual + ', not the requested immutable digest.');
     }
-    promoted.push({ tag, reference: target, digest: actual });
+    promoted.push({
+      tag,
+      reference: target,
+      digest: actual,
+      status: existing.exists ? 'updated-channel' : 'created',
+    });
   }
   return { ok: true, image, digest, source, promoted };
 }
@@ -90,8 +147,8 @@ function main() {
     throw new Error('Usage: node scripts/promote-container-digest.js IMAGE SHA256_DIGEST RELEASE_TAG VERIFIED_CHANNEL_TAG');
   }
   const report = promoteContainerDigest({ image, digest, releaseTag, channelTag });
-  process.stdout.write('Promoted ' + report.digest + ' to ' + report.promoted.length + ' verified OCI tag(s): '
-    + report.promoted.map((item) => item.tag).join(', ') + '.\n');
+  process.stdout.write('Verified OCI tag operations for ' + report.digest + ': '
+    + report.promoted.map((item) => item.tag + ' (' + item.status + ')').join(', ') + '.\n');
 }
 
 if (process.argv[1] && process.argv[1].endsWith('promote-container-digest.js')) {

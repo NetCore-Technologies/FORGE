@@ -369,8 +369,12 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
     || !script.includes("'imagetools', 'create'")
     || !script.includes('source digest differs')
     || !script.includes('not the requested immutable digest')
+    || !script.includes('inspectDigestState')
+    || !script.includes('if (existing.exists && tag === releaseTag)')
+    || !script.includes('skipped-existing')
+    || !script.includes('Immutable release tag ')
     || !script.includes('shell: false')) {
-    errors.push('Container digest promoter must verify the source digest, signed-tag channel and each registry alias without a shell.');
+    errors.push('Container digest promoter must verify the source digest, skip matching existing tags, protect immutable version tags and safely update channel aliases without a shell.');
   }
   return errors;
 }
