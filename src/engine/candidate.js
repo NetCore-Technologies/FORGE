@@ -15,6 +15,7 @@ import {
 import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
+import { readRegularFile } from '../safe-fs.js';
 import { spawn } from 'node:child_process';
 import { appendEvidence } from '../evidence.js';
 import { createDeploymentPlan } from './index.js';
@@ -161,11 +162,12 @@ export function createReleaseCandidatePlan(projectRoot) {
 }
 
 function readBoundedJson(file, maxBytes = 16 * 1024 * 1024) {
-  const info = lstatSync(file);
-  if (info.isSymbolicLink() || !info.isFile() || info.size > maxBytes) {
-    throw new Error('Release metadata must be a bounded regular file.');
-  }
-  return JSON.parse(readFileSync(file, 'utf8'));
+  return JSON.parse(readRegularFile(file, {
+    label: 'Release metadata',
+    minBytes: 1,
+    maxBytes,
+    encoding: 'utf8',
+  }));
 }
 
 function npmPackageUrl(name, version) {
@@ -319,9 +321,12 @@ function readCandidateVerificationHistory(directory, candidateId) {
   for (const name of names) {
     try {
       const file = path.join(directory, name);
-      const info = lstatSync(file);
-      if (info.isSymbolicLink() || !info.isFile() || info.size < 1 || info.size > 128 * 1024) continue;
-      const record = JSON.parse(readFileSync(file, 'utf8'));
+      const record = JSON.parse(readRegularFile(file, {
+        label: 'Candidate verification record',
+        minBytes: 1,
+        maxBytes: 128 * 1024,
+        encoding: 'utf8',
+      }));
       if (record.schemaVersion !== 1 || record.candidateId !== candidateId
         || typeof record.checkedAt !== 'string' || Number.isNaN(Date.parse(record.checkedAt))
         || typeof record.valid !== 'boolean' || record.signed !== false
@@ -405,9 +410,12 @@ export function listReleaseCandidates(projectRoot, limit = 10) {
     const directory = path.join(candidates, entry.name);
     const manifestPath = path.join(directory, 'candidate.json');
     try {
-      const info = lstatSync(manifestPath);
-      if (info.isSymbolicLink() || !info.isFile() || info.size > 256 * 1024) continue;
-      const candidate = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      const candidate = JSON.parse(readRegularFile(manifestPath, {
+        label: 'Candidate manifest',
+        minBytes: 1,
+        maxBytes: 256 * 1024,
+        encoding: 'utf8',
+      }));
       if (candidate.schemaVersion !== 1 || candidate.mode !== 'local-candidate'
         || candidate.publishPerformed !== false || candidate.signed !== false
         || typeof candidate.candidateId !== 'string' || !Array.isArray(candidate.artifacts)
@@ -586,11 +594,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
   const commit = await requireGit(root, ['rev-parse', '--verify', 'HEAD']);
   const branch = await requireGit(root, ['branch', '--show-current']);
   const packageFile = path.join(root, 'package.json');
-  const packageInfo = lstatSync(packageFile);
-  if (packageInfo.isSymbolicLink() || !packageInfo.isFile() || packageInfo.size > 256 * 1024) {
-    throw new Error('Release package manifest must be a bounded regular file.');
-  }
-  const manifest = JSON.parse(readFileSync(packageFile, 'utf8'));
+  const manifest = readBoundedJson(packageFile, 256 * 1024);
   const generatedAt = new Date().toISOString();
   const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const candidateId = randomUUID();
