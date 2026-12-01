@@ -401,7 +401,7 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
   if (root.includes('id-token: write')) {
     errors.push('OIDC write permission must not be granted globally to the workflow.');
   }
-  if (!job.includes('uses: actions/setup-node@v7.1.0')
+  if (!job.includes('uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1')
     || !job.includes('node-version: 24')
     || !job.includes('registry-url: https://registry.npmjs.org')
     || !job.includes('package-manager-cache: false')) {
