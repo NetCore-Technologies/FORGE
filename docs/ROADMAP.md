@@ -141,7 +141,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0110 —** Node.js built-in test adapter
 - [x] **F0111 —** pnpm workspace adapter
 - [x] **F0112 —** Yarn workspace adapter
-- [ ] **F0113 —** Bun workspace adapter
+- [x] **F0113 —** Bun workspace adapter
 - [x] **F0114 —** Python pytest adapter
 - [x] **F0115 —** Python unittest adapter
 - [ ] **F0116 —** Ruff lint adapter

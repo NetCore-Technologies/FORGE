@@ -228,7 +228,7 @@ export function extendVerificationSteps({
       name,
       command,
       args: ['run', input.script],
-      shell: platform === 'win32',
+      shell: platform === 'win32' && !command.toLowerCase().endsWith('.exe'),
       timeoutMs: 120_000,
       dependsOn,
       enabled: condition.enabled,

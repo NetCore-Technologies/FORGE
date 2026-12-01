@@ -80,6 +80,7 @@ export function createVerificationPlan(projectRoot, { profile = 'standard', plat
     const pnpmWorkspace = manager === 'pnpm'
       && isRegularFileWithoutSymlink(path.join(projectRoot, 'pnpm-workspace.yaml'));
     const yarnWorkspace = manager === 'yarn' && workspacePatterns(manifest);
+    const bunWorkspace = manager === 'bun' && workspacePatterns(manifest);
     const yarnBerry = yarnWorkspace && isYarnBerry(projectRoot, manifest);
     lockfilePreflight = manager === 'npm'
       ? inspectProjectNpmLockfile(projectRoot, manifest)
@@ -92,7 +93,9 @@ export function createVerificationPlan(projectRoot, { profile = 'standard', plat
     if (!lockfilePreflight.ok && lockfilePreflight.status !== 'not-present') {
       throw new Error('Lockfile integrity preflight failed: ' + lockfilePreflight.errors.join(' '));
     }
-    const command = platform === 'win32' ? `${manager}.cmd` : manager;
+    const command = manager === 'bun'
+      ? (platform === 'win32' ? 'bun.exe' : 'bun')
+      : (platform === 'win32' ? `${manager}.cmd` : manager);
     packageCommand = command;
     for (const check of PROFILES[profile]) {
       const rootHasScript = typeof scripts[check] === 'string' && scripts[check].trim();
@@ -100,6 +103,11 @@ export function createVerificationPlan(projectRoot, { profile = 'standard', plat
         add('node', check, command, [
           '--recursive', '--include-workspace-root', '--if-present', 'run', check,
         ], platform === 'win32');
+      } else if (bunWorkspace) {
+        if (rootHasScript) add('node', check, command, ['run', check], false);
+        add('node', check + ':workspaces', command, [
+          'run', '--sequential', '--workspaces', '--if-present', check,
+        ], false);
       } else if (yarnWorkspace && !yarnBerry) {
         if (rootHasScript) add('node', check, command, ['run', check], platform === 'win32');
         add('node', check + ':workspaces', command, ['workspaces', 'run', check], platform === 'win32');
@@ -121,6 +129,11 @@ export function createVerificationPlan(projectRoot, { profile = 'standard', plat
           add(adapter, 'lint', command, [
             '--recursive', '--include-workspace-root', '--if-present', 'run', script,
           ], platform === 'win32');
+        } else if (bunWorkspace) {
+          if (rootHasScript) add(adapter, 'lint', command, ['run', script], false);
+          add(adapter, 'lint:workspaces', command, [
+            'run', '--sequential', '--workspaces', '--if-present', script,
+          ], false);
         } else if (yarnWorkspace && !yarnBerry) {
           if (rootHasScript) add(adapter, 'lint', command, ['run', script], platform === 'win32');
           add(adapter, 'lint:workspaces', command, ['workspaces', 'run', script], platform === 'win32');

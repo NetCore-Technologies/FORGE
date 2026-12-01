@@ -276,6 +276,111 @@ test('Yarn workspace detection infers Classic and Berry safely and uses Windows 
   }
 });
 
+test('Bun workspaces run root scripts and every child workspace script sequentially', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-bun-root',
+      version: '1.0.0',
+      private: true,
+      packageManager: 'bun@1.2.5',
+      workspaces: ['packages/*'],
+      scripts: { lint: 'eslint .' },
+    }));
+    writeFileSync(path.join(f.root, 'bun.lock'), JSON.stringify({ lockfileVersion: 1 }));
+    mkdirSync(path.join(f.root, 'packages', 'core'), { recursive: true });
+    writeFileSync(path.join(f.root, 'packages', 'core', 'package.json'), JSON.stringify({
+      name: '@fixture/core',
+      version: '1.0.0',
+      scripts: {
+        lint: 'eslint .',
+        typecheck: 'tsc --noEmit',
+        test: 'node --test',
+        build: 'node build.js',
+      },
+    }));
+
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.equal(plan.lockfilePreflight.status, 'not-applicable');
+    assert.deepEqual(plan.steps.map((step) => step.name), [
+      'node:lint', 'node:lint:workspaces',
+      'node:typecheck:workspaces', 'node:test:workspaces',
+    ]);
+    assert.ok(plan.steps.every((step) => step.command === 'bun' && step.shell === false));
+    assert.deepEqual(plan.steps[0].args, ['run', 'lint']);
+    assert.deepEqual(plan.steps[1].args, [
+      'run', '--sequential', '--workspaces', '--if-present', 'lint',
+    ]);
+    assert.deepEqual(plan.steps[2].args, [
+      'run', '--sequential', '--workspaces', '--if-present', 'typecheck',
+    ]);
+    assert.deepEqual(plan.steps[3].args, [
+      'run', '--sequential', '--workspaces', '--if-present', 'test',
+    ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Bun workspace detection works from the Bun lockfile without packageManager metadata', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-bun-inferred',
+      version: '1.0.0',
+      workspaces: { packages: ['apps/*'] },
+    }));
+    writeFileSync(path.join(f.root, 'bun.lockb'), 'fixture-lock');
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.deepEqual(plan.steps.map((step) => step.name), [
+      'node:lint:workspaces', 'node:typecheck:workspaces', 'node:test:workspaces',
+    ]);
+    assert.ok(plan.steps.every((step) => step.command === 'bun'));
+    assert.deepEqual(plan.steps[0].args, [
+      'run', '--sequential', '--workspaces', '--if-present', 'lint',
+    ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Bun Windows plans invoke bun.exe directly without shell wrapping', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-bun-windows',
+      version: '1.0.0',
+      packageManager: 'bun@1.2.5',
+      workspaces: ['packages/*'],
+    }));
+    writeFileSync(path.join(f.root, 'bun.lock'), '{}');
+    const plan = createVerificationPlan(f.root, { profile: 'quick', platform: 'win32' });
+    assert.ok(plan.steps.every((step) => step.command === 'bun.exe'));
+    assert.ok(plan.steps.every((step) => step.shell === false));
+    assert.ok(plan.steps.every((step) => step.args[0] === 'run'));
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Bun single-package projects use Bun for declared scripts without requiring workspaces', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-bun-single',
+      version: '1.0.0',
+      packageManager: 'bun@1.2.5',
+      scripts: { lint: 'eslint .' },
+    }));
+    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint']);
+    assert.equal(plan.steps[0].command, 'bun');
+    assert.deepEqual(plan.steps[0].args, ['run', 'lint']);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('Python projects add syntax and pytest checks when tests exist', () => {
   const f = fixture();
   try {

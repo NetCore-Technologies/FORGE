@@ -57,6 +57,17 @@ The npm package is not yet published. Do not rely on a global registry install u
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
 
+## Bun workspace verification
+
+FORGE detects Bun workspaces declared in `package.json#workspaces` and selected by `packageManager` or a Bun lockfile. Root scripts run with `bun run <script>`; workspace scripts run sequentially with `bun run --sequential --workspaces --if-present <script>`. This preserves dependency-sensitive build order and skips packages that do not define a selected script. Windows uses `bun.exe` directly without shell wrapping.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Bun's lockfile is not parsed as an npm lockfile, and FORGE does not rewrite the workspace definition or lockfile.
+
 ## Yarn workspace verification
 
 FORGE recognises Yarn workspace declarations in `package.json#workspaces`. Yarn Classic projects use `yarn workspaces run`; Yarn Berry projects use `yarn workspaces foreach --all run`. The major version comes from the `packageManager` field when provided, and a root package script is planned separately for Yarn Classic. Windows uses the Yarn command shim.

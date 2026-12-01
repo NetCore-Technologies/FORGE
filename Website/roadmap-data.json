@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 104,
+  "completedFeatures": 105,
   "domains": [
     {
       "number": 1,
@@ -581,7 +581,7 @@
         },
         {
           "id": 113,
-          "complete": false,
+          "complete": true,
           "title": "Bun workspace adapter"
         },
         {
