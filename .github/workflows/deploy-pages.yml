@@ -1,5 +1,7 @@
 name: Deploy website and signed APT repository
 on:
+  push:
+    branches: [main, 'latest/development']
   workflow_run:
     workflows: ["Build and publish GitHub release assets"]
     types: [completed]
@@ -11,25 +13,34 @@ on:
         type: string
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
   group: github-pages
   cancel-in-progress: false
 jobs:
+  skip-deployment:
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || vars.FORGE_RELEASE_ENABLED != 'true' || vars.FORGE_APT_REPOSITORY_ENABLED != 'true')) || (github.event_name == 'workflow_dispatch' && (vars.FORGE_RELEASE_ENABLED != 'true' || vars.FORGE_APT_REPOSITORY_ENABLED != 'true')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain why Pages and APT deployment was skipped
+        run: echo "No deployment is performed for branch pushes or while release/APT publication is disabled."
+
   deploy:
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' && vars.FORGE_APT_REPOSITORY_ENABLED == 'true' && ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     timeout-minutes: 30
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
-      FORGE_RELEASE_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
-      FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
-      FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
       FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
+      FORGE_RELEASE_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
       FORGE_WORKFLOW_RUN_HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
       FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
       FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}

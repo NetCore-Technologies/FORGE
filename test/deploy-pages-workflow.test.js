@@ -20,3 +20,14 @@ test('APT private signing credentials are scoped to the archive signing step', (
   assert.doesNotMatch(deployEnvironment, /FORGE_APT_SIGNING_PASSPHRASE:\s*\$\{\{\s*secrets\./);
   assert.match(workflow, /- name: Build and sign the public APT repository\n        env:\n          FORGE_APT_SIGNING_PRIVATE_KEY:/);
 });
+
+test('ordinary pushes and disabled release runs finish as explicit deployment no-ops', () => {
+  assert.match(workflow, /on:\n  push:\n    branches: \[main, 'latest\/development'\]/);
+  assert.match(workflow, /skip-deployment:\n    if: \$\{\{ github\.event_name == 'push'/);
+  assert.match(workflow, /No deployment is performed for branch pushes or while release\/APT publication is disabled/);
+  assert.equal((workflow.match(/^      FORGE_RELEASE_TAG:/gm) || []).length, 1);
+  assert.equal((workflow.match(/^      FORGE_RELEASE_SIGNING_PUBLIC_KEY:/gm) || []).length, 1);
+  assert.equal((workflow.match(/^      FORGE_RELEASE_SIGNING_FINGERPRINT:/gm) || []).length, 1);
+  assert.match(workflow, /deploy:\n    if: .*\n    runs-on: ubuntu-latest\n    permissions:\n      contents: read\n      actions: read\n      pages: write\n      id-token: write/);
+  assert.doesNotMatch(workflow.slice(0, workflow.indexOf('jobs:')), /pages: write|id-token: write/);
+});
