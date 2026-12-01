@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile, getLocalAiStatus } from './gui.js';
 import { createGuiAuth } from './gui-auth.js';
@@ -41,6 +42,7 @@ import { getProjectResourceBudget } from './resource-budget.js';
 import { getProjectEnvironmentAllowlist, normalizeEnvironmentAllowlist } from './execution-environment.js';
 import { applyVerificationManifest } from './engine/manifest.js';
 import { selectVerificationSteps } from './verification-manifest.js';
+import { checkForUpdates, applyUpdate } from './update.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -85,6 +87,7 @@ Core commands:
   credentials reveal ID        Reveal one credential after owner re-authentication
   credentials delete ID        Delete a credential after typed confirmation
   gui [directory] [--port N]   Start the local Control Center and verification runner
+  update [--check] [--yes] [--json]  Update FORGE using the detected installation source
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--approve] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts, retries and limited parallel workers
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai infer --model MODEL --prompt TEXT [--system TEXT] [--timeout SECONDS] [--json]\n                               Run a bounded local Ollama inference request\n  ai evaluate --model MODEL --cases FILE [--minimum-score 0..100] [--concurrency 1..4] [--json]\n                               Benchmark a JSON dataset and enforce a local quality threshold\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
@@ -142,6 +145,8 @@ Options:
 Examples:
   forge init
   forge doctor
+  forge update --check
+  forge update --yes
   forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
   forge verify . --failed-only --dry-run
   forge verify . --retries 2
@@ -1452,6 +1457,45 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? (positionals[0] === 'list' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
     const exportDirectory = command === 'export'
       ? (positionals[0] === 'plan' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
+    if (command === 'update') {
+      if (positionals.length) throw new Error('usage: forge update [--check] [--yes] [--json]');
+      if (flags.check && flags.yes) throw new Error('--check and --yes cannot be used together.');
+      const check = overrides.checkForUpdates || checkForUpdates;
+      const status = await check({
+        packageRoot: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
+        platform: overrides.platform || process.platform,
+        spawn: overrides.spawn,
+        fetchImplementation: overrides.fetchImplementation || globalThis.fetch,
+      });
+      if (flags.check || !status.updateAvailable) {
+        if (flags.json) writeJson(io, status);
+        else {
+          io.stdout.write('FORGE ' + status.currentVersion + ' · ' + status.installation.source.toUpperCase()
+            + ' · ' + status.installation.channel.toUpperCase() + '\n');
+          io.stdout.write(status.message + '\n');
+          if (status.target) io.stdout.write('Target: ' + (status.target.version || status.target.ref) + '\n');
+        }
+        return 0;
+      }
+      let confirmed = Boolean(flags.yes);
+      if (!confirmed && typeof overrides.confirmUpdate === 'function') confirmed = await overrides.confirmUpdate(status);
+      else if (!confirmed && (overrides.stdin || process.stdin).isTTY) {
+        const { createInterface } = await import('node:readline/promises');
+        const prompt = createInterface({ input: overrides.stdin || process.stdin, output: io.stdout });
+        try { confirmed = /^y(es)?$/i.test((await prompt.question('Install this FORGE update? [y/N] ')).trim()); }
+        finally { prompt.close(); }
+      }
+      if (!confirmed) {
+        if (flags.json) writeJson(io, { ...status, applied: false, message: 'Update cancelled. Re-run with --yes to apply.' });
+        else io.stdout.write('Update cancelled. Re-run with: forge update --yes\n');
+        return 0;
+      }
+      const apply = overrides.applyUpdate || applyUpdate;
+      const result = await apply({ status, platform: overrides.platform || process.platform, env: overrides.env || process.env, spawn: overrides.spawn });
+      if (flags.json) writeJson(io, { ...status, applied: true, result });
+      else io.stdout.write(result.message + '\n');
+      return 0;
+    }
     const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend', 'languages'].includes(command)
       ? positionals[0]
       : command === 'profiles' ? profileDirectory

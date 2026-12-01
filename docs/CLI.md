@@ -79,6 +79,18 @@ forge verify . --profile standard
 
 The workspace commands preserve each package's own scripts and dependency graph. FORGE does not rewrite Yarn lockfiles or install a different Yarn version.
 
+## Installation-aware updates
+
+`forge update --check` reports the version, detected installation source, channel and update target. `forge update` asks before applying an available update; `forge update --yes` applies it non-interactively. APT installations use APT, global npm installations preserve their recorded channel/ref and prefix, and official source checkouts are fast-forwarded only when clean.
+
+~~~bash
+forge update --check
+forge update
+forge update --yes --json
+~~~
+
+Updates never execute arbitrary shell text. Dirty source trees, untrusted Git remotes, unsupported install sources and invalid update refs are rejected. Restart the Control Center after updating.
+
 ## pnpm workspace verification
 
 A root `pnpm-workspace.yaml` activates recursive pnpm verification. FORGE plans the selected profile checks as `pnpm --recursive --include-workspace-root --if-present run <script>`, so checks declared only in child packages are included while missing scripts are skipped safely. The workspace root is included, and a declared `packageManager` version is respected. Windows uses the pnpm command shim.
