@@ -30,20 +30,23 @@ function isRecord(value) {
 
 function readBoundedJson(filePath, maximumBytes, label) {
   const resolved = path.resolve(filePath);
-  const before = lstatSync(resolved);
-  if (before.isSymbolicLink() || !before.isFile()) {
-    throw new Error(label + ' must be a regular file, not a symlink.');
-  }
-  if (before.size <= 0 || before.size > maximumBytes) {
-    throw new Error(label + ' is empty or exceeds the ' + maximumBytes + ' byte limit.');
-  }
-  const descriptor = openSync(resolved, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(resolved, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(resolved);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > maximumBytes) {
+      throw new Error(label + ' must be a bounded regular non-symlink file.');
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > maximumBytes) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
       throw new Error(label + ' changed during inspection or exceeded its size limit.');
     }
-    return JSON.parse(readFileSync(descriptor, 'utf8'));
+    return JSON.parse(bytes.toString('utf8'));
   } finally {
     closeSync(descriptor);
   }
