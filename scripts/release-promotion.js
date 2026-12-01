@@ -13,6 +13,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openNoFollowSync } from '../src/safe-fs.js';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { spawnSync } from 'node:child_process';
 import { inspectArtifactBundle } from './verify-release-artifacts.js';
 
@@ -306,7 +307,7 @@ export function verifyPromotionRecord({ directory, recordPath, expectedRepositor
   let recordBytes;
   try {
     const file = path.resolve(recordPath);
-    const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+    const descriptor = openNoFollowSync(file, { label: 'Promotion record', flags: constants.O_RDONLY });
     try {
       const opened = fstatSync(descriptor);
       const current = lstatSync(file);
