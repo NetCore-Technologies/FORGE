@@ -175,7 +175,7 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const wrongNpmChannel = npmPublish.replaceAll('steps.verify-tag.outputs.npm_tag', 'steps.other.outputs.npm_tag');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: wrongNpmChannel, releaseAssets, containerPublish })
     .some((message) => message.includes('channel-specific dist-tag')));
-  const unclassifiedRelease = releaseAssets.replace("prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}", 'prerelease: false');
+  const unclassifiedRelease = releaseAssets.replace("prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' || github.ref_name == 'v0.0.1' }}", 'prerelease: false');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: unclassifiedRelease, containerPublish })
     .some((message) => message.includes('classify prereleases')));
   const unclassifiedImage = containerPublish.replace('steps.verify-tag.outputs.container_tag', 'steps.other.outputs.container_tag');
