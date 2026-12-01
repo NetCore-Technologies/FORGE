@@ -130,8 +130,8 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 First-class project understanding and tested adapters for real development stacks
 
 - [x] **F0101 —** TypeScript compiler adapter
-- [ ] **F0102 —** JavaScript runtime test adapter
-- [ ] **F0103 —** ESLint configuration discovery
+- [x] **F0102 —** JavaScript runtime test adapter
+- [x] **F0103 —** ESLint configuration discovery
 - [ ] **F0104 —** Prettier formatting adapter
 - [ ] **F0105 —** Biome lint and format adapter
 - [ ] **F0106 —** Vitest test adapter

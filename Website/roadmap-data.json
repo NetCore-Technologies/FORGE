@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 94,
+  "completedFeatures": 96,
   "domains": [
     {
       "number": 1,
@@ -526,12 +526,12 @@
         },
         {
           "id": 102,
-          "complete": false,
+          "complete": true,
           "title": "JavaScript runtime test adapter"
         },
         {
           "id": 103,
-          "complete": false,
+          "complete": true,
           "title": "ESLint configuration discovery"
         },
         {

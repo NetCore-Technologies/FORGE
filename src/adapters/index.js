@@ -37,7 +37,7 @@ const ADAPTERS = Object.freeze([
     id: 'node',
     name: 'Node.js',
     manifests: Object.freeze(['package.json']),
-    checks: Object.freeze(['test']),
+    checks: Object.freeze(['test', 'eslint']),
     createChecks: createNodeChecks,
   }),
 ]);

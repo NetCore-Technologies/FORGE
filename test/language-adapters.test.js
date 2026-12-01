@@ -28,6 +28,7 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'java').manifests.includes('pom.xml'));
   assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('package.json'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('test'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('eslint'));
 });
 
 test('Python backend detects source tests and release-configured static analysis', (t) => {
@@ -112,6 +113,61 @@ test('Node backend discovers built-in tests without duplicating a declared packa
       scripts: { test: 'node --test' },
     }));
     assert.deepEqual(createLanguageVerificationChecks(f.root, { profile: 'quick' }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend discovers flat ESLint config and runs the project-local linter', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'eslint.config.mjs'), 'export default [];\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'eslint');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    const checks = createLanguageVerificationChecks(f.root, { profile: 'standard' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:eslint']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['--max-warnings', '0', '.']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 180_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend recognises legacy and package.json ESLint configuration', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, '.eslintrc.json'), JSON.stringify({ root: true }));
+    const legacy = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(legacy.map((step) => step.name), ['node:eslint']);
+    assert.equal(legacy[0].command, 'eslint');
+
+    rmSync(path.join(f.root, '.eslintrc.json'));
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-eslint-inline-config',
+      version: '1.0.0',
+      eslintConfig: { root: true, env: { node: true } },
+    }));
+    const inline = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(inline.map((step) => step.name), ['node:eslint']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend uses the Windows ESLint command shim', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'eslint.config.js'), 'export default [];\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'eslint.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:eslint']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
   } finally {
     f.cleanup();
   }

@@ -57,6 +57,17 @@ The npm package is not yet published. Do not rely on a global registry install u
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
 
+## JavaScript test and ESLint discovery
+
+For Node.js workspaces, FORGE discovers Node's built-in test files when the package does not declare its own `test` script. When a flat, legacy, or `package.json` ESLint configuration is present, it adds a bounded `eslint --max-warnings 0 .` verification step. A project-local `node_modules/.bin/eslint` executable is preferred; otherwise the normal platform command lookup is used.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The discovery is configuration-driven: FORGE does not run ESLint in projects that have no ESLint configuration, and it does not replace a package's declared test script with a duplicate Node test invocation.
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.
