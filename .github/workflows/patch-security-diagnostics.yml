@@ -4,6 +4,10 @@ on:
   push:
     branches: [patch/vulnerability]
 
+concurrency:
+  group: patch-security-diagnostics-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -18,6 +22,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Run the complete Node.js regression suite
+        run: npm test
+      - name: Run repository source and policy lint
+        run: npm run lint
       - name: Audit every reported vulnerability severity
         run: npm audit --audit-level=low
 
