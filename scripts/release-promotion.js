@@ -50,17 +50,23 @@ function readRegularFile(directory, name, maximumBytes) {
     throw new Error('Unsafe release candidate artifact filename.');
   }
   const file = path.join(directory, name);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > maximumBytes) {
-    throw new Error('Release candidate artifact must be a regular non-symlink file within its size limit: ' + name);
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > maximumBytes) {
+      throw new Error('Release candidate artifact must be a regular non-symlink file within its size limit: ' + name);
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > maximumBytes) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size || after.size > maximumBytes) {
       throw new Error('Release candidate artifact changed during inspection: ' + name);
     }
-    return readFileSync(descriptor);
+    return bytes;
   } finally {
     closeSync(descriptor);
   }
@@ -299,17 +305,22 @@ export function verifyPromotionRecord({ directory, recordPath, expectedRepositor
   let recordBytes;
   try {
     const file = path.resolve(recordPath);
-    const before = lstatSync(file);
-    if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > MAX_RECORD_BYTES) {
-      throw new Error('Promotion record must be a regular non-symlink JSON file under 128 KiB.');
-    }
-    const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+    const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
     try {
-      const after = fstatSync(descriptor);
-      if (!after.isFile() || after.size !== before.size || after.size > MAX_RECORD_BYTES) {
-        throw new Error('Promotion record changed or exceeded its size limit.');
+      const opened = fstatSync(descriptor);
+      const current = lstatSync(file);
+      if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+        || current.dev !== opened.dev || current.ino !== opened.ino
+        || opened.size <= 0 || opened.size > MAX_RECORD_BYTES) {
+        throw new Error('Promotion record must be a regular non-symlink JSON file under 128 KiB.');
       }
       recordBytes = readFileSync(descriptor);
+      const after = fstatSync(descriptor);
+      if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+        || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+        || after.ctimeMs !== opened.ctimeMs || recordBytes.length !== after.size) {
+        throw new Error('Promotion record changed or exceeded its size limit.');
+      }
     } finally {
       closeSync(descriptor);
     }
