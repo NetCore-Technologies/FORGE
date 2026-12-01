@@ -16,17 +16,23 @@ const MAX_REPORT_BYTES = 8 * 1024 * 1024;
 
 function readConfig(file) {
   const resolved = path.resolve(file);
-  const before = lstatSync(resolved);
-  if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > MAX_CONFIG_BYTES) {
-    throw new Error('Release health configuration must be a bounded regular file, not a symlink.');
-  }
-  const descriptor = openSync(resolved, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(resolved, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(resolved);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > MAX_CONFIG_BYTES) {
+      throw new Error('Release health configuration must be a bounded regular file, not a symlink.');
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_CONFIG_BYTES) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
       throw new Error('Release health configuration changed during inspection.');
     }
-    return JSON.parse(readFileSync(descriptor, 'utf8'));
+    return JSON.parse(bytes.toString('utf8'));
   } finally {
     closeSync(descriptor);
   }
