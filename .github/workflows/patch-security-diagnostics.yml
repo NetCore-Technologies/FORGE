@@ -1,0 +1,50 @@
+name: Patch branch security diagnostics
+
+on:
+  push:
+    branches: [patch/vulnerability]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Dependency audit (all severities)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Audit every reported vulnerability severity
+        run: npm audit --audit-level=low
+
+  codeql:
+    name: CodeQL offline SARIF inventory
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Initialize CodeQL for the scanned source languages
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript, actions
+          queries: security-extended
+      - name: Run CodeQL without uploading a competing analysis
+        id: analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          output: ../codeql-results
+          upload: never
+      - name: Print every finding with rule, severity, location and data flow
+        env:
+          SARIF_OUTPUT: ${{ steps.analyze.outputs.sarif-output }}
+        run: node scripts/codeql-report.mjs "$SARIF_OUTPUT"
