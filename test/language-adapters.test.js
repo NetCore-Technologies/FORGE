@@ -208,6 +208,130 @@ test('Python Mypy configuration symlinks are ignored', () => {
   }
 });
 
+test('Python Pyright configuration enables standard-profile project type checking', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-pyright-project"',
+      '',
+      '[tool.pyright]',
+      'typeCheckingMode = "strict"',
+      '',
+    ].join('\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:pyright']);
+    assert.equal(standard[1].command, 'pyright');
+    assert.deepEqual(standard[1].args, ['--project', f.root]);
+    assert.equal(standard[1].shell, false);
+    const quick = createLanguageVerificationChecks(f.root, {
+      profile: 'quick', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(quick.map((step) => step.name), ['python:syntax']);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pyright adapter supports pyrightconfig.json and Windows command shims', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyrightconfig.json'), JSON.stringify({
+      typeCheckingMode: 'strict', include: ['src'],
+    }));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:pyright']);
+    assert.equal(standard[1].command, 'pyright');
+    assert.deepEqual(standard[1].args, ['--project', f.root]);
+    const windows = createLanguageVerificationChecks(f.root, {
+      profile: 'standard', platform: 'win32', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(windows.map((step) => step.name), ['python:syntax', 'python:pyright']);
+    assert.equal(windows[1].command, 'pyright.cmd');
+    assert.equal(windows[1].shell, true);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pyright configuration ignores symlinked config files', () => {
+  const f = fixture();
+  try {
+    const target = path.join(f.root, 'outside.json');
+    writeFileSync(target, JSON.stringify({ typeCheckingMode: 'strict' }));
+    symlinkSync(target, path.join(f.root, 'pyrightconfig.json'));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    }), []);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pylint configuration enables standard-profile lint checks', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-pylint-project"',
+      '',
+      '[tool.pylint.main]',
+      'jobs = 1',
+      '',
+    ].join('\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:pylint']);
+    assert.equal(standard[1].command, process.execPath);
+    assert.deepEqual(standard[1].args, ['-m', 'pylint', '.']);
+    const quick = createLanguageVerificationChecks(f.root, {
+      profile: 'quick',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(quick.map((step) => step.name), ['python:syntax']);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pylint adapter recognises standalone and setup.cfg configurations', () => {
+  const standalone = fixture(), setup = fixture();
+  try {
+    writeFileSync(path.join(standalone.root, '.pylintrc'), '[MAIN]\njobs=1\n');
+    const standaloneChecks = createLanguageVerificationChecks(standalone.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standaloneChecks.map((step) => step.name), ['python:syntax', 'python:pylint']);
+
+    writeFileSync(path.join(setup.root, 'setup.cfg'), [
+      '[metadata]',
+      'name = forge-pylint-setup',
+      '',
+      '[pylint.messages_control]',
+      'disable = missing-docstring',
+      '',
+    ].join('\n'));
+    const setupChecks = createLanguageVerificationChecks(setup.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(setupChecks.map((step) => step.name), ['python:syntax', 'python:pylint']);
+  } finally {
+    standalone.cleanup();
+    setup.cleanup();
+  }
+});
+
+test('Python Pylint configuration ignores symlinked config files', () => {
+  const f = fixture();
+  try {
+    const target = path.join(f.root, 'outside.pylintrc');
+    writeFileSync(target, '[MAIN]\njobs=1\n');
+    symlinkSync(target, path.join(f.root, '.pylintrc'));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    }), []);
+  } finally { f.cleanup(); }
+});
+
 test('Python backend detects unittest.TestCase suites separately from pytest tests', () => {
   const f = fixture();
   try {

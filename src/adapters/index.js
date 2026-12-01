@@ -8,8 +8,8 @@ const ADAPTERS = Object.freeze([
   Object.freeze({
     id: 'python',
     name: 'Python',
-    manifests: Object.freeze(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml']),
-    checks: Object.freeze(['syntax', 'tests', 'unittest', 'ruff', 'mypy']),
+    manifests: Object.freeze(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml', 'mypy.ini', '.mypy.ini', 'pyrightconfig.json', '.pylintrc', 'pylintrc']),
+    checks: Object.freeze(['syntax', 'tests', 'unittest', 'ruff', 'mypy', 'pyright', 'pylint']),
     createChecks: createPythonChecks,
   }),
   Object.freeze({
