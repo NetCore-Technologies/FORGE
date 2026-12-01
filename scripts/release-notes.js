@@ -1,10 +1,11 @@
 import {
-  constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
+  constants, closeSync, fstatSync, lstatSync, mkdirSync,
   readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openNoFollowSync } from '../src/safe-fs.js';
 
 const ALLOWED_TYPES = new Set(['Added', 'Changed', 'Fixed', 'Security', 'Removed', 'Deprecated', 'Breaking']);
 const SAFE_FILENAME = /^[a-z0-9][a-z0-9-]{0,79}\.md$/;
@@ -161,17 +162,24 @@ export function insertReleaseNotes(changelog, version, notes) {
 function readFragment(directory, filename) {
   if (!SAFE_FILENAME.test(filename)) throw new Error('Unsafe release fragment filename: ' + filename);
   const file = path.join(directory, filename);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size > MAX_FRAGMENT_BYTES) {
-    throw new Error('Release fragment must be a regular non-symlink file under 32 KiB: ' + filename);
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Release fragment', flags: constants.O_RDONLY });
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size > MAX_FRAGMENT_BYTES) {
+      throw new Error('Release fragment must be a regular non-symlink file under 32 KiB: ' + filename);
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size > MAX_FRAGMENT_BYTES || after.size !== before.size) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size
+      || after.size > MAX_FRAGMENT_BYTES) {
       throw new Error('Release fragment changed during validation: ' + filename);
     }
-    return readFileSync(descriptor, 'utf8');
+    return bytes.toString('utf8');
   } finally {
     closeSync(descriptor);
   }
@@ -284,16 +292,23 @@ function run() {
     fragments: loaded.fragments,
   });
   const changelogPath = path.join(root, 'docs', 'CHANGELOG.md');
-  const changelogInfo = lstatSync(changelogPath);
-  if (changelogInfo.isSymbolicLink() || !changelogInfo.isFile()) {
-    throw new Error('docs/CHANGELOG.md must be a regular non-symlink file.');
-  }
-  const changelogDescriptor = openSync(changelogPath, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const changelogDescriptor = openNoFollowSync(changelogPath, { label: 'Changelog', flags: constants.O_RDONLY });
   let current;
   try {
     const opened = fstatSync(changelogDescriptor);
-    if (!opened.isFile() || opened.size > 2 * 1024 * 1024) throw new Error('docs/CHANGELOG.md is not a bounded regular file.');
-    current = readFileSync(changelogDescriptor, 'utf8');
+    const currentPath = lstatSync(changelogPath);
+    if (!opened.isFile() || currentPath.isSymbolicLink() || !currentPath.isFile()
+      || currentPath.dev !== opened.dev || currentPath.ino !== opened.ino
+      || opened.size > 2 * 1024 * 1024) {
+      throw new Error('docs/CHANGELOG.md is not a bounded regular file.');
+    }
+    const bytes = readFileSync(changelogDescriptor);
+    const after = fstatSync(changelogDescriptor);
+    if (after.dev !== opened.dev || after.ino !== opened.ino || after.size !== opened.size
+      || after.mtimeMs !== opened.mtimeMs || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
+      throw new Error('docs/CHANGELOG.md changed while being read.');
+    }
+    current = bytes.toString('utf8');
   } finally {
     closeSync(changelogDescriptor);
   }

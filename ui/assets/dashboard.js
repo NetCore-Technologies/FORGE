@@ -765,8 +765,6 @@
     const readyCount = Number.isSafeInteger(overview?.readiness?.pass)
       ? overview.readiness.pass : readinessChecks.filter((item) => item.status === 'ready').length;
     const readiness = Math.round((readyCount / Math.max(1, total)) * 100);
-    const latestTrace = traceItems[0] || null;
-    const failed = latest?.failed || latest?.errors || 0;
     const recommendationHtml = recommendationItems.map((item) =>
       '<article class="recommendation-item"><div class="recommendation-heading"><span class="recommendation-priority ' + escapeHtml(item.priority) + '">' + escapeHtml(item.priority.toUpperCase()) + '</span><strong>' + escapeHtml(item.title) + '</strong></div><p>' + escapeHtml(item.reason) + '</p><a class="text-link" href="' + escapeHtml(item.route) + '" data-route="' + escapeHtml(item.route) + '">' + escapeHtml(item.actionLabel) + ' ↗</a></article>'
     ).join('') || emptyState('No recommendations', 'FORGE has no further next-step suggestions from the current local signals.');
@@ -888,7 +886,7 @@
           '<div class="readiness-row"><span class="readiness-mark warning">↳</span><div><strong>' + escapeHtml(hook.name) + '</strong><small>' + escapeHtml([hook.command, ...hook.args].join(' ')) + '</small></div><span>' + badge('pending', hook.name.includes(':preVerification:') ? 'PRE' : 'POST') + '</span></div>'
         ).join('') + '</div>')
         : panel('Verification lifecycle hooks', 'PACKAGE SCRIPTS', '<p class="panel-copy">No pre-verification or post-verification hooks are configured in this workspace.</p>'))
-      + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
+      + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null) + '</div>')
       + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>PARALLEL WORKERS</small><strong>' + (params.concurrency || 1) + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
   }
 
@@ -1406,7 +1404,7 @@
   }
 
   async function savePolicyRule(effect, operation, pattern) {
-    const result = await api('/api/policy/rules', {
+    await api('/api/policy/rules', {
       method: 'POST',
       body: { effect, operation, pattern },
     });
@@ -2103,7 +2101,7 @@
     const button = $('button[type="submit"]', form);
     button.disabled = true;
     try {
-      const result = await api('/api/credentials', {
+      await api('/api/credentials', {
         method: 'POST',
         body: {
           currentPassword: state.vaultPassword,
@@ -2285,16 +2283,6 @@
       await api('/api/auth/password', { method: 'POST', body: Object.fromEntries(data.entries()) });
       showAuth(false, 'Password updated. Sign in again with your new password.');
     } catch (error) { notify(error.message, 'error'); }
-  }
-
-  function renderRunLinks(run) {
-    if (!run) return emptyState('No run selected', 'Start a verification or a project script.');
-    return '<div class="run-mini">' + badge(run.status) + '<strong>' + escapeHtml(run.profile) + '</strong><small>' + escapeHtml(run.id) + '</small></div>';
-  }
-
-  function renderSettingsQuick() {
-    const settings = state.settings || {};
-    return '<div class="settings-pill">' + escapeHtml(settings.theme || 'auto') + ' theme · ' + escapeHtml(settings.sessionTimeoutMinutes || 60) + ' min idle</div>';
   }
 
   async function refreshPage() {

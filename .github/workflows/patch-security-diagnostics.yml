@@ -1,0 +1,57 @@
+name: Patch branch security diagnostics
+
+on:
+  push:
+    branches: [patch/vulnerability]
+
+concurrency:
+  group: patch-security-diagnostics-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Dependency audit (all severities)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Run the complete Node.js regression suite
+        run: npm test
+      - name: Run repository source and policy lint
+        run: npm run lint
+      - name: Audit every reported vulnerability severity
+        run: npm audit --audit-level=low
+
+  codeql:
+    name: CodeQL offline SARIF inventory
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Initialize CodeQL for the scanned source languages
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: javascript, actions, python
+          queries: security-and-quality
+      - name: Run CodeQL without uploading a competing analysis
+        id: analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          output: ../codeql-results
+          upload: never
+      - name: Print every finding with rule, severity, location and data flow
+        run: node scripts/codeql-report.mjs

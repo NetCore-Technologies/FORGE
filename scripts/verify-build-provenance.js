@@ -1,7 +1,8 @@
-import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from 'node:fs';
+import { constants, closeSync, fstatSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { spawnSync } from 'node:child_process';
 
 const MAX_ARCHIVE_BYTES = 250 * 1024 * 1024;
@@ -17,16 +18,22 @@ const SLSA_PREDICATE = 'https://slsa.dev/provenance/v1';
 function validateArtifact(directory, name, maximumBytes) {
   if (!SAFE_NAME.test(name) || name === '.' || name === '..') throw new Error('Unsafe provenance subject filename: ' + name);
   const file = path.join(directory, name);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile()) throw new Error('Provenance subject must be a regular non-symlink file: ' + name);
-  if (before.size <= 0 || before.size > maximumBytes) throw new Error('Provenance subject has an invalid size: ' + name);
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Provenance subject', flags: constants.O_RDONLY });
   try {
-    const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > maximumBytes) {
-      throw new Error('Provenance subject changed during validation: ' + name);
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > maximumBytes) {
+      throw new Error('Provenance subject must be a regular non-symlink file within its size limit: ' + name);
     }
     const bytes = readFileSync(descriptor);
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
+      throw new Error('Provenance subject changed during validation: ' + name);
+    }
     return createHash('sha256').update(bytes).digest('hex');
   } finally {
     closeSync(descriptor);

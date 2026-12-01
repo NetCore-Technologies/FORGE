@@ -46,17 +46,24 @@ function parsePackOutput(output) {
 function readArchive(directory, name) {
   if (!ARCHIVE_NAME.test(name)) throw new Error('npm pack returned an unsafe archive filename: ' + name);
   const file = path.join(directory, name);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > MAX_ARCHIVE_BYTES) {
-    throw new Error('Reproducibility archive must be a regular file below the 250 MiB limit: ' + name);
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > MAX_ARCHIVE_BYTES) {
+      throw new Error('Reproducibility archive must be a regular file below the 250 MiB limit: ' + name);
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_ARCHIVE_BYTES) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size
+      || after.size > MAX_ARCHIVE_BYTES) {
       throw new Error('Package archive changed during reproducibility validation: ' + name);
     }
-    return readFileSync(descriptor);
+    return bytes;
   } finally {
     closeSync(descriptor);
   }

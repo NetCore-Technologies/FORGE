@@ -11,7 +11,6 @@ on:
         type: string
 permissions:
   contents: read
-  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -26,19 +25,19 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
-      FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
+      FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
+      FORGE_WORKFLOW_RUN_HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
       FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
       FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
-      FORGE_APT_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_APT_SIGNING_PRIVATE_KEY }}
-      FORGE_APT_SIGNING_PASSPHRASE: ${{ secrets.FORGE_APT_SIGNING_PASSPHRASE }}
       FORGE_APT_SIGNING_KEY_ID: ${{ vars.FORGE_APT_SIGNING_KEY_ID }}
       FORGE_APT_KEY_FINGERPRINT: ${{ vars.FORGE_APT_KEY_FINGERPRINT }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      # This privileged workflow only checks out trusted default-branch code.
+      # The signed release tag is parsed as data; no scripts from it are executed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_tag }}
           fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -48,25 +47,20 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
-          if [[ -z "$FORGE_RELEASE_TAG" ]]; then
-            mapfile -t release_tags < <(git tag --points-at HEAD --list 'v*')
-            if (( ${#release_tags[@]} != 1 )); then
-              echo "::error::Could not identify exactly one version tag for the release commit." >&2
-              exit 1
-            fi
-            FORGE_RELEASE_TAG="${release_tags[0]}"
-            printf 'FORGE_RELEASE_TAG=%s\n' "$FORGE_RELEASE_TAG" >> "$GITHUB_ENV"
-          fi
           [[ "$FORGE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || {
             echo "::error::APT deployment requires an exact semantic-version release tag." >&2
             exit 1
           }
           test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY"
           test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT"
+          if [[ -n "$FORGE_WORKFLOW_RUN_HEAD_SHA" ]]; then
+            [[ "$FORGE_WORKFLOW_RUN_HEAD_SHA" =~ ^[a-f0-9]{40,64}$ ]] || { echo "::error::Invalid upstream release workflow commit." >&2; exit 1; }
+            release_commit="$(git rev-parse --verify "refs/tags/$FORGE_RELEASE_TAG^{commit}")"
+            test "$release_commit" = "$FORGE_WORKFLOW_RUN_HEAD_SHA"
+          fi
           export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
-          test "$(git rev-parse --verify "refs/tags/$FORGE_RELEASE_TAG^{commit}")" = "$(git rev-parse --verify HEAD)"
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Install Debian repository tooling
         run: |
@@ -110,6 +104,9 @@ jobs:
           test "$(dpkg-deb -f "$deb" Architecture)" = "all"
           dpkg-deb -f "$deb" Depends | grep -F 'nodejs (>= 22.14.0)'
       - name: Build and sign the public APT repository
+        env:
+          FORGE_APT_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_APT_SIGNING_PRIVATE_KEY }}
+          FORGE_APT_SIGNING_PASSPHRASE: ${{ secrets.FORGE_APT_SIGNING_PASSPHRASE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -204,7 +201,7 @@ jobs:
           exit 1
       - name: Deploy the website and signed APT repository
         id: deployment
-        uses: actions/deploy-pages@v5.0.1
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: github-pages
       - name: Record public repository key pins

@@ -5,6 +5,8 @@ import {
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import { resolveTrustedSystemTool } from '../system-tools.js';
 import { createVerificationPlan } from '../verify.js';
 import { discoverVerificationHooks } from '../hooks.js';
 import { validateApprovalReceipt } from '../approval.js';
@@ -322,7 +324,7 @@ export async function runExecutionEngine({
   let evidenceWarning = null;
   let results = [];
   let error = null;
-  let status = 'error';
+  let status;
   let evaluation;
   const emit = (type, data = {}) => {
     sequence += 1;
@@ -728,15 +730,29 @@ export function createDeploymentPlan(projectRoot) {
     try { latestEvaluation = readExecutionTrace(root, traces[0].traceId).evaluation; } catch { /* Keep the preflight blocked. */ }
   }
   let gitState = { available: false, clean: false, detail: 'Git worktree could not be inspected.' };
-  const git = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], {
-    cwd: root, encoding: 'utf8', stdio: 'pipe', timeout: 5000, windowsHide: true,
-  });
-  if (!git.error && git.status === 0) {
-    gitState = {
-      available: true,
-      clean: (git.stdout || '').trim().length === 0,
-      detail: (git.stdout || '').trim().length === 0 ? 'No tracked changes' : 'Tracked changes must be reviewed and committed',
-    };
+  try {
+    const git = spawnSync(resolveTrustedSystemTool('git'), ['status', '--porcelain', '--untracked-files=all'], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      timeout: 5000,
+      windowsHide: true,
+      shell: false,
+      env: {
+        PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+        HOME: os.homedir(),
+        LANG: 'C.UTF-8',
+      },
+    });
+    if (!git.error && git.status === 0) {
+      gitState = {
+        available: true,
+        clean: (git.stdout || '').trim().length === 0,
+        detail: (git.stdout || '').trim().length === 0 ? 'No tracked changes' : 'Tracked changes must be reviewed and committed',
+      };
+    }
+  } catch {
+    // Keep the clean-worktree gate blocked when a trusted Git executable is unavailable.
   }
   const releaseWorkflow = readProjectText(root, '.github/workflows/release-assets.yml');
   const containerWorkflow = readProjectText(root, '.github/workflows/container-publish.yml');

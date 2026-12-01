@@ -271,3 +271,47 @@ test('candidate verification records remain separate from immutable artifact has
     f.cleanup();
   }
 });
+
+
+test('candidate build ignores hostile npm, command lookup and Node preload environment variables', async () => {
+  const f = fixture();
+  const originalEnvironment = new Map(
+    ['npm_execpath', 'ComSpec', 'PATH', 'NODE_OPTIONS', 'FORGE_ATTACK_MARKER']
+      .map((name) => [name, process.env[name]]),
+  );
+  const attackRoot = mkdtempSync(path.join(os.tmpdir(), 'forge-hostile-environment-'));
+  const attackDirectory = path.join(attackRoot, 'bin');
+  mkdirSync(attackDirectory);
+  const marker = path.join(attackRoot, 'environment-was-executed');
+  const hostileNpm = path.join(attackRoot, 'attacker-npm-cli.cjs');
+  const hostilePreload = path.join(attackRoot, 'attacker-preload.cjs');
+  writeFileSync(hostileNpm,
+    "require('node:fs').writeFileSync(process.env.FORGE_ATTACK_MARKER, 'npm_execpath');\\n");
+  writeFileSync(hostilePreload,
+    "require('node:fs').writeFileSync(process.env.FORGE_ATTACK_MARKER, 'NODE_OPTIONS');\\n");
+
+  try {
+    await passQualityGate(f.root);
+    process.env.npm_execpath = hostileNpm;
+    process.env.ComSpec = hostileNpm;
+    process.env.PATH = attackDirectory;
+    process.env.NODE_OPTIONS = '--require=' + hostilePreload;
+    process.env.FORGE_ATTACK_MARKER = marker;
+
+    const result = await buildReleaseCandidate(f.root, {
+      confirmed: true,
+      includeDebian: false,
+    });
+
+    assert.equal(result.package.version, '1.2.3');
+    assert.equal(result.artifacts[0].format, 'npm-tarball');
+    assert.throws(() => readFileSync(marker, 'utf8'), { code: 'ENOENT' });
+  } finally {
+    for (const [name, value] of originalEnvironment) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(attackRoot, { recursive: true, force: true });
+    f.cleanup();
+  }
+});

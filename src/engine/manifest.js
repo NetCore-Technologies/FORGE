@@ -3,10 +3,10 @@ import {
   closeSync,
   fstatSync,
   lstatSync,
-  openSync,
   readFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../safe-fs.js';
 
 const MANIFEST_PATH = '.forge/verification-manifest.json';
 const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -31,30 +31,34 @@ function readManifest(projectRoot) {
     throw new Error('.forge must be a real directory; symbolic links and non-directory paths are not allowed.');
   }
   const file = path.join(projectRoot, MANIFEST_PATH);
-  let before;
+  let descriptor;
   try {
-    before = lstatSync(file);
+    descriptor = openNoFollowSync(file, {
+      label: MANIFEST_PATH,
+      flags: constants.O_RDONLY,
+      symlinkMessage: MANIFEST_PATH + ' must be a regular file, not a symbolic link.',
+    });
   } catch (cause) {
     if (cause?.code === 'ENOENT') return null;
     throw cause;
   }
-  if (before.isSymbolicLink() || !before.isFile()) {
-    throw new Error(MANIFEST_PATH + ' must be a regular file, not a symbolic link.');
-  }
-  if (before.size < 1 || before.size > MAX_MANIFEST_BYTES) {
-    throw new Error(MANIFEST_PATH + ' is empty or exceeds the 256 KiB limit.');
-  }
-  const descriptor = openSync(
-    file,
-    constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0),
-  );
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size < 1 || opened.size > MAX_MANIFEST_BYTES) {
+      throw new Error(MANIFEST_PATH + ' must be a bounded regular non-symlink file.');
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_MANIFEST_BYTES) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
       throw new Error(MANIFEST_PATH + ' changed during inspection or exceeded its size limit.');
     }
     try {
-      return JSON.parse(readFileSync(descriptor, 'utf8'));
+      return JSON.parse(bytes.toString('utf8'));
     } catch (cause) {
       throw new Error(MANIFEST_PATH + ' is not valid JSON (' + cause.message + ').');
     }

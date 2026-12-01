@@ -130,13 +130,13 @@ test('release asset provenance requires a verified archive before attestation an
   assert.ok(releaseAssets.includes('id-token: write'));
   assert.ok(releaseAssets.includes('attestations: write'));
   assert.ok(releaseAssets.indexOf('run: node scripts/verify-release-artifacts.js dist')
-    < releaseAssets.indexOf('uses: actions/attest-build-provenance@v3'));
-  assert.ok(releaseAssets.indexOf('uses: actions/attest-build-provenance@v3')
-    < releaseAssets.indexOf('uses: softprops/action-gh-release@v3.0.4'));
+    < releaseAssets.indexOf('uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a'));
+  assert.ok(releaseAssets.indexOf('uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a')
+    < releaseAssets.indexOf('uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3'));
   assert.ok(releaseAssets.indexOf('npm run sign:artifacts -- dist')
     > releaseAssets.indexOf('run: node scripts/verify-release-artifacts.js dist'));
   assert.ok(releaseAssets.indexOf('FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist')
-    < releaseAssets.indexOf('uses: actions/attest-build-provenance@v3'));
+    < releaseAssets.indexOf('uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a'));
 });
 
 test('tag-based publishing workflows are disabled unless the explicit release switch is true', () => {

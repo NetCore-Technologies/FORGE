@@ -1,7 +1,6 @@
 import {
   constants,
   lstatSync,
-  openSync,
   closeSync,
   fstatSync,
   readFileSync,
@@ -10,6 +9,7 @@ import {
   unlinkSync,
 } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
@@ -30,21 +30,23 @@ const INSTALLERS = Object.freeze([
 ]);
 
 function readInstaller(file) {
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size > MAX_INSTALLER_BYTES) {
-    throw new Error('Release installer must be a regular non-symlink file under 256 KiB.');
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Release installer', flags: constants.O_RDONLY });
   try {
-    const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_INSTALLER_BYTES) {
-      throw new Error('Release installer changed while being read.');
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size > MAX_INSTALLER_BYTES) {
+      throw new Error('Release installer must be a regular non-symlink file under 256 KiB.');
     }
     const content = readFileSync(descriptor, 'utf8');
-    if (Buffer.byteLength(content, 'utf8') !== after.size) {
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || Buffer.byteLength(content, 'utf8') !== after.size) {
       throw new Error('Release installer changed while being read.');
     }
-    return { content, mode: before.mode & 0o777 };
+    return { content, mode: opened.mode & 0o777 };
   } finally {
     closeSync(descriptor);
   }

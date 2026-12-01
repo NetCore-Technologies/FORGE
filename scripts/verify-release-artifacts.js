@@ -19,15 +19,25 @@ function normalizeFingerprint(value) {
 function readBoundedRegularFile(directory, name, maximumBytes) {
   if (!SAFE_NAME.test(name) || name === '.' || name === '..') throw new Error('Unsafe artifact filename: ' + name);
   const file = path.join(directory, name);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile()) throw new Error('Artifact must be a regular non-symlink file: ' + name);
-  if (before.size > maximumBytes) throw new Error('Artifact exceeds the size limit: ' + name);
   const noFollow = constants.O_NOFOLLOW || 0;
-  const descriptor = openSync(file, constants.O_RDONLY | noFollow);
+  const descriptor = openSync(file, constants.O_RDONLY | noFollow | (constants.O_NONBLOCK || 0));
   try {
-    const stat = fstatSync(descriptor);
-    if (!stat.isFile() || stat.size > maximumBytes) throw new Error('Artifact changed or exceeded the size limit: ' + name);
-    return readFileSync(descriptor);
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size > maximumBytes) {
+      throw new Error('Artifact must be a regular non-symlink file within the size limit: ' + name);
+    }
+    const bytes = readFileSync(descriptor);
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size
+      || after.size > maximumBytes) {
+      throw new Error('Artifact changed or exceeded the size limit: ' + name);
+    }
+    return bytes;
   } finally {
     closeSync(descriptor);
   }

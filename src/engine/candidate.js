@@ -4,7 +4,6 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -15,6 +14,8 @@ import {
 import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
+import { readRegularFile } from '../safe-fs.js';
+import { resolveTrustedSystemTool } from '../system-tools.js';
 import { spawn } from 'node:child_process';
 import { appendEvidence } from '../evidence.js';
 import { createDeploymentPlan } from './index.js';
@@ -32,11 +33,62 @@ function sha256File(file) {
   });
 }
 
+function releaseCommandEnvironment() {
+  const temporaryDirectory = os.tmpdir();
+  if (process.platform === 'win32') {
+    const windowsDirectory = 'C:\\Windows';
+    const nodeDirectory = path.dirname(realpathSync(process.execPath));
+    return {
+      PATH: [
+        nodeDirectory,
+        path.join(windowsDirectory, 'System32'),
+        windowsDirectory,
+        path.join(windowsDirectory, 'System32', 'Wbem'),
+        'C:\\Program Files\\Git\\cmd',
+        'C:\\Program Files\\Git\\bin',
+      ].join(path.delimiter),
+      SystemRoot: windowsDirectory,
+      WINDIR: windowsDirectory,
+      TEMP: temporaryDirectory,
+      TMP: temporaryDirectory,
+      USERPROFILE: os.homedir(),
+    };
+  }
+  return {
+    PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    HOME: os.homedir(),
+    TMPDIR: temporaryDirectory,
+    TMP: temporaryDirectory,
+    TEMP: temporaryDirectory,
+    LANG: 'C.UTF-8',
+  };
+}
+
+
+function resolveNpmCli() {
+  const nodeDirectory = path.dirname(realpathSync(process.execPath));
+  const candidates = [
+    path.join(nodeDirectory, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.resolve(nodeDirectory, '..', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.resolve(nodeDirectory, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.resolve(nodeDirectory, '..', 'share', 'nodejs', 'npm', 'bin', 'npm-cli.js'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const info = lstatSync(candidate);
+      if (info.isFile() && !info.isSymbolicLink()) return candidate;
+    } catch (cause) {
+      if (cause?.code !== 'ENOENT' && cause?.code !== 'ENOTDIR') throw cause;
+    }
+  }
+  throw new Error('The trusted npm CLI bundled with this Node.js installation could not be located.');
+}
+
 function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: options.env || process.env,
+      env: releaseCommandEnvironment(),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       shell: false,
@@ -113,9 +165,15 @@ function ensureSafeOutputDirectory(projectRoot, relativePath) {
 }
 
 function requireGit(root, args) {
-  const command = process.platform === 'win32' ? 'git.exe' : 'git';
+  const command = resolveTrustedSystemTool('git');
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    const child = spawn(command, args, {
+      cwd: root,
+      env: releaseCommandEnvironment(),
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+      shell: false,
+    });
     let output = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => { output += chunk; });
@@ -128,16 +186,11 @@ function requireGit(root, args) {
 }
 
 function npmInvocation(args, cwd) {
-  const npmCli = process.env.npm_execpath;
-  if (npmCli && path.isAbsolute(npmCli)) {
-    return { command: process.execPath, args: [npmCli, ...args], cwd };
-  }
-  if (process.platform === 'win32') {
-    const quote = (value) => '"' + String(value).replace(/"/g, '""') + '"';
-    const commandLine = 'npm.cmd ' + args.map(quote).join(' ');
-    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', commandLine], cwd };
-  }
-  return { command: 'npm', args, cwd };
+  return {
+    command: realpathSync(process.execPath),
+    args: [resolveNpmCli(), ...args],
+    cwd,
+  };
 }
 
 export function createReleaseCandidatePlan(projectRoot) {
@@ -161,11 +214,12 @@ export function createReleaseCandidatePlan(projectRoot) {
 }
 
 function readBoundedJson(file, maxBytes = 16 * 1024 * 1024) {
-  const info = lstatSync(file);
-  if (info.isSymbolicLink() || !info.isFile() || info.size > maxBytes) {
-    throw new Error('Release metadata must be a bounded regular file.');
-  }
-  return JSON.parse(readFileSync(file, 'utf8'));
+  return JSON.parse(readRegularFile(file, {
+    label: 'Release metadata',
+    minBytes: 1,
+    maxBytes,
+    encoding: 'utf8',
+  }));
 }
 
 function npmPackageUrl(name, version) {
@@ -319,9 +373,12 @@ function readCandidateVerificationHistory(directory, candidateId) {
   for (const name of names) {
     try {
       const file = path.join(directory, name);
-      const info = lstatSync(file);
-      if (info.isSymbolicLink() || !info.isFile() || info.size < 1 || info.size > 128 * 1024) continue;
-      const record = JSON.parse(readFileSync(file, 'utf8'));
+      const record = JSON.parse(readRegularFile(file, {
+        label: 'Candidate verification record',
+        minBytes: 1,
+        maxBytes: 128 * 1024,
+        encoding: 'utf8',
+      }));
       if (record.schemaVersion !== 1 || record.candidateId !== candidateId
         || typeof record.checkedAt !== 'string' || Number.isNaN(Date.parse(record.checkedAt))
         || typeof record.valid !== 'boolean' || record.signed !== false
@@ -405,9 +462,12 @@ export function listReleaseCandidates(projectRoot, limit = 10) {
     const directory = path.join(candidates, entry.name);
     const manifestPath = path.join(directory, 'candidate.json');
     try {
-      const info = lstatSync(manifestPath);
-      if (info.isSymbolicLink() || !info.isFile() || info.size > 256 * 1024) continue;
-      const candidate = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      const candidate = JSON.parse(readRegularFile(manifestPath, {
+        label: 'Candidate manifest',
+        minBytes: 1,
+        maxBytes: 256 * 1024,
+        encoding: 'utf8',
+      }));
       if (candidate.schemaVersion !== 1 || candidate.mode !== 'local-candidate'
         || candidate.publishPerformed !== false || candidate.signed !== false
         || typeof candidate.candidateId !== 'string' || !Array.isArray(candidate.artifacts)
@@ -586,11 +646,7 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
   const commit = await requireGit(root, ['rev-parse', '--verify', 'HEAD']);
   const branch = await requireGit(root, ['branch', '--show-current']);
   const packageFile = path.join(root, 'package.json');
-  const packageInfo = lstatSync(packageFile);
-  if (packageInfo.isSymbolicLink() || !packageInfo.isFile() || packageInfo.size > 256 * 1024) {
-    throw new Error('Release package manifest must be a bounded regular file.');
-  }
-  const manifest = JSON.parse(readFileSync(packageFile, 'utf8'));
+  const manifest = readBoundedJson(packageFile, 256 * 1024);
   const generatedAt = new Date().toISOString();
   const compactTimestamp = generatedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const candidateId = randomUUID();
@@ -640,11 +696,11 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
       const builder = path.join(root, 'scripts', 'build-deb.sh');
       const builderInfo = lstatSync(builder);
       if (builderInfo.isFile() && !builderInfo.isSymbolicLink()) {
-        await runCommand('bash', [builder, temporary], { cwd: root });
+        await runCommand(resolveTrustedSystemTool('bash'), [builder, temporary], { cwd: root });
         const debian = readdirSync(temporary).find((name) => name.endsWith('_all.deb'));
         if (!debian) throw new Error('Debian package builder finished without producing an all-architecture .deb.');
         const debianPath = path.join(temporary, debian);
-        const fields = await runCommand('dpkg-deb', ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
+        const fields = await runCommand(resolveTrustedSystemTool('dpkg-deb'), ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
         const metadata = fields.stdout.trim().split(/\r?\n/);
         if (metadata[0] !== 'forge' || metadata[1] !== manifest.version || metadata[2] !== 'all') {
           throw new Error('Debian package metadata does not match the FORGE release manifest.');
