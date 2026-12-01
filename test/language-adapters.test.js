@@ -267,6 +267,71 @@ test('Python Pyright configuration ignores symlinked config files', () => {
   } finally { f.cleanup(); }
 });
 
+test('Python Pylint configuration enables standard-profile lint checks', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-pylint-project"',
+      '',
+      '[tool.pylint.main]',
+      'jobs = 1',
+      '',
+    ].join('\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:pylint']);
+    assert.equal(standard[1].command, process.execPath);
+    assert.deepEqual(standard[1].args, ['-m', 'pylint', '.']);
+    const quick = createLanguageVerificationChecks(f.root, {
+      profile: 'quick',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(quick.map((step) => step.name), ['python:syntax']);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pylint adapter recognises standalone and setup.cfg configurations', () => {
+  const standalone = fixture(), setup = fixture();
+  try {
+    writeFileSync(path.join(standalone.root, '.pylintrc'), '[MAIN]\njobs=1\n');
+    const standaloneChecks = createLanguageVerificationChecks(standalone.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standaloneChecks.map((step) => step.name), ['python:syntax', 'python:pylint']);
+
+    writeFileSync(path.join(setup.root, 'setup.cfg'), [
+      '[metadata]',
+      'name = forge-pylint-setup',
+      '',
+      '[pylint.messages_control]',
+      'disable = missing-docstring',
+      '',
+    ].join('\n'));
+    const setupChecks = createLanguageVerificationChecks(setup.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(setupChecks.map((step) => step.name), ['python:syntax', 'python:pylint']);
+  } finally {
+    standalone.cleanup();
+    setup.cleanup();
+  }
+});
+
+test('Python Pylint configuration ignores symlinked config files', () => {
+  const f = fixture();
+  try {
+    const target = path.join(f.root, 'outside.pylintrc');
+    writeFileSync(target, '[MAIN]\njobs=1\n');
+    symlinkSync(target, path.join(f.root, '.pylintrc'));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    }), []);
+  } finally { f.cleanup(); }
+});
+
 test('Python backend detects unittest.TestCase suites separately from pytest tests', () => {
   const f = fixture();
   try {
