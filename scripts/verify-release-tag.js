@@ -345,7 +345,22 @@ export function verifyReleaseTag({
 }
 function run() {
   const tagName = process.argv[2] || '';
-  const manifest = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8'));
+  if (!/^v(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$/.test(tagName)) {
+    throw new Error('Release tag must be a valid v-prefixed semantic version.');
+  }
+  const taggedManifest = spawnSync('git', ['show', 'refs/tags/' + tagName + ':package.json'], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    stdio: 'pipe',
+    timeout: 15000,
+    maxBuffer: 1024 * 1024,
+    windowsHide: true,
+    shell: false,
+  });
+  if (taggedManifest.error || taggedManifest.status !== 0) {
+    throw new Error('The signed release tag does not contain a readable package.json manifest.');
+  }
+  const manifest = JSON.parse(taggedManifest.stdout);
   const report = verifyReleaseTag({
     tagName,
     packageVersion: manifest.version,
