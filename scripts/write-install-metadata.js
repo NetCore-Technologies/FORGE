@@ -29,7 +29,7 @@ export function writeInstallMetadata({ packageRoot, source = 'installer', ref, c
     if (descriptor !== undefined) closeSync(descriptor);
   }
   if (manifest.name !== PACKAGE_NAME) throw new Error('Metadata can only be written for the FORGE package.');
-  const channel = ref === 'main' || /^v\d+\.\d+\.\d+/.test(ref) ? 'stable'
+  const channel = source === 'apt' || ref === 'main' || /^v\d+\.\d+\.\d+/.test(ref) ? 'stable'
     : ref === 'latest/beta' ? 'beta'
       : ref === 'latest/nightly' ? 'nightly'
         : ref === 'latest/development' ? 'development' : 'custom';

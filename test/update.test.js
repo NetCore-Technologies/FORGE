@@ -56,7 +56,7 @@ test('stable update checks compare release versions, not release target labels',
     const status = await checkForUpdates({
       packageRoot: f.packageRoot,
       fetchImplementation: async (url) => {
-        assert.match(url, /releases\\/latest$/);
+        assert.match(url, /releases\/latest$/);
         return fakeResponse({ tag_name: 'v1.1.0', target_commitish: 'main' });
       },
     });
@@ -76,7 +76,7 @@ test('beta and development update checks follow their recorded branch commit', a
     const status = await checkForUpdates({
       packageRoot: f.packageRoot,
       fetchImplementation: async (url) => {
-        assert.match(url, /commits\\/latest%2Fbeta$/);
+        assert.match(url, /commits\/latest%2Fbeta$/);
         return fakeResponse({ sha: 'b'.repeat(40) });
       },
     });
@@ -91,7 +91,7 @@ test('npm-managed installs query the npm registry and retain package-manager upd
   const calls = [];
   const spawn = (command, args) => {
     calls.push({ command, args });
-    return { status: 0, stdout: '"1.2.0"\\n', stderr: '' };
+    return { status: 0, stdout: '"1.2.0"\n', stderr: '' };
   };
   try {
     const detected = detectInstallation({ packageRoot: f.packageRoot });
@@ -114,7 +114,7 @@ test('APT package updates use apt-cache candidates and the system package manage
     return {
       status: 0,
       stdout: args[0] === 'policy'
-        ? 'forge:\\n  Installed: 1.0.0\\n  Candidate: 1.1.0\\n'
+        ? 'forge:\n  Installed: 1.0.0\n  Candidate: 1.1.0\n'
         : '',
       stderr: '',
     };
@@ -136,12 +136,12 @@ test('source checkouts are updated only from a clean official FORGE remote', asy
   const spawn = (command, args) => {
     calls.push(args);
     if (args.includes('remote') && args.includes('get-url')) {
-      return { status: 0, stdout: 'https://github.com/NetCore-Technologies/FORGE.git\\n', stderr: '' };
+      return { status: 0, stdout: 'https://github.com/NetCore-Technologies/FORGE.git\n', stderr: '' };
     }
     if (args.includes('branch') && args.includes('--show-current')) {
-      return { status: 0, stdout: 'latest/development\\n', stderr: '' };
+      return { status: 0, stdout: 'latest/development\n', stderr: '' };
     }
-    if (args.includes('rev-parse')) return { status: 0, stdout: 'a'.repeat(40) + '\\n', stderr: '' };
+    if (args.includes('rev-parse')) return { status: 0, stdout: 'a'.repeat(40) + '\n', stderr: '' };
     if (args.includes('status')) return { status: 0, stdout: '', stderr: '' };
     return { status: 0, stdout: '', stderr: '' };
   };
