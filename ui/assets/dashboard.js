@@ -888,7 +888,7 @@
           '<div class="readiness-row"><span class="readiness-mark warning">↳</span><div><strong>' + escapeHtml(hook.name) + '</strong><small>' + escapeHtml([hook.command, ...hook.args].join(' ')) + '</small></div><span>' + badge('pending', hook.name.includes(':preVerification:') ? 'PRE' : 'POST') + '</span></div>'
         ).join('') + '</div>')
         : panel('Verification lifecycle hooks', 'PACKAGE SCRIPTS', '<p class="panel-copy">No pre-verification or post-verification hooks are configured in this workspace.</p>'))
-      + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null).replaceAll('pipeline-stage', 'pipeline-stage') + '</div>')
+      + '</div><div class="stack">' + panel('Execution lifecycle', 'ENGINE STAGES', '<div class="pipeline-vertical">' + stageItems(null) + '</div>')
       + panel('Execution policy', 'SAFE LOCAL PROCESS RUNNER', '<div class="info-table"><div><small>EXECUTION LOCATION</small><strong>Local machine</strong></div><div><small>DEFAULT TIMEOUT</small><strong>' + params.timeout + ' seconds</strong></div><div><small>RETRY BUDGET</small><strong>' + params.retries + '</strong></div><div><small>PARALLEL WORKERS</small><strong>' + (params.concurrency || 1) + '</strong></div><div><small>TRACE FORMAT</small><strong>Correlated JSONL</strong></div></div><p class="muted">Running a check executes its declared project command. Inspect scripts and dependencies before starting.</p>') + '</div></section>';
   }
 
