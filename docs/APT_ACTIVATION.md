@@ -73,7 +73,7 @@ After the Deploy website and signed APT repository workflow completes successful
 curl -fsSL https://netcore-technologies.github.io/FORGE/apt/key-info.json
 ~~~
 
-Proceed only when the returned metadata has status active, a release tag, a 64-character key SHA-256 and the expected full key fingerprint. The installer independently verifies the downloaded public key against both pins before it writes the APT source.
+Proceed only when the returned metadata has status active, a release tag, a 64-character key SHA-256 and the expected full key fingerprint. The installer independently verifies the downloaded binary keyring against both pins before it writes the APT source.
 
 ~~~bash
 sudo apt update

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1112">
+<meta name="description" content="Download verified FORGE releases, installers, Debian packages, checksums, signatures and provenance.">
+<meta property="og:title" content="Downloads · FORGE"><meta property="og:description" content="Official FORGE release assets and verified packages."><meta property="og:type" content="website">
+<meta property="og:image" content="https://netcore-technologies.github.io/FORGE/assets/social-card.svg"><meta name="twitter:card" content="summary_large_image">
+<title>Downloads · FORGE</title><link rel="canonical" href="https://netcore-technologies.github.io/FORGE/downloads.html">
+<link rel="icon" type="image/svg+xml" href="assets/forge-mark.svg"><link rel="stylesheet" href="styles.css"><script src="app.js" defer></script><script src="downloads.js" defer></script>
+</head>
+<body><a class="skip" href="#main">Skip to content</a><div class="ambient" aria-hidden="true"></div><canvas id="forge-canvas" aria-hidden="true"></canvas>
+<header class="header"><nav class="nav" aria-label="Primary navigation">
+<a class="brand" href="index.html" aria-label="FORGE home"><img src="assets/forge-mark.svg" alt=""><span>FORGE<small>DEVELOPER WORKBENCH</small></span></a>
+<div class="navlinks"><a href="index.html">Home</a><a href="platform.html">Platform</a><a href="cli.html">CLI</a><a href="install.html">Install</a><a href="downloads.html" aria-current="page">Downloads</a><a href="integrations.html">Integrations</a><a href="security.html">Security</a><a href="docs.html">Docs</a><a href="roadmap.html">Roadmap</a><a href="community.html">Community</a></div>
+<a class="nav-cta" href="https://github.com/NetCore-Technologies/FORGE/releases">GitHub releases ↗</a><button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false"><span></span><span></span><span></span></button>
+</nav></header>
+<main id="main">
+<section class="page-hero"><div class="eyebrow">FORGE / RELEASE DOWNLOADS</div><h1>Every release.<br><span class="gradient-text">Every verified asset.</span></h1>
+<p>Browse actual files attached to official FORGE GitHub releases. The catalogue never invents desktop packages, checksums or versions.</p>
+<div class="tag-row"><span class="tag live" id="downloads-version">LATEST RELEASE</span><span class="tag" id="downloads-date">CHECKING RELEASES</span><span class="tag">SHA-256 / SIGNATURES</span></div>
+<div class="hero-actions" style="margin-top:24px"><a class="button primary" href="https://github.com/NetCore-Technologies/FORGE/releases/latest">Open latest release ↗</a><a class="button secondary" href="install.html">Installation guide</a></div></section>
+<section class="section" id="release-assets"><div class="section-head"><div class="eyebrow">01 / RELEASE ASSETS</div><h2>Choose your package.<br><span class="gradient-text">Inspect what you install.</span></h2><p>Linux, macOS and Windows packages, source archives, Debian packages, checksums, signatures and provenance appear only when actually published.</p></div>
+<div class="download-toolbar"><label class="download-control">Platform<select id="downloads-filter" aria-label="Filter release assets"><option value="all">All assets</option><option value="Linux">Linux</option><option value="macOS">macOS</option><option value="Windows">Windows</option><option value="Portable">Portable / source</option><option value="Integrity">Integrity &amp; provenance</option><option value="Other">Other</option></select></label>
+<label class="download-control">Search files<input id="downloads-search" type="search" placeholder="Search filenames…" autocomplete="off"></label><button class="button secondary" id="downloads-refresh" type="button">Refresh releases</button></div>
+<p class="download-status" id="downloads-status" role="status" aria-live="polite">Loading official release assets…</p><div class="download-grid" id="downloads-assets" aria-live="polite"></div><p class="fine-print" id="downloads-count"></p></section>
+<section class="section" id="apt"><div class="section-head"><div class="eyebrow">02 / LINUX PACKAGE REPOSITORY</div><h2>Signed APT.<br><span class="gradient-text">Scoped trust.</span></h2><p>The public archive stays fail-closed until its key, package indexes and signed Release metadata are deployed through the protected workflow.</p></div>
+<div class="command-list"><article><code>RECOMMENDED / BOOTSTRAP</code><div><h3>Install the verified repository helper</h3><div class="terminal-window"><pre>curl -fsSLo forge-apt.sh https://github.com/NetCore-Technologies/FORGE/releases/latest/download/forge-apt.sh
+less forge-apt.sh
+bash forge-apt.sh</pre></div></div></article>
+<article><code>MANUAL / BINARY KEYRING</code><div><h3>Use the scoped signed-by key</h3><p>Run only after <a href="apt/key-info.json">APT metadata</a> reports an active archive and its fingerprint has been checked independently.</p><div class="terminal-window"><pre>curl -fsSLo /tmp/forge-archive-keyring.gpg https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.gpg
+gpg --show-keys --with-fingerprint /tmp/forge-archive-keyring.gpg
+sudo install -Dm0644 /tmp/forge-archive-keyring.gpg /usr/share/keyrings/forge-archive-keyring.gpg
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/forge-archive-keyring.gpg] https://netcore-technologies.github.io/FORGE/apt stable main' | sudo tee /etc/apt/sources.list.d/forge.list
+sudo apt update
+sudo apt install forge</pre></div></div></article></div>
+<p class="fine-print">The Debian package requires Node.js 22.14.0 or later. Repository activation remains protected by release signing and publishing checks.</p></section>
+<section class="band compact"><div><div class="eyebrow">03 / VERIFY BEFORE INSTALL</div><h2>Trust the bytes.<br><span class="gradient-text">Then run FORGE.</span></h2><p>Verify detached OpenPGP signatures and signed checksum manifests against the independently published release-signing fingerprint.</p></div><div class="terminal-window"><pre>gpg --import forge-release-signing-public-key.asc
+gpg --fingerprint
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --check SHA256SUMS
+gpg --verify SHA256SUMS-extra.asc SHA256SUMS-extra
+sha256sum --check SHA256SUMS-extra</pre></div></section>
+</main><footer class="footer"><span>FORGE · NetCore Technologies</span><a href="https://github.com/NetCore-Technologies/FORGE">Source code ↗</a></footer></body></html>

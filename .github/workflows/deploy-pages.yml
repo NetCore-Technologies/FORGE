@@ -25,6 +25,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     env:
+      FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || '' }}
+      FORGE_RELEASE_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+      FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+      FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
       FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
       FORGE_WORKFLOW_RUN_HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
       FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
@@ -36,6 +40,7 @@ jobs:
       # The signed release tag is parsed as data; no scripts from it are executed.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -47,8 +52,31 @@ jobs:
           set -euo pipefail
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
+          if [[ -n "$FORGE_RELEASE_SOURCE_SHA" ]]; then
+            [[ "$FORGE_RELEASE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]] || {
+              echo "::error::The completed release workflow supplied an invalid source commit." >&2
+              exit 1
+            }
+            source_commit="$(git rev-parse --verify "${FORGE_RELEASE_SOURCE_SHA}^{commit}")"
+            mapfile -t release_tags < <(git tag --points-at "$source_commit" --list 'v*')
+            if (( ${#release_tags[@]} != 1 )); then
+              echo "::error::The release source commit must have exactly one version tag." >&2
+              exit 1
+            fi
+            FORGE_RELEASE_TAG="${release_tags[0]}"
+            printf 'FORGE_RELEASE_TAG=%s\n' "$FORGE_RELEASE_TAG" >> "$GITHUB_ENV"
+          fi
           [[ "$FORGE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || {
             echo "::error::APT deployment requires an exact semantic-version release tag." >&2
+            exit 1
+          }
+          release_commit="$(git rev-parse --verify "refs/tags/$FORGE_RELEASE_TAG^{commit}")"
+          if [[ -n "$FORGE_RELEASE_SOURCE_SHA" && "$release_commit" != "$FORGE_RELEASE_SOURCE_SHA" ]]; then
+            echo "::error::The published version tag does not identify the completed release workflow commit." >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$release_commit" refs/remotes/origin/main || {
+            echo "::error::The release commit is not an ancestor of trusted main." >&2
             exit 1
           }
           test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY"
@@ -107,6 +135,8 @@ jobs:
         env:
           FORGE_APT_SIGNING_PRIVATE_KEY: ${{ secrets.FORGE_APT_SIGNING_PRIVATE_KEY }}
           FORGE_APT_SIGNING_PASSPHRASE: ${{ secrets.FORGE_APT_SIGNING_PASSPHRASE }}
+          FORGE_APT_SIGNING_KEY_ID: ${{ vars.FORGE_APT_SIGNING_KEY_ID }}
+          FORGE_APT_KEY_FINGERPRINT: ${{ vars.FORGE_APT_KEY_FINGERPRINT }}
         shell: bash
         run: |
           set -euo pipefail
@@ -122,11 +152,12 @@ jobs:
           [[ "$actual" == "$expected" ]] || { echo "::error::APT secret does not match the pinned archive fingerprint." >&2; exit 1; }
           bash scripts/build-apt-repo.sh "$RUNNER_TEMP/forge-release-assets" "$GITHUB_WORKSPACE/Website/apt"
           gpg --batch --armor --export "$FORGE_APT_SIGNING_KEY_ID" > "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.asc"
-          exported="$(gpg --batch --show-keys --with-colons "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.asc" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+          gpg --batch --export "$FORGE_APT_SIGNING_KEY_ID" > "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.gpg"
+          exported="$(gpg --batch --show-keys --with-colons "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.gpg" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
           [[ "$exported" == "$expected" ]] || { echo "::error::Exported APT archive key fingerprint mismatch." >&2; exit 1; }
           gpg --batch --verify "$GITHUB_WORKSPACE/Website/apt/dists/stable/Release.gpg" "$GITHUB_WORKSPACE/Website/apt/dists/stable/Release"
           gpg --batch --verify "$GITHUB_WORKSPACE/Website/apt/dists/stable/InRelease"
-          key_sha256="$(sha256sum "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.asc" | awk '{print $1}')"
+          key_sha256="$(sha256sum "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.gpg" | awk '{print $1}')"
           node - "$FORGE_RELEASE_TAG" "$key_sha256" "$expected" <<'NODE'
           const fs = require('node:fs');
           const [versionTag, keySha256, keyFingerprint] = process.argv.slice(2);
@@ -135,7 +166,7 @@ jobs:
             status: 'active',
             releaseTag: versionTag,
             repository: 'https://netcore-technologies.github.io/FORGE/apt',
-            keyUrl: 'https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.asc',
+            keyUrl: 'https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.gpg',
             keySha256,
             keyFingerprint,
             suite: 'stable',
@@ -212,6 +243,6 @@ jobs:
             echo "- Release: $FORGE_RELEASE_TAG"
             echo "- Repository: https://netcore-technologies.github.io/FORGE/apt"
             echo "- APT key fingerprint: $FORGE_APT_KEY_FINGERPRINT"
-            echo "- APT key SHA-256: $(sha256sum Website/apt/forge-archive-keyring.asc | awk '{print $1}')"
+            echo "- APT key SHA-256: $(sha256sum Website/apt/forge-archive-keyring.gpg | awk '{print $1}')"
             echo "- Metadata: https://netcore-technologies.github.io/FORGE/apt/key-info.json"
           } >> "$GITHUB_STEP_SUMMARY"

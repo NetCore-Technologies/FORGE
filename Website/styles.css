@@ -211,3 +211,23 @@ main{animation:enter .7s ease both}
 .roadmap-cta{justify-content:center;margin:1.5rem 0 0}
 @media(max-width:920px){.roadmap-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}.roadmap-reset{width:100%}.roadmap-feature-list{grid-template-columns:1fr}}
 @media(max-width:600px){.roadmap-toolbar{grid-template-columns:minmax(0,1fr);padding:.9rem}.roadmap-domain-summary{align-items:flex-start;gap:.8rem;padding:1rem}.roadmap-domain-meter{grid-template-columns:1fr;gap:.35rem;min-width:110px;text-align:right}.roadmap-domain-meter progress{order:2}.roadmap-domain-progress{white-space:normal}.roadmap-domain-visible{display:none}.roadmap-feature-list{padding:0 .65rem .65rem}.roadmap-feature{grid-template-columns:4.2rem minmax(0,1fr);gap:.4rem}.roadmap-feature-status{grid-column:2}.roadmap-resultbar{align-items:flex-start;flex-direction:column;gap:.2rem}.roadmap-cta{flex-direction:column}}
+
+
+/* FORGE release downloads catalogue */
+.download-toolbar{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin:24px 0}
+.download-control{display:grid;gap:8px;min-width:210px;color:#9aa9aa;font-size:.82rem}
+.download-control input,.download-control select{width:100%;min-height:46px;padding:10px 13px;border:1px solid rgba(145,170,165,.22);border-radius:12px;background:rgba(255,255,255,.035);color:inherit;font:inherit}
+.download-control option{background:#101719;color:#fff}
+.download-status{padding:16px 18px;border:1px solid rgba(145,170,165,.22);border-radius:14px;color:#aebbbc;background:rgba(255,255,255,.025)}
+.download-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:15px;margin-top:18px}
+.download-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:20px;border:1px solid rgba(145,170,165,.22);border-radius:18px;background:rgba(255,255,255,.025)}
+.download-card__header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.download-card__size,.download-card__meta{color:#9aa9aa;font-size:.8rem}
+.download-card__name{margin:0;overflow-wrap:anywhere;font-size:1rem;line-height:1.45}
+.download-card__meta{margin:0}
+.download-card__digest{display:flex;align-items:start;gap:9px;justify-content:space-between;padding:10px;background:rgba(0,0,0,.16);border:1px solid rgba(145,170,165,.18);border-radius:10px}
+.download-card__digest code{min-width:0;overflow-wrap:anywhere;color:#aebbbc;font-size:.7rem;line-height:1.5}
+.download-copy{flex:0 0 auto;border:0;background:transparent;color:#8ee2c4;font:inherit;font-size:.75rem;cursor:pointer}
+.download-card__link{align-self:flex-start;margin-top:auto}
+.download-empty{grid-column:1/-1;padding:28px;border:1px dashed rgba(145,170,165,.3);border-radius:16px;color:#aebbbc;text-align:center}
+@media(max-width:640px){.download-toolbar{align-items:stretch}.download-control{width:100%;min-width:0}.download-card{padding:16px}}

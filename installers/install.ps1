@@ -51,6 +51,10 @@ try {
     Write-Host "Fetching FORGE ref $installRef…"
     & git clone --depth 1 --single-branch --branch $installRef https://github.com/NetCore-Technologies/FORGE.git (Join-Path $tempRoot 'FORGE')
     if ($LASTEXITCODE -ne 0) { throw 'Git clone failed.' }
+    $repository = Join-Path $tempRoot 'FORGE'
+    Write-Host 'Building the FORGE Control Center…'
+    & npm --prefix $repository run build
+    if ($LASTEXITCODE -ne 0) { throw 'Control Center asset build failed.' }
     Write-Host "Installing FORGE under $prefix…"
     & npm install --global --prefix $prefix (Join-Path $tempRoot 'FORGE')
     if ($LASTEXITCODE -ne 0) { throw 'npm installation failed.' }

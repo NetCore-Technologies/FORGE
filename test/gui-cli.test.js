@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createGuiServer } from '../src/gui.js';
+import { main } from '../src/cli.js';
+import { createGuiServer, startGui } from '../src/gui.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-cli-'));
@@ -15,8 +16,8 @@ function fixture() {
   return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-async function withControlCenter(root, callback) {
-  const server = createGuiServer(root, { stateDirectory: path.join(root, '.forge-auth-test') });
+async function withControlCenter(root, callback, options = {}) {
+  const server = createGuiServer(root, { stateDirectory: path.join(root, '.forge-auth-test'), ...options });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -46,6 +47,75 @@ async function withControlCenter(root, callback) {
   }
 }
 
+test('Control Center reports the installation source and update channel', async () => {
+  const f = fixture();
+  const sample = {
+    currentVersion: '1.0.0',
+    installation: { source: 'installer', channel: 'development', ref: 'latest/development', prefix: '/home/user/.local' },
+    supported: true, updateAvailable: true,
+    target: { ref: 'latest/development', commit: 'a'.repeat(40) },
+    message: 'An update is available.',
+    checkedAt: '2026-12-01T00:00:00.000Z',
+  };
+  try {
+    await withControlCenter(f.root, async ({ origin, request }) => {
+      const response = await request(origin + '/api/update/status');
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.installation.source, 'installer');
+      assert.equal(result.installation.channel, 'development');
+      assert.equal(result.updateAvailable, true);
+    }, { checkForUpdates: async () => sample });
+  } finally { f.cleanup(); }
+});
+
+test('Control Center update route requires explicit confirmation', async () => {
+  const f = fixture();
+  let applied = false;
+  const sample = {
+    currentVersion: '1.0.0',
+    installation: { source: 'apt', channel: 'stable', ref: 'stable' },
+    supported: true, updateAvailable: true, target: { version: '1.1.0', ref: 'stable' },
+    message: 'Update available.',
+  };
+  try {
+    await withControlCenter(f.root, async ({ origin, request }) => {
+      const rejected = await request(origin + '/api/update/apply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: false }),
+      });
+      assert.equal(rejected.status, 400);
+      const response = await request(origin + '/api/update/apply', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }),
+      });
+      assert.equal(response.status, 200);
+      const result = await response.json();
+      assert.equal(result.result.updated, true);
+      assert.equal(applied, true);
+    }, {
+      checkForUpdates: async () => sample,
+      applyUpdate: async ({ status }) => {
+        assert.equal(status.installation.source, 'apt');
+        applied = true;
+        return { updated: true, message: 'APT updated FORGE.' };
+      },
+    });
+  } finally { f.cleanup(); }
+});
+
+test('Control Center update mutation enforces the same-origin boundary', async () => {
+  const f = fixture();
+  try {
+    await withControlCenter(f.root, async ({ origin }) => {
+      const response = await fetch(origin + '/api/update/apply', {
+        method: 'POST',
+        headers: { Origin: 'http://evil.invalid', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmed: true }),
+      });
+      assert.equal(response.status, 403);
+    }, { checkForUpdates: async () => ({ updateAvailable: true }) });
+  } finally { f.cleanup(); }
+});
+
 test('GUI CLI runner exposes only allowlisted native commands and no shell input', async () => {
   const f = fixture();
   try {
@@ -62,6 +132,19 @@ test('GUI CLI runner exposes only allowlisted native commands and no shell input
       const data = await actions.json();
       assert.equal(data.arbitraryShell, false);
       assert.ok(data.actions.some((item) => item.id === 'engine-run'));
+      assert.ok(data.actions.some((item) => item.id === 'languages'));
+
+      const languageReport = await request(origin + '/api/cli/execute', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'languages' }),
+      });
+      assert.equal(languageReport.status, 200);
+      const languageResult = await languageReport.json();
+      assert.equal(languageResult.exitCode, 0);
+      const composition = JSON.parse(languageResult.stdout);
+      assert.ok(composition.languages.some((item) => item.id === 'python'));
+      assert.ok(composition.languages.some((item) => item.id === 'rust'));
 
       const rejected = await request(origin + '/api/cli/execute', {
         method: 'POST',
@@ -108,6 +191,33 @@ test('GUI CLI runner exposes only allowlisted native commands and no shell input
       assert.ok(run.stdout.includes('"traceId"'));
     });
   } finally {
+    f.cleanup();
+  }
+});
+
+
+test('forge gui starts the Control Center directly without npm start', async () => {
+  const f = fixture();
+  let started;
+  const output = { value: '' };
+  try {
+    const code = await main(['gui', '--port', '0'], {
+      cwd: f.root,
+      stdout: { write: (chunk) => { output.value += String(chunk); } },
+      stderr: { write: () => {} },
+      startGui: async (options) => {
+        started = await startGui(options);
+        return started;
+      },
+    });
+    assert.equal(code, 0);
+    assert.ok(started && started.port > 0);
+    assert.match(output.value, /FORGE Control Center: http:\/\/127\.0\.0\.1:/);
+    const response = await fetch(started.url);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /FORGE/i);
+  } finally {
+    if (started?.server?.listening) await new Promise((resolve) => started.server.close(resolve));
     f.cleanup();
   }
 });

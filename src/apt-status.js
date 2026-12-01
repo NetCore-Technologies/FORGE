@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 
 export const APT_KEY_INFO_URL = 'https://netcore-technologies.github.io/FORGE/apt/key-info.json';
+export const APT_KEYRING_URL = 'https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.gpg';
 const FINGERPRINT = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const MAX_BYTES = 64 * 1024;
@@ -14,7 +15,8 @@ export function evaluateAptKeyMetadata(metadata, { expectedState = 'active' } = 
   }
   if (metadata.status === 'active') {
     const valid = SHA256.test(metadata.keySha256 || '')
-      && FINGERPRINT.test(metadata.keyFingerprint || '');
+      && FINGERPRINT.test(metadata.keyFingerprint || '')
+      && metadata.keyUrl === APT_KEYRING_URL;
     if (!valid) {
       return { ok: false, state: 'invalid', url: APT_KEY_INFO_URL, detail: 'Active APT metadata must publish a valid SHA-256 key pin and full fingerprint.', metadata };
     }

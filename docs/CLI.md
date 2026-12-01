@@ -18,8 +18,10 @@ The npm package is not yet published. Do not rely on a global registry install u
 | --- | --- |
 | `forge --help` | Show help |
 | `forge --version` | Show version |
+| `forge update [--check] [--yes] [--json]` | Check or apply updates using the detected APT, npm, channel installer or source-checkout route |
 | `forge init [directory]` | Initialise local configuration and event history |
 | `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
+| `forge languages [directory] [--json]` | Report source-language percentages, file/byte totals and each supported verification adapter's available checks |
 | `forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]` | Search and filter the canonical 1,000-feature roadmap |
 | `forge backends [directory] [--profile quick|standard|release] [--json]` | Show detected project backends and the exact checks each profile will execute |
 | `forge profiles list [directory]` | List saved execution profiles for a workspace |
@@ -55,6 +57,126 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge trace prune [--keep N]` | Safely retain the newest N event records |
 
 See [Installation](INSTALLATION.md) for the Unix, Windows and Debian candidate workflows.
+
+## Bun workspace verification
+
+FORGE detects Bun workspaces declared in `package.json#workspaces` and selected by `packageManager` or a Bun lockfile. Root scripts run with `bun run <script>`; workspace scripts run sequentially with `bun run --sequential --workspaces --if-present <script>`. This preserves dependency-sensitive build order and skips packages that do not define a selected script. Windows uses `bun.exe` directly without shell wrapping.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Bun's lockfile is not parsed as an npm lockfile, and FORGE does not rewrite the workspace definition or lockfile.
+
+## Yarn workspace verification
+
+FORGE recognises Yarn workspace declarations in `package.json#workspaces`. Yarn Classic projects use `yarn workspaces run`; Yarn Berry projects use `yarn workspaces foreach --all run`. The major version comes from the `packageManager` field when provided, and a root package script is planned separately for Yarn Classic. Windows uses the Yarn command shim.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The workspace commands preserve each package's own scripts and dependency graph. FORGE does not rewrite Yarn lockfiles or install a different Yarn version.
+
+## Installation-aware updates
+
+`forge update --check` reports the version, detected installation source, channel and update target. `forge update` asks before applying an available update; `forge update --yes` applies it non-interactively. APT installations use APT, global npm installations preserve their recorded channel/ref and prefix, and official source checkouts are fast-forwarded only when clean.
+
+~~~bash
+forge update --check
+forge update
+forge update --yes --json
+~~~
+
+Updates never execute arbitrary shell text. Dirty source trees, untrusted Git remotes, unsupported install sources and invalid update refs are rejected. Restart the Control Center after updating.
+
+## pnpm workspace verification
+
+A root `pnpm-workspace.yaml` activates recursive pnpm verification. FORGE plans the selected profile checks as `pnpm --recursive --include-workspace-root --if-present run <script>`, so checks declared only in child packages are included while missing scripts are skipped safely. The workspace root is included, and a declared `packageManager` version is respected. Windows uses the pnpm command shim.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The pnpm lockfile remains owned by pnpm; FORGE does not parse it as an npm lockfile or silently rewrite workspace dependencies.
+
+## JavaScript test and ESLint discovery
+
+For Node.js workspaces, FORGE discovers Node's built-in test files when the package does not declare its own `test` script. When a flat, legacy, or `package.json` ESLint configuration is present, it adds a bounded `eslint --max-warnings 0 .` verification step. A project-local `node_modules/.bin/eslint` executable is preferred; otherwise the normal platform command lookup is used.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The discovery is configuration-driven: FORGE does not run ESLint in projects that have no ESLint configuration, and it does not replace a package's declared test script with a duplicate Node test invocation.
+
+## JavaScript formatting discovery
+
+For Node.js workspaces, FORGE detects Prettier configuration in `prettier.config.*`, `.prettierrc*`, and `package.json#prettier`. It adds a bounded `prettier --check .` step only when configuration is present, preferring the project-local executable and using the Windows command shim when required.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The check validates formatting without modifying project files. FORGE does not silently run Prettier or reformat user source when a project has not opted into it.
+
+## Biome lint and formatting discovery
+
+For JavaScript and TypeScript workspaces, FORGE detects root `biome.json` and `biome.jsonc` configuration files. It adds a read-only `biome check .` verification step, which combines Biome's enabled lint and formatting checks without applying changes. A project-local `node_modules/.bin/biome` executable is preferred; the Windows command shim is supported.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+FORGE does not invoke Biome when a workspace has no Biome configuration, and it does not install tools or change source files automatically.
+
+## Vitest project detection
+
+When a workspace has a root `vitest.config.*` or `vitest.workspace.*` file, or declares Vitest in its dependencies, FORGE runs `vitest run` as the Node test adapter. It prefers the local executable and uses a bounded timeout. The generic Node built-in test scanner is suppressed for that workspace, preventing duplicate test execution. An explicit package `scripts.test` remains authoritative and is never replaced.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+## Jest project detection
+
+FORGE detects root `jest.config.*`, `package.json#jest`, or a declared Jest dependency. It runs `jest --runInBand` with a bounded timeout, preferring the project-local executable and supporting the Windows command shim. As with Vitest, the generic Node built-in test scanner is suppressed when a configured test framework is detected. An explicit `scripts.test` remains authoritative.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Projects that explicitly configure both Jest and Vitest receive separate framework checks; FORGE does not guess which runner should be removed.
+
+## Playwright test discovery
+
+FORGE detects root `playwright.config.*` files or a declared `@playwright/test` dependency. It runs the Playwright test runner with `playwright test`, using the project-local executable when available and the Windows command shim where required. A bounded timeout is applied, and generic Node built-in test discovery is suppressed to prevent duplicate test execution. An explicit `scripts.test` remains authoritative.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Browser binaries remain the project's responsibility; FORGE does not download browsers or modify the Playwright configuration automatically.
+
+## Cypress test discovery
+
+FORGE detects root `cypress.config.*` files or a declared Cypress dependency. It runs the non-interactive `cypress run` command, preferring the project-local executable and supporting the Windows command shim. A bounded timeout is applied and generic Node built-in test discovery is suppressed to avoid duplicate test execution. An explicit `scripts.test` remains authoritative.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Cypress browser/runtime installation remains managed by the project; FORGE does not download browser binaries or change the Cypress configuration.
 
 ## Local model inference and evaluation
 
@@ -510,3 +632,15 @@ The Control Center can query read-only deployment history for an HTTPS/SSH/SCP o
 ## Target-specific deployment preflight
 
 \`forge engine deploy --dry-run\` reports separate npm, Debian, OCI and signed APT readiness summaries. Every target lists the gates it requires, blockers and pending configuration or human approval. The JSON result exposes these under \`targets\`. This command remains strictly preflight-only: it does not log in to registries, create tags, upload artifacts, sign packages or publish anything. Continue only through the reviewed protected publication workflow.
+
+
+## Language composition and native verification adapters
+
+Use `forge languages` to inspect the source footprint of a workspace. Percentages are calculated from the bytes of recognised source files (not dependency directories, generated output or binary files). The scan is bounded and never follows symbolic links.
+
+~~~bash
+forge languages
+forge languages . --json
+~~~
+
+Python and Rust are first-class verification adapters. A Python project receives bounded AST syntax validation and detected pytest/unittest checks; standard and release profiles enable Ruff when `ruff.toml`, `.ruff.toml` or `[tool.ruff]` configuration is present, and standard/release profiles enable mypy when `[tool.mypy]`, `mypy.ini`, `.mypy.ini` or `[mypy]` in `setup.cfg` is configured. A Rust project receives `cargo test --all-targets`, `cargo fmt --all -- --check`, and (for release profiles) strict Clippy checks. The language report shows the actual adapter check set next to the percentage, and keeps Python/Rust rows visible even in a workspace that currently contains zero files for one of them.

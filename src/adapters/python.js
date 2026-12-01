@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeVerificationStep } from './step.js';
 
-const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt'];
+const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml', 'mypy.ini', '.mypy.ini'];
 const IGNORED_DIRECTORIES = new Set([
   '.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages',
 ]);
@@ -16,8 +16,44 @@ const PYTHON_SYNTAX_CHECK = [
   "print(f'Parsed {len(files)} Python source file(s).')",
 ].join('\n');
 
+function isRegularConfigFile(projectRoot, filename) {
+  try {
+    const info = lstatSync(path.join(projectRoot, filename));
+    return info.isFile() && !info.isSymbolicLink();
+  } catch (cause) {
+    if (cause?.code === 'ENOENT' || cause?.code === 'EACCES' || cause?.code === 'EPERM') return false;
+    throw cause;
+  }
+}
+
+export function hasRuffConfiguration(projectRoot) {
+  if (isRegularConfigFile(projectRoot, 'ruff.toml')
+    || isRegularConfigFile(projectRoot, '.ruff.toml')) return true;
+  const pyprojectPath = path.join(projectRoot, 'pyproject.toml');
+  if (!isRegularConfigFile(projectRoot, 'pyproject.toml')) return false;
+  const content = readFileSync(pyprojectPath, 'utf8');
+  return /^\s*\[tool\.ruff(?:\.[^\]]+)?\]\s*(?:#.*)?$/m.test(content);
+}
+
+export function hasMypyConfiguration(projectRoot) {
+  for (const filename of ['mypy.ini', '.mypy.ini']) {
+    if (isRegularConfigFile(projectRoot, filename)) {
+      const content = readFileSync(path.join(projectRoot, filename), 'utf8');
+      if (/^\s*\[mypy(?:\s*:[^\]]+)?\]\s*(?:[#;].*)?$/m.test(content)) return true;
+    }
+  }
+  for (const [filename, section] of [
+    ['pyproject.toml', /^\s*\[tool\.mypy(?:\.[^\]]+)?\]\s*(?:#.*)?$/m],
+    ['setup.cfg', /^\s*\[mypy(?:\s*:[^\]]+)?\]\s*(?:[#;].*)?$/m],
+  ]) {
+    if (!isRegularConfigFile(projectRoot, filename)) continue;
+    if (section.test(readFileSync(path.join(projectRoot, filename), 'utf8'))) return true;
+  }
+  return false;
+}
+
 export function isPythonProject(projectRoot) {
-  return PYTHON_PROJECT_FILES.some((file) => existsSync(path.join(projectRoot, file)));
+  return PYTHON_PROJECT_FILES.some((file) => isRegularConfigFile(projectRoot, file));
 }
 
 export function hasPythonTests(projectRoot) {
@@ -100,15 +136,11 @@ export function createPythonChecks(projectRoot, {
   if (profile !== 'quick' && hasUnittestTests(projectRoot)) {
     steps.push(makeVerificationStep('python', 'unittest', python, ['-m', 'unittest', 'discover', '-v']));
   }
-  const pyprojectPath = path.join(projectRoot, 'pyproject.toml');
-  if (profile === 'release' && existsSync(pyprojectPath)) {
-    const pyproject = readFileSync(pyprojectPath, 'utf8');
-    if (/\[tool\.ruff\]/.test(pyproject)) {
-      steps.push(makeVerificationStep('python', 'ruff', python, ['-m', 'ruff', 'check', '.']));
-    }
-    if (/\[tool\.mypy\]/.test(pyproject)) {
-      steps.push(makeVerificationStep('python', 'mypy', python, ['-m', 'mypy', '.']));
-    }
+  if (profile !== 'quick' && hasRuffConfiguration(projectRoot)) {
+    steps.push(makeVerificationStep('python', 'ruff', python, ['-m', 'ruff', 'check', '.']));
+  }
+  if (profile !== 'quick' && hasMypyConfiguration(projectRoot)) {
+    steps.push(makeVerificationStep('python', 'mypy', python, ['-m', 'mypy', '.']));
   }
   return steps;
 }

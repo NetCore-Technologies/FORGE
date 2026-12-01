@@ -28,6 +28,7 @@ if (metadata.status !== 'active') {
 if (!/^[a-f0-9]{64}$/i.test(metadata.keySha256 || '')) throw new Error('APT key SHA-256 pin is missing or invalid.');
 if (!/^[a-f0-9]{40,64}$/i.test(metadata.keyFingerprint || '')) throw new Error('APT key fingerprint is missing or invalid.');
 if (metadata.suite !== 'stable' || metadata.component !== 'main') throw new Error('Unexpected APT repository suite or component.');
+if (metadata.keyUrl !== 'https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.gpg') throw new Error('Unexpected APT keyring URL.');
 console.log(metadata.keySha256);
 console.log(metadata.keyFingerprint);
 NODE

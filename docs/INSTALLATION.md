@@ -171,6 +171,19 @@ sudo apt install forge
 
 If required signing credentials, key IDs, fingerprint variables, release approval or Pages deployment are missing, leave the archive inactive. The interactive APT bootstrapper intentionally fails closed.
 
+## Updating an installed copy
+
+Use the updater included in the installed CLI to check and apply updates through the same source used for installation:
+
+~~~bash
+forge update --check
+forge update
+~~~
+
+The updater recognises signed APT packages, global npm installs made with the FORGE installer, npm-registry packages and official source checkouts. It preserves the recorded channel/ref for installer-managed copies. APT uses the configured repository, npm registry installs use npm, and source checkouts are fast-forwarded only when clean. Use `forge update --yes` for a non-interactive update. The Control Center has the same workflow under **Software updates**.
+
+The updater never overwrites dirty source changes or follows an untrusted remote. It does not restart a running Control Center; restart it after the update has completed.
+
 ## Trust boundaries
 
 - Release assets are built from the exact tagged source and carry checksums, detached signatures and GitHub build provenance where configured.

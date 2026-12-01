@@ -130,22 +130,22 @@ Deterministic plans, dependency graphs, scheduling and execution safety
 First-class project understanding and tested adapters for real development stacks
 
 - [x] **F0101 —** TypeScript compiler adapter
-- [ ] **F0102 —** JavaScript runtime test adapter
-- [ ] **F0103 —** ESLint configuration discovery
-- [ ] **F0104 —** Prettier formatting adapter
-- [ ] **F0105 —** Biome lint and format adapter
-- [ ] **F0106 —** Vitest test adapter
-- [ ] **F0107 —** Jest test adapter
-- [ ] **F0108 —** Playwright test adapter
-- [ ] **F0109 —** Cypress test adapter
+- [x] **F0102 —** JavaScript runtime test adapter
+- [x] **F0103 —** ESLint configuration discovery
+- [x] **F0104 —** Prettier formatting adapter
+- [x] **F0105 —** Biome lint and format adapter
+- [x] **F0106 —** Vitest test adapter
+- [x] **F0107 —** Jest test adapter
+- [x] **F0108 —** Playwright test adapter
+- [x] **F0109 —** Cypress test adapter
 - [x] **F0110 —** Node.js built-in test adapter
-- [ ] **F0111 —** pnpm workspace adapter
-- [ ] **F0112 —** Yarn workspace adapter
-- [ ] **F0113 —** Bun workspace adapter
+- [x] **F0111 —** pnpm workspace adapter
+- [x] **F0112 —** Yarn workspace adapter
+- [x] **F0113 —** Bun workspace adapter
 - [x] **F0114 —** Python pytest adapter
 - [x] **F0115 —** Python unittest adapter
-- [ ] **F0116 —** Ruff lint adapter
-- [ ] **F0117 —** Mypy type-check adapter
+- [x] **F0116 —** Ruff lint adapter
+- [x] **F0117 —** Mypy type-check adapter
 - [ ] **F0118 —** Pyright type-check adapter
 - [ ] **F0119 —** Pylint compatibility adapter
 - [ ] **F0120 —** Coverage.py report adapter

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 94,
+  "completedFeatures": 107,
   "domains": [
     {
       "number": 1,
@@ -526,42 +526,42 @@
         },
         {
           "id": 102,
-          "complete": false,
+          "complete": true,
           "title": "JavaScript runtime test adapter"
         },
         {
           "id": 103,
-          "complete": false,
+          "complete": true,
           "title": "ESLint configuration discovery"
         },
         {
           "id": 104,
-          "complete": false,
+          "complete": true,
           "title": "Prettier formatting adapter"
         },
         {
           "id": 105,
-          "complete": false,
+          "complete": true,
           "title": "Biome lint and format adapter"
         },
         {
           "id": 106,
-          "complete": false,
+          "complete": true,
           "title": "Vitest test adapter"
         },
         {
           "id": 107,
-          "complete": false,
+          "complete": true,
           "title": "Jest test adapter"
         },
         {
           "id": 108,
-          "complete": false,
+          "complete": true,
           "title": "Playwright test adapter"
         },
         {
           "id": 109,
-          "complete": false,
+          "complete": true,
           "title": "Cypress test adapter"
         },
         {
@@ -571,17 +571,17 @@
         },
         {
           "id": 111,
-          "complete": false,
+          "complete": true,
           "title": "pnpm workspace adapter"
         },
         {
           "id": 112,
-          "complete": false,
+          "complete": true,
           "title": "Yarn workspace adapter"
         },
         {
           "id": 113,
-          "complete": false,
+          "complete": true,
           "title": "Bun workspace adapter"
         },
         {
@@ -596,12 +596,12 @@
         },
         {
           "id": 116,
-          "complete": false,
+          "complete": true,
           "title": "Ruff lint adapter"
         },
         {
           "id": 117,
-          "complete": false,
+          "complete": true,
           "title": "Mypy type-check adapter"
         },
         {

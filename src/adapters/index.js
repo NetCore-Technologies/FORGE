@@ -8,7 +8,7 @@ const ADAPTERS = Object.freeze([
   Object.freeze({
     id: 'python',
     name: 'Python',
-    manifests: Object.freeze(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt']),
+    manifests: Object.freeze(['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml']),
     checks: Object.freeze(['syntax', 'tests', 'unittest', 'ruff', 'mypy']),
     createChecks: createPythonChecks,
   }),
@@ -36,8 +36,8 @@ const ADAPTERS = Object.freeze([
   Object.freeze({
     id: 'node',
     name: 'Node.js',
-    manifests: Object.freeze(['package.json']),
-    checks: Object.freeze(['test']),
+    manifests: Object.freeze(['package.json', 'biome.json', 'biome.jsonc', 'playwright.config.ts', 'cypress.config.ts']),
+    checks: Object.freeze(['test', 'eslint', 'prettier', 'biome', 'vitest', 'jest', 'playwright', 'cypress']),
     createChecks: createNodeChecks,
   }),
 ]);

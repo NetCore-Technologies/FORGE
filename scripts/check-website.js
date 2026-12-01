@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve('Website');
-const required = ['index', 'platform', 'cli', 'install', 'integrations', 'security', 'docs', 'roadmap', 'community'];
+const required = ['index', 'platform', 'cli', 'install', 'downloads', 'integrations', 'security', 'docs', 'roadmap', 'community'];
 const extra = ['404'];
 let failed = false;
 for (const page of required) {
@@ -43,6 +43,24 @@ for (const page of extra) {
 const htmlFiles = readdirSync(root).filter((name) => name.endsWith('.html'));
 if (htmlFiles.length !== required.length + extra.length) {
   process.stderr.write(`Expected ${required.length + extra.length} website pages; found ${htmlFiles.length}\n`);
+  failed = true;
+}
+
+const downloadsHtml = readFileSync(path.join(root, 'downloads.html'), 'utf8');
+for (const id of ['downloads-version', 'downloads-date', 'downloads-status', 'downloads-count', 'downloads-filter', 'downloads-search', 'downloads-refresh', 'downloads-assets']) {
+  if (!downloadsHtml.includes('id="' + id + '"')) {
+    process.stderr.write('Website/downloads.html is missing release catalogue control ' + id + '\\n');
+    failed = true;
+  }
+}
+if (!downloadsHtml.includes('src="downloads.js"')) {
+  process.stderr.write('Website/downloads.html does not load the release catalogue.\\n');
+  failed = true;
+}
+const downloadsScript = readFileSync(path.join(root, 'downloads.js'), 'utf8');
+if (!downloadsScript.includes('api.github.com/repos/NetCore-Technologies/FORGE/releases/latest')
+  || !downloadsScript.includes('browser_download_url')) {
+  process.stderr.write('Website/downloads.js must load actual GitHub release assets.\\n');
   failed = true;
 }
 

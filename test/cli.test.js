@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { request as httpRequest } from 'node:http';
 import { main } from '../src/cli.js';
+const CANONICAL_ROADMAP_COMPLETED_COUNT = readFileSync(new URL('../docs/ROADMAP.md', import.meta.url), 'utf8')
+  .split(String.fromCharCode(10)).filter((line) => line.startsWith('- [x] **F')).length;
 const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
@@ -20,6 +22,73 @@ function fixture() {
   };
   return { cwd, out, err, io, cleanup: () => rmSync(cwd, { recursive: true, force: true }) };
 }
+
+test('forge update --check reports the detected installation source', async () => {
+  const f = fixture();
+  try {
+    const code = await main(['update', '--check', '--json'], {
+      cwd: f.cwd, ...f.io,
+      checkForUpdates: async () => ({
+        currentVersion: '1.0.0',
+        installation: { source: 'installer', channel: 'development', ref: 'latest/development' },
+        supported: true, updateAvailable: true,
+        target: { ref: 'latest/development', commit: 'a'.repeat(40) },
+        message: 'An update is available.',
+      }),
+    });
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(f.out.value).installation.source, 'installer');
+    assert.equal(JSON.parse(f.out.value).updateAvailable, true);
+  } finally { f.cleanup(); }
+});
+
+test('forge update requires confirmation and applies only after approval', async () => {
+  const f = fixture();
+  let applied = false;
+  const status = {
+    currentVersion: '1.0.0',
+    installation: { source: 'apt', channel: 'stable', ref: 'stable' },
+    supported: true, updateAvailable: true, target: { version: '1.1.0', ref: 'stable' },
+    message: 'A newer package is available.',
+  };
+  try {
+    let code = await main(['update'], {
+      cwd: f.cwd, ...f.io,
+      checkForUpdates: async () => status,
+      confirmUpdate: async () => false,
+      applyUpdate: async () => { applied = true; },
+    });
+    assert.equal(code, 0);
+    assert.equal(applied, false);
+    assert.match(f.out.value, /forge update --yes/);
+    f.out.value = '';
+    code = await main(['update', '--yes', '--json'], {
+      cwd: f.cwd, ...f.io,
+      checkForUpdates: async () => status,
+      applyUpdate: async () => { applied = true; return { updated: true, message: 'Updated.' }; },
+    });
+    assert.equal(code, 0);
+    assert.equal(applied, true);
+    assert.equal(JSON.parse(f.out.value).applied, true);
+  } finally { f.cleanup(); }
+});
+
+test('forge update rejects conflicting flags and supports unsupported install reporting', async () => {
+  const f = fixture();
+  try {
+    assert.equal(await main(['update', '--check', '--yes'], { cwd: f.cwd, ...f.io }), 1);
+    f.out.value = '';
+    const code = await main(['update', '--check', '--json'], {
+      cwd: f.cwd, ...f.io,
+      checkForUpdates: async () => ({
+        currentVersion: '1.0.0', installation: { source: 'unknown', channel: 'unknown' },
+        supported: false, updateAvailable: false, target: null, message: 'Unmanaged installation.',
+      }),
+    });
+    assert.equal(code, 0);
+    assert.equal(JSON.parse(f.out.value).supported, false);
+  } finally { f.cleanup(); }
+});
 
 test('recommend command suggests local next steps without starting a workflow', async () => {
   const f = fixture();
@@ -84,7 +153,7 @@ test('roadmap command searches the canonical feature catalogue without running p
     assert.equal(code, 0);
     const result = JSON.parse(f.out.value.trim());
     assert.equal(result.totalFeatures, 1000);
-    assert.equal(result.completedFeatures, 94);
+    assert.equal(result.completedFeatures, CANONICAL_ROADMAP_COMPLETED_COUNT);
     assert.equal(result.matchedFeatures, 1);
     assert.equal(result.domains[0].features[0].featureId, 'F0136');
     assert.equal(result.domains[0].features[0].title, 'Java Maven test adapter');

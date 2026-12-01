@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createVerificationEnvironment, redactExecutionSecrets } from './execution-environment.js';
 import { spawn as spawnProcess, spawnSync } from 'node:child_process';
@@ -14,16 +14,47 @@ const PROFILES = {
   standard: ['lint', 'typecheck', 'test', 'build'],
   release: ['lint', 'typecheck', 'test', 'build', 'audit', 'check:docs', 'check:website'],
 };
+function isRegularFileWithoutSymlink(file) {
+  try {
+    const info = lstatSync(file);
+    return info.isFile() && !info.isSymbolicLink();
+  } catch (cause) {
+    if (cause?.code === 'ENOENT' || cause?.code === 'EACCES' || cause?.code === 'EPERM') return false;
+    throw cause;
+  }
+}
+
+function workspacePatterns(manifest) {
+  const value = manifest?.workspaces;
+  const patterns = Array.isArray(value) ? value : value && typeof value === 'object' ? value.packages : null;
+  return Array.isArray(patterns)
+    && patterns.length > 0
+    && patterns.every((pattern) => typeof pattern === 'string' && pattern.trim().length > 0);
+}
+
+function yarnMajorVersion(manifest) {
+  const declared = typeof manifest?.packageManager === 'string' ? manifest.packageManager : '';
+  const match = declared.match(/^yarn@(\d+)(?:\.|$)/);
+  return match ? Number(match[1]) : null;
+}
+
+function isYarnBerry(projectRoot, manifest) {
+  const major = yarnMajorVersion(manifest);
+  if (major !== null) return major >= 2;
+  return isRegularFileWithoutSymlink(path.join(projectRoot, '.yarnrc.yml'));
+}
+
 function packageManager(projectRoot, manifest) {
   const declared = typeof manifest.packageManager === 'string' ? manifest.packageManager.split('@')[0] : null;
   if (declared && ['npm', 'pnpm', 'yarn', 'bun'].includes(declared)) return declared;
-  if (existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) return 'pnpm';
+  if (isRegularFileWithoutSymlink(path.join(projectRoot, 'pnpm-workspace.yaml'))
+    || existsSync(path.join(projectRoot, 'pnpm-lock.yaml'))) return 'pnpm';
   if (existsSync(path.join(projectRoot, 'yarn.lock'))) return 'yarn';
   if (existsSync(path.join(projectRoot, 'bun.lock')) || existsSync(path.join(projectRoot, 'bun.lockb'))) return 'bun';
   return 'npm';
 }
 
-export function createVerificationPlan(projectRoot, { profile = 'standard' } = {}) {
+export function createVerificationPlan(projectRoot, { profile = 'standard', platform = process.platform } = {}) {
   if (!Object.hasOwn(PROFILES, profile)) {
     throw new Error('--profile must be one of: quick, standard, release');
   }
@@ -34,7 +65,7 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
 
   const packageFile = path.join(projectRoot, 'package.json');
   let packageManifest = null;
-  let packageCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  let packageCommand = platform === 'win32' ? 'npm.cmd' : 'npm';
   let lockfilePreflight = {
     status: 'not-applicable',
     detail: 'No npm package manifest was detected.',
@@ -46,6 +77,11 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     packageManifest = manifest;
     const scripts = manifest.scripts && typeof manifest.scripts === 'object' ? manifest.scripts : {};
     const manager = packageManager(projectRoot, manifest);
+    const pnpmWorkspace = manager === 'pnpm'
+      && isRegularFileWithoutSymlink(path.join(projectRoot, 'pnpm-workspace.yaml'));
+    const yarnWorkspace = manager === 'yarn' && workspacePatterns(manifest);
+    const bunWorkspace = manager === 'bun' && workspacePatterns(manifest);
+    const yarnBerry = yarnWorkspace && isYarnBerry(projectRoot, manifest);
     lockfilePreflight = manager === 'npm'
       ? inspectProjectNpmLockfile(projectRoot, manifest)
       : {
@@ -57,11 +93,28 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     if (!lockfilePreflight.ok && lockfilePreflight.status !== 'not-present') {
       throw new Error('Lockfile integrity preflight failed: ' + lockfilePreflight.errors.join(' '));
     }
-    const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
+    const command = manager === 'bun'
+      ? (platform === 'win32' ? 'bun.exe' : 'bun')
+      : (platform === 'win32' ? `${manager}.cmd` : manager);
     packageCommand = command;
     for (const check of PROFILES[profile]) {
-      if (typeof scripts[check] === 'string' && scripts[check].trim()) {
-        add('node', check, command, ['run', check], process.platform === 'win32');
+      const rootHasScript = typeof scripts[check] === 'string' && scripts[check].trim();
+      if (pnpmWorkspace) {
+        add('node', check, command, [
+          '--recursive', '--include-workspace-root', '--if-present', 'run', check,
+        ], platform === 'win32');
+      } else if (bunWorkspace) {
+        if (rootHasScript) add('node', check, command, ['run', check], false);
+        add('node', check + ':workspaces', command, [
+          'run', '--sequential', '--workspaces', '--if-present', check,
+        ], false);
+      } else if (yarnWorkspace && !yarnBerry) {
+        if (rootHasScript) add('node', check, command, ['run', check], platform === 'win32');
+        add('node', check + ':workspaces', command, ['workspaces', 'run', check], platform === 'win32');
+      } else if (yarnBerry) {
+        add('node', check, command, ['workspaces', 'foreach', '--all', 'run', check], platform === 'win32');
+      } else if (rootHasScript) {
+        add('node', check, command, ['run', check], platform === 'win32');
       }
     }
     if (profile !== 'quick') {
@@ -71,8 +124,23 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
         ['lint:shell', 'shell'],
       ];
       for (const [script, adapter] of optionalScripts) {
-        if (typeof scripts[script] === 'string' && scripts[script].trim()) {
-          add(adapter, 'lint', command, ['run', script], process.platform === 'win32');
+        const rootHasScript = typeof scripts[script] === 'string' && scripts[script].trim();
+        if (pnpmWorkspace) {
+          add(adapter, 'lint', command, [
+            '--recursive', '--include-workspace-root', '--if-present', 'run', script,
+          ], platform === 'win32');
+        } else if (bunWorkspace) {
+          if (rootHasScript) add(adapter, 'lint', command, ['run', script], false);
+          add(adapter, 'lint:workspaces', command, [
+            'run', '--sequential', '--workspaces', '--if-present', script,
+          ], false);
+        } else if (yarnWorkspace && !yarnBerry) {
+          if (rootHasScript) add(adapter, 'lint', command, ['run', script], platform === 'win32');
+          add(adapter, 'lint:workspaces', command, ['workspaces', 'run', script], platform === 'win32');
+        } else if (yarnBerry) {
+          add(adapter, 'lint', command, ['workspaces', 'foreach', '--all', 'run', script], platform === 'win32');
+        } else if (rootHasScript) {
+          add(adapter, 'lint', command, ['run', script], platform === 'win32');
         }
       }
     }
@@ -80,18 +148,18 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
 
   const typescriptConfig = path.join(projectRoot, 'tsconfig.json');
   const localTypeScript = path.join(projectRoot, 'node_modules', '.bin',
-    process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+    platform === 'win32' ? 'tsc.cmd' : 'tsc');
   if (existsSync(typescriptConfig) && existsSync(localTypeScript)
     && !steps.some((step) => step.name === 'node:typecheck')) {
-    add('typescript', 'typecheck', localTypeScript, ['--noEmit'], process.platform === 'win32');
+    add('typescript', 'typecheck', localTypeScript, ['--noEmit'], platform === 'win32');
   }
 
-  steps.push(...createLanguageVerificationChecks(projectRoot, { profile }));
+  steps.push(...createLanguageVerificationChecks(projectRoot, { profile, platform }));
 
   const manifestConfigured = packageManifest?.forge?.verification !== undefined;
   const plannedSteps = manifestConfigured
     ? extendVerificationSteps({
-      projectRoot, manifest: packageManifest, steps, profile, command: packageCommand,
+      projectRoot, manifest: packageManifest, steps, profile, command: packageCommand, platform,
     })
     : steps;
   if (!plannedSteps.length) {

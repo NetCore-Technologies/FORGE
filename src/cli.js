@@ -16,6 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { startGui, workspaceDirectoryListing, readWorkspaceTextFile, createTextDiff, saveWorkspaceTextFile, getLocalAiStatus } from './gui.js';
 import { createGuiAuth } from './gui-auth.js';
@@ -34,12 +35,14 @@ import { runLocalInference } from './inference.js';
 import { evaluateLocalModel } from './evaluation.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
+import { scanProjectLanguages } from './language-report.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget } from './resource-budget.js';
 import { getProjectEnvironmentAllowlist, normalizeEnvironmentAllowlist } from './execution-environment.js';
 import { applyVerificationManifest } from './engine/manifest.js';
 import { selectVerificationSteps } from './verification-manifest.js';
+import { checkForUpdates, applyUpdate } from './update.js';
 
 const PACKAGE = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const VERSION = PACKAGE.version;
@@ -57,6 +60,7 @@ Core commands:
                                Search the canonical 1,000-feature product roadmap
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
+  languages [directory] [--json] Report source-language percentages and verification adapter coverage
   backends [directory] [--profile quick|standard|release] [--json]
                                List project-detected verification adapters and exact checks
   profiles list [directory]    List saved workspace execution profiles
@@ -83,6 +87,7 @@ Core commands:
   credentials reveal ID        Reveal one credential after owner re-authentication
   credentials delete ID        Delete a credential after typed confirmation
   gui [directory] [--port N]   Start the local Control Center and verification runner
+  update [--check] [--yes] [--json]  Update FORGE using the detected installation source
   verify [directory] [--profile quick|standard|release] [--only CHECK[,CHECK...]] [--failed-only] [--timeout SECONDS] [--retries N] [--concurrency 1..8] [--retry-budget CHECK=N[,CHECK=N...]] [--approve] [--junit FILE] [--stream-json] [--json]
                                Run selected checks with bounded timeouts, retries and limited parallel workers
   recommend [directory] [--json]\n                               Suggest context-aware next steps from local project signals\n  ai infer --model MODEL --prompt TEXT [--system TEXT] [--timeout SECONDS] [--json]\n                               Run a bounded local Ollama inference request\n  ai evaluate --model MODEL --cases FILE [--minimum-score 0..100] [--concurrency 1..4] [--json]\n                               Benchmark a JSON dataset and enforce a local quality threshold\n  ai plan --model MODEL --goal TEXT [--profile quick|standard|release] [--json]\n                               Draft a human-reviewed local plan; never executes\n  trace list [options]         Filter and export local execution evidence
@@ -140,6 +145,8 @@ Options:
 Examples:
   forge init
   forge doctor
+  forge update --check
+  forge update --yes
   forge verify . --only node:lint,node:test --timeout 300 --junit .forge/reports/verification.xml
   forge verify . --failed-only --dry-run
   forge verify . --retries 2
@@ -1037,7 +1044,7 @@ function verifyHook(positionals, flags, projectRoot, io, env = process.env) {
     ...(timestamped ? { timestamp: new Date(timestampMs).toISOString(), toleranceSeconds } : {}),
   };
   if (flags.json) writeJson(io, result);
-  else io.stdout.write(`${valid ? 'VALID' : 'INVALID'} webhook signature (${result.algorithm}; ${reason})\\n`);
+  else io.stdout.write(`${valid ? 'VALID' : 'INVALID'} webhook signature (${result.algorithm}; ${reason})\n`);
   return valid ? 0 : 1;
 }
 
@@ -1450,7 +1457,46 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? (positionals[0] === 'list' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
     const exportDirectory = command === 'export'
       ? (positionals[0] === 'plan' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
-    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend'].includes(command)
+    if (command === 'update') {
+      if (positionals.length) throw new Error('usage: forge update [--check] [--yes] [--json]');
+      if (flags.check && flags.yes) throw new Error('--check and --yes cannot be used together.');
+      const check = overrides.checkForUpdates || checkForUpdates;
+      const status = await check({
+        packageRoot: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'),
+        platform: overrides.platform || process.platform,
+        spawn: overrides.spawn,
+        fetchImplementation: overrides.fetchImplementation || globalThis.fetch,
+      });
+      if (flags.check || !status.updateAvailable) {
+        if (flags.json) writeJson(io, status);
+        else {
+          io.stdout.write('FORGE ' + status.currentVersion + ' · ' + status.installation.source.toUpperCase()
+            + ' · ' + status.installation.channel.toUpperCase() + '\n');
+          io.stdout.write(status.message + '\n');
+          if (status.target) io.stdout.write('Target: ' + (status.target.version || status.target.ref) + '\n');
+        }
+        return 0;
+      }
+      let confirmed = Boolean(flags.yes);
+      if (!confirmed && typeof overrides.confirmUpdate === 'function') confirmed = await overrides.confirmUpdate(status);
+      else if (!confirmed && (overrides.stdin || process.stdin).isTTY) {
+        const { createInterface } = await import('node:readline/promises');
+        const prompt = createInterface({ input: overrides.stdin || process.stdin, output: io.stdout });
+        try { confirmed = /^y(es)?$/i.test((await prompt.question('Install this FORGE update? [y/N] ')).trim()); }
+        finally { prompt.close(); }
+      }
+      if (!confirmed) {
+        if (flags.json) writeJson(io, { ...status, applied: false, message: 'Update cancelled. Re-run with --yes to apply.' });
+        else io.stdout.write('Update cancelled. Re-run with: forge update --yes\n');
+        return 0;
+      }
+      const apply = overrides.applyUpdate || applyUpdate;
+      const result = await apply({ status, platform: overrides.platform || process.platform, env: overrides.env || process.env, spawn: overrides.spawn });
+      if (flags.json) writeJson(io, { ...status, applied: true, result });
+      else io.stdout.write(result.message + '\n');
+      return 0;
+    }
+    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend', 'languages'].includes(command)
       ? positionals[0]
       : command === 'profiles' ? profileDirectory
         : command === 'export' ? exportDirectory
@@ -1487,13 +1533,13 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       const result = createTaskRecommendations(projectRoot);
       if (flags.json) writeJson(io, result);
       else {
-        io.stdout.write('FORGE next-step recommendations · ' + result.total + ' item(s)\\n');
+        io.stdout.write('FORGE next-step recommendations · ' + result.total + ' item(s)\n');
         for (const item of result.recommendations) {
-          io.stdout.write('  ' + item.priority.toUpperCase().padEnd(8) + item.title + '\\n');
-          io.stdout.write('           ' + item.reason + '\\n');
-          io.stdout.write('           ' + item.actionLabel + ' → ' + item.route + '\\n');
+          io.stdout.write('  ' + item.priority.toUpperCase().padEnd(8) + item.title + '\n');
+          io.stdout.write('           ' + item.reason + '\n');
+          io.stdout.write('           ' + item.actionLabel + ' → ' + item.route + '\n');
         }
-        io.stdout.write('  Recommendations are advisory; no action was executed.\\n');
+        io.stdout.write('  Recommendations are advisory; no action was executed.\n');
       }
       return 0;
     }
@@ -1960,16 +2006,16 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         if (positionals.length) throw new Error('usage: forge engine candidates');
         const candidates = listReleaseCandidates(projectRoot, 20);
         if (flags.json) writeJson(io, { candidates });
-        else if (!candidates.length) io.stdout.write('No local release candidates have been built.\\n');
+        else if (!candidates.length) io.stdout.write('No local release candidates have been built.\n');
         else {
-          io.stdout.write('FORGE local release candidates\\n');
+          io.stdout.write('FORGE local release candidates\n');
           for (const candidate of candidates) {
             io.stdout.write('  ' + candidate.package.version + '  ' + candidate.candidateId + '  '
-              + candidate.generatedAt + '\\n');
+              + candidate.generatedAt + '\n');
             for (const artifact of candidate.artifacts) {
-              io.stdout.write('    ' + artifact.name + '  SHA-256 ' + artifact.sha256 + '\\n');
+              io.stdout.write('    ' + artifact.name + '  SHA-256 ' + artifact.sha256 + '\n');
             }
-            io.stdout.write('    Signed: no · Published: no · ' + candidate.outputDirectory + '\\n');
+            io.stdout.write('    Signed: no · Published: no · ' + candidate.outputDirectory + '\n');
           }
         }
         return 0;
@@ -1980,11 +2026,11 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
           const plan = createReleaseCandidatePlan(projectRoot);
           if (flags.json) writeJson(io, plan);
           else {
-            io.stdout.write('FORGE release candidate · ' + (plan.ready ? 'READY TO BUILD' : 'BLOCKED') + '\\n');
+            io.stdout.write('FORGE release candidate · ' + (plan.ready ? 'READY TO BUILD' : 'BLOCKED') + '\n');
             for (const check of plan.checks) {
-              io.stdout.write('  ' + check.status.toUpperCase().padEnd(8) + check.label + ' — ' + check.detail + '\\n');
+              io.stdout.write('  ' + check.status.toUpperCase().padEnd(8) + check.label + ' — ' + check.detail + '\n');
             }
-            io.stdout.write('No artifacts were built. Review the checks, then pass --confirm.\\n');
+            io.stdout.write('No artifacts were built. Review the checks, then pass --confirm.\n');
           }
           return plan.ready ? 2 : 1;
         }
@@ -1994,14 +2040,14 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         });
         if (flags.json) writeJson(io, result);
         else {
-          io.stdout.write('FORGE release candidate built · ' + result.package.version + '\\n');
-          io.stdout.write('  Source commit: ' + result.source.commit + '\\n');
-          io.stdout.write('  Output: ' + result.outputDirectory + '\\n');
+          io.stdout.write('FORGE release candidate built · ' + result.package.version + '\n');
+          io.stdout.write('  Source commit: ' + result.source.commit + '\n');
+          io.stdout.write('  Output: ' + result.outputDirectory + '\n');
           for (const artifact of result.artifacts) {
-            io.stdout.write('  ' + artifact.format + '  ' + artifact.name + '  SHA-256 ' + artifact.sha256 + '\\n');
+            io.stdout.write('  ' + artifact.format + '  ' + artifact.name + '  SHA-256 ' + artifact.sha256 + '\n');
           }
-          io.stdout.write('  Signed: no · Published: no\\n');
-          io.stdout.write('  The signed release and APT Pages gates remain protected and separate.\\n');
+          io.stdout.write('  Signed: no · Published: no\n');
+          io.stdout.write('  The signed release and APT Pages gates remain protected and separate.\n');
         }
         return 0;
       }
@@ -2086,9 +2132,29 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       }
       throw new Error('usage: forge files <list|read|preview|write>');
     }
+    if (command === 'languages') {
+      if (positionals.length > 1) throw new Error('usage: forge languages [directory] [--json]');
+      const report = scanProjectLanguages(projectRoot);
+      if (flags.json) writeJson(io, report);
+      else {
+        io.stdout.write('FORGE language composition · ' + report.sourceFiles + ' source file(s) · ' + report.sourceBytes + ' bytes\n');
+        for (const language of report.languages) {
+          const percentage = language.percentage.toFixed(1).padStart(5) + '%';
+          const adapter = language.verificationAdapter
+            ? ' · adapter ' + (language.verificationAdapter.available ? 'ready' : 'unavailable')
+              + ' (' + language.verificationAdapter.checks.length + ' checks)'
+            : '';
+          io.stdout.write('  ' + language.name.padEnd(14) + percentage + ' · ' + language.files
+            + ' file(s) · ' + language.bytes + ' bytes' + adapter + '\n');
+        }
+        io.stdout.write('  Python and Rust adapters run real project checks when their manifests are detected.\n');
+        if (report.truncated) io.stdout.write('  Scan reached a safety limit; percentages describe the scanned source files only.\n');
+      }
+      return 0;
+    }
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') {
-      await startGui({ projectRoot, port: flags.port, stdout: io.stdout });
+      await (overrides.startGui || startGui)({ projectRoot, port: flags.port, stdout: io.stdout });
       return 0;
     }
     if (command === 'trace') {
@@ -2105,7 +2171,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         }
         const result = { command: 'trace prune', ...pruneEvidence(projectRoot, keep) };
         if (flags.json) writeJson(io, result);
-        else io.stdout.write(`Pruned ${result.removed} event(s); retained ${result.retained} of ${result.total}.\\n`);
+        else io.stdout.write(`Pruned ${result.removed} event(s); retained ${result.retained} of ${result.total}.\n`);
         return 0;
       }
       throw new Error('usage: forge trace <list|prune>');
