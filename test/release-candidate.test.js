@@ -103,6 +103,7 @@ test('candidate plan separates local package gates from signed public publish ga
     assert.equal(ready.publishPerformed, false);
     assert.ok(ready.publishGates.every((check) => check.status !== 'ready'));
   } finally {
+    rmSync(attackRoot, { recursive: true, force: true });
     f.cleanup();
   }
 });
@@ -279,11 +280,12 @@ test('candidate build ignores hostile npm, command lookup and Node preload envir
     ['npm_execpath', 'ComSpec', 'PATH', 'NODE_OPTIONS', 'FORGE_ATTACK_MARKER']
       .map((name) => [name, process.env[name]]),
   );
-  const attackDirectory = path.join(f.root, 'attacker-bin');
+  const attackRoot = mkdtempSync(path.join(os.tmpdir(), 'forge-hostile-environment-'));
+  const attackDirectory = path.join(attackRoot, 'bin');
   mkdirSync(attackDirectory);
-  const marker = path.join(f.root, 'environment-was-executed');
-  const hostileNpm = path.join(f.root, 'attacker-npm-cli.cjs');
-  const hostilePreload = path.join(f.root, 'attacker-preload.cjs');
+  const marker = path.join(attackRoot, 'environment-was-executed');
+  const hostileNpm = path.join(attackRoot, 'attacker-npm-cli.cjs');
+  const hostilePreload = path.join(attackRoot, 'attacker-preload.cjs');
   writeFileSync(hostileNpm,
     "require('node:fs').writeFileSync(process.env.FORGE_ATTACK_MARKER, 'npm_execpath');\\n");
   writeFileSync(hostilePreload,
