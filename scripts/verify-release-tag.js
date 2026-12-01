@@ -185,14 +185,19 @@ export function writeGitHubReleaseOutputs(file, channel) {
     || typeof channel.githubPrerelease !== 'boolean') {
     throw new TypeError('A verified release-channel policy is required.');
   }
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile()) {
-    throw new Error('GitHub output destination must be a regular non-symlink file.');
-  }
-  const descriptor = openSync(file, constants.O_WRONLY | constants.O_APPEND | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_WRONLY | constants.O_APPEND
+    | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino) {
+      throw new Error('GitHub output destination must be a regular non-symlink file.');
+    }
     const after = fstatSync(descriptor);
-    if (!after.isFile()) throw new Error('GitHub output destination changed during validation.');
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino) {
+      throw new Error('GitHub output destination changed during validation.');
+    }
     const lines = [
       'channel=' + channel.channel,
       'npm_tag=' + channel.npmDistTag,
