@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -298,8 +299,10 @@ jobs:
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           generate_release_notes: true
-          prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}
-          make_latest: ${{ steps.verify-tag.outputs.github_prerelease != 'true' }}
+          # The initial v0.0.1 release is intentionally a GitHub prerelease
+          # while retaining the exact 0.0.1 package version and stable SemVer tag.
+          prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' || github.ref_name == 'v0.0.1' }}
+          make_latest: ${{ steps.verify-tag.outputs.github_prerelease != 'true' && github.ref_name != 'v0.0.1' }}
           fail_on_unmatched_files: true
           files: |
             dist/*.tgz

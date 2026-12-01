@@ -32,6 +32,13 @@ test('release environment audit accepts reviewer-protected npm environment and e
   }), []);
 });
 
+test('release environment audit accepts the independently protected PyPI publisher environment', () => {
+  assert.deepEqual(inspectReleaseEnvironment(environment('pypi'), policies(), {
+    expectedName: 'pypi',
+    releaseTag: tag,
+  }), []);
+});
+
 test('release environment audit rejects missing reviewer, self-review, or a broad branch policy', () => {
   const noReviewers = environment();
   noReviewers.protection_rules[0].reviewers = [];

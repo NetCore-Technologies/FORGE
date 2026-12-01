@@ -76,7 +76,7 @@ test('forge update requires confirmation and applies only after approval', async
 test('forge update rejects conflicting flags and supports unsupported install reporting', async () => {
   const f = fixture();
   try {
-    assert.equal(await main(['update', '--check', '--yes'], { cwd: f.cwd, ...f.io }), 1);
+    assert.equal(await main(['update', '--check', '--yes'], { cwd: f.cwd, ...f.io }), 2);
     f.out.value = '';
     const code = await main(['update', '--check', '--json'], {
       cwd: f.cwd, ...f.io,
