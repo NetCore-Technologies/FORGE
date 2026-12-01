@@ -365,7 +365,7 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
   if (typeof script !== 'string'
     || !script.includes('export function promoteContainerDigest')
     || !script.includes('classifyReleaseChannel')
-    || !script.includes("'imagetools', 'inspect'")
+    || !/\['buildx',\s*'imagetools',\s*'inspect',\s*reference\]/.test(script)
     || !script.includes("'imagetools', 'create'")
     || !script.includes('source digest differs')
     || !script.includes('not the requested immutable digest')
