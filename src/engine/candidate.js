@@ -33,11 +33,90 @@ function sha256File(file) {
   });
 }
 
+function releaseCommandEnvironment() {
+  const temporaryDirectory = os.tmpdir();
+  if (process.platform === 'win32') {
+    const windowsDirectory = 'C:\\Windows';
+    const nodeDirectory = path.dirname(realpathSync(process.execPath));
+    return {
+      PATH: [
+        nodeDirectory,
+        path.join(windowsDirectory, 'System32'),
+        windowsDirectory,
+        path.join(windowsDirectory, 'System32', 'Wbem'),
+        'C:\\Program Files\\Git\\cmd',
+        'C:\\Program Files\\Git\\bin',
+      ].join(path.delimiter),
+      SystemRoot: windowsDirectory,
+      WINDIR: windowsDirectory,
+      TEMP: temporaryDirectory,
+      TMP: temporaryDirectory,
+      USERPROFILE: os.homedir(),
+    };
+  }
+  return {
+    PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    HOME: os.homedir(),
+    TMPDIR: temporaryDirectory,
+    TMP: temporaryDirectory,
+    TEMP: temporaryDirectory,
+    LANG: 'C.UTF-8',
+  };
+}
+
+function resolveSystemTool(name) {
+  const candidates = process.platform === 'win32'
+    ? name === 'git'
+      ? [
+        'C:\\Program Files\\Git\\cmd\\git.exe',
+        'C:\\Program Files\\Git\\bin\\git.exe',
+        'C:\\Program Files (x86)\\Git\\cmd\\git.exe',
+      ]
+      : name === 'bash'
+        ? ['C:\\Program Files\\Git\\bin\\bash.exe']
+        : []
+    : name === 'git'
+      ? ['/usr/bin/git', '/bin/git', '/usr/local/bin/git']
+      : name === 'bash'
+        ? ['/usr/bin/bash', '/bin/bash']
+        : name === 'dpkg-deb'
+          ? ['/usr/bin/dpkg-deb', '/bin/dpkg-deb']
+          : [];
+  for (const candidate of candidates) {
+    try {
+      const info = lstatSync(candidate);
+      if (info.isFile() && !info.isSymbolicLink()) return candidate;
+    } catch (cause) {
+      if (cause?.code !== 'ENOENT' && cause?.code !== 'ENOTDIR') throw cause;
+    }
+  }
+  throw new Error('A trusted ' + name + ' executable was not found in the supported system locations.');
+}
+
+function resolveNpmCli() {
+  const nodeDirectory = path.dirname(realpathSync(process.execPath));
+  const candidates = [
+    path.join(nodeDirectory, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.resolve(nodeDirectory, '..', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.resolve(nodeDirectory, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+    path.resolve(nodeDirectory, '..', 'share', 'nodejs', 'npm', 'bin', 'npm-cli.js'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      const info = lstatSync(candidate);
+      if (info.isFile() && !info.isSymbolicLink()) return candidate;
+    } catch (cause) {
+      if (cause?.code !== 'ENOENT' && cause?.code !== 'ENOTDIR') throw cause;
+    }
+  }
+  throw new Error('The trusted npm CLI bundled with this Node.js installation could not be located.');
+}
+
 function runCommand(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: options.env || process.env,
+      env: releaseCommandEnvironment(),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       shell: false,
@@ -114,9 +193,15 @@ function ensureSafeOutputDirectory(projectRoot, relativePath) {
 }
 
 function requireGit(root, args) {
-  const command = process.platform === 'win32' ? 'git.exe' : 'git';
+  const command = resolveSystemTool('git');
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+    const child = spawn(command, args, {
+      cwd: root,
+      env: releaseCommandEnvironment(),
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+      shell: false,
+    });
     let output = '';
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk) => { output += chunk; });
@@ -129,16 +214,11 @@ function requireGit(root, args) {
 }
 
 function npmInvocation(args, cwd) {
-  const npmCli = process.env.npm_execpath;
-  if (npmCli && path.isAbsolute(npmCli)) {
-    return { command: process.execPath, args: [npmCli, ...args], cwd };
-  }
-  if (process.platform === 'win32') {
-    const quote = (value) => '"' + String(value).replace(/"/g, '""') + '"';
-    const commandLine = 'npm.cmd ' + args.map(quote).join(' ');
-    return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', commandLine], cwd };
-  }
-  return { command: 'npm', args, cwd };
+  return {
+    command: realpathSync(process.execPath),
+    args: [resolveNpmCli(), ...args],
+    cwd,
+  };
 }
 
 export function createReleaseCandidatePlan(projectRoot) {
@@ -644,11 +724,11 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
       const builder = path.join(root, 'scripts', 'build-deb.sh');
       const builderInfo = lstatSync(builder);
       if (builderInfo.isFile() && !builderInfo.isSymbolicLink()) {
-        await runCommand('bash', [builder, temporary], { cwd: root });
+        await runCommand(resolveSystemTool('bash'), [builder, temporary], { cwd: root });
         const debian = readdirSync(temporary).find((name) => name.endsWith('_all.deb'));
         if (!debian) throw new Error('Debian package builder finished without producing an all-architecture .deb.');
         const debianPath = path.join(temporary, debian);
-        const fields = await runCommand('dpkg-deb', ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
+        const fields = await runCommand(resolveSystemTool('dpkg-deb'), ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
         const metadata = fields.stdout.trim().split(/\r?\n/);
         if (metadata[0] !== 'forge' || metadata[1] !== manifest.version || metadata[2] !== 'all') {
           throw new Error('Debian package metadata does not match the FORGE release manifest.');
