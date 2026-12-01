@@ -39,7 +39,7 @@ async function withControlCenter(root, callback, options = {}) {
     const cookie = String(setup.headers.get('set-cookie') || '').split(';', 1)[0];
     const request = (url, options = {}) => fetch(url, {
       ...options,
-      headers: { ...(options.headers || {}), Cookie: cookie },
+      headers: { Origin: origin, ...(options.headers || {}), Cookie: cookie },
     });
     await callback({ origin, request });
   } finally {
