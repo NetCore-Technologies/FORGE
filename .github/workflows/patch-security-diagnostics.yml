@@ -26,6 +26,8 @@ jobs:
         run: npm test
       - name: Run repository source and policy lint
         run: npm run lint
+      - name: Run Python SDK regression tests
+        run: python -m unittest discover -s test/python-sdk -v
       - name: Audit every reported vulnerability severity
         run: npm audit --audit-level=low
 
