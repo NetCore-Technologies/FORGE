@@ -1,5 +1,5 @@
 import {
-  constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync,
+  constants, closeSync, fstatSync, lstatSync, mkdirSync,
   readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
