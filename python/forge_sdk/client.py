@@ -107,6 +107,7 @@ class ForgeClient:
         try:
             jar.load(ignore_discard=True, ignore_expires=True)
         except (OSError, http.cookiejar.LoadError):
+            # An unreadable or absent cookie file is an empty session; login can recreate it.
             return
         for cookie in jar:
             self.cookie_jar.set_cookie(cookie)
@@ -118,7 +119,7 @@ class ForgeClient:
         try:
             os.chmod(self.cookie_file.parent, 0o700)
         except OSError:
-            pass
+            # Some filesystems do not support chmod; the client still uses the private cookie path.
         jar = http.cookiejar.MozillaCookieJar(str(self.cookie_file))
         for cookie in self.cookie_jar:
             jar.set_cookie(cookie)
@@ -217,6 +218,7 @@ class ForgeClient:
             try:
                 self.cookie_file.unlink()
             except FileNotFoundError:
+                # The local session is already cleared when no saved cookie file exists.
                 pass
 
     def logout(self) -> dict[str, Any]:
