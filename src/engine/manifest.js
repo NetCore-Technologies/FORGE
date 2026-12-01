@@ -3,10 +3,10 @@ import {
   closeSync,
   fstatSync,
   lstatSync,
-  openSync,
   readFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../safe-fs.js';
 
 const MANIFEST_PATH = '.forge/verification-manifest.json';
 const MAX_MANIFEST_BYTES = 256 * 1024;
@@ -33,10 +33,11 @@ function readManifest(projectRoot) {
   const file = path.join(projectRoot, MANIFEST_PATH);
   let descriptor;
   try {
-    descriptor = openSync(
-      file,
-      constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0),
-    );
+    descriptor = openNoFollowSync(file, {
+      label: MANIFEST_PATH,
+      flags: constants.O_RDONLY,
+      symlinkMessage: MANIFEST_PATH + ' must be a regular file, not a symbolic link.',
+    });
   } catch (cause) {
     if (cause?.code === 'ENOENT') return null;
     throw cause;
