@@ -18,6 +18,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | --- | --- |
 | `forge --help` | Show help |
 | `forge --version` | Show version |
+| `forge update [--check] [--yes] [--json]` | Check or apply updates using the detected APT, npm, channel installer or source-checkout route |
 | `forge init [directory]` | Initialise local configuration and event history |
 | `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
 | `forge languages [directory] [--json]` | Report source-language percentages, file/byte totals and each supported verification adapter's available checks |
