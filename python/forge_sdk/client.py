@@ -119,7 +119,8 @@ class ForgeClient:
         try:
             os.chmod(self.cookie_file.parent, 0o700)
         except OSError:
-            # Some filesystems do not support chmod; the client still uses the private cookie path.
+            # Some filesystems do not support chmod; continue with the restricted cookie location.
+            pass
         jar = http.cookiejar.MozillaCookieJar(str(self.cookie_file))
         for cookie in self.cookie_jar:
             jar.set_cookie(cookie)
@@ -127,6 +128,7 @@ class ForgeClient:
         try:
             os.chmod(self.cookie_file, 0o600)
         except OSError:
+            # The filesystem may not implement chmod; do not discard the session or cookie contents.
             pass
 
     def _request(
