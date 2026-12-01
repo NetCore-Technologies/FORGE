@@ -83,8 +83,9 @@ function resolveSystemTool(name) {
           : [];
   for (const candidate of candidates) {
     try {
-      const info = lstatSync(candidate);
-      if (info.isFile() && !info.isSymbolicLink()) return candidate;
+      const resolved = realpathSync(candidate);
+      const info = lstatSync(resolved);
+      if (info.isFile() && !info.isSymbolicLink()) return resolved;
     } catch (cause) {
       if (cause?.code !== 'ENOENT' && cause?.code !== 'ENOTDIR') throw cause;
     }
