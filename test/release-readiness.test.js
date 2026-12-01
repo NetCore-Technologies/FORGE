@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectContainerDigestPromotion, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows, inspectPypiPublishingWorkflow } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectContainerDigestPromotion, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows, inspectPypiPublishingWorkflow, inspectWorkflowStepInputBlocks } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -232,6 +232,12 @@ test('PyPI publication is gated, signed-tag and support-window verified, reviewe
     .some((message) => message.includes('independent approval')));
   assert.ok(inspectPypiPublishingWorkflow(workflow.replaceAll("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}", 'if: always()'))
     .some((message) => message.includes('disabled unless FORGE_RELEASE_ENABLED')));
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replace("needs.pypi-version-check.outputs.already_published != 'true'", "needs.pypi-version-check.outputs.already_published == 'true'"))
+    .some((message) => message.includes('skip the complete version')));
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replace('pypi-version-check:', 'registry-check:'))
+    .some((message) => message.includes('version preflight/recheck')));
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replace('pypi-version-recheck:', 'registry-recheck:'))
+    .some((message) => message.includes('version preflight/recheck')));
 });
 
 test('release publishers use the pinned repaired CI workflow when dispatching an existing tag', () => {
@@ -241,6 +247,25 @@ test('release publishers use the pinned repaired CI workflow when dispatching an
     const workflow = readFileSync(path.join(root, '.github/workflows', file), 'utf8');
     assert.ok(workflow.includes(expected), file + ' must use the pinned release CI workflow');
   }
+});
+
+test('release workflows reject duplicate step-level with mappings', () => {
+  const valid = [
+    'jobs:',
+    '  build:',
+    '    steps:',
+    '      - uses: actions/checkout@v4',
+    '        with:',
+    '          fetch-depth: 0',
+    '      - run: echo ok',
+  ].join(String.fromCharCode(10));
+  assert.deepEqual(inspectWorkflowStepInputBlocks(valid, 'fixture'), []);
+  const malformed = valid.replace(
+    '          fetch-depth: 0',
+    '          fetch-depth: 0\n        with:\n          persist-credentials: false',
+  );
+  assert.ok(inspectWorkflowStepInputBlocks(malformed, 'fixture')
+    .some((message) => message.includes('more than one with mapping')));
 });
 
 test('reusable CI concurrency is scoped to the calling workflow to prevent cross-publisher cancellation', () => {

@@ -49,21 +49,55 @@ jobs:
       - name: Enforce scheduled release freeze windows
         run: node .forge-release-tools/scripts/release-freeze.js
 
-  build:
+  pypi-version-check:
     needs: [quality-gates, release-freeze-check]
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      already_published: ${{ steps.check.outputs.already_published }}
+    steps:
+      - name: Check whether any files already exist for this PyPI version
+        id: check
+        env:
+          FORGE_RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${FORGE_RELEASE_TAG#v}"
+          [[ "$FORGE_RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]] || { echo "::error::Invalid PyPI release tag." >&2; exit 1; }
+          status="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output "$RUNNER_TEMP/pypi-version.json" --write-out '%{http_code}' "https://pypi.org/pypi/FORGE-ALL/${version}/json")"
+          case "$status" in
+            200)
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              echo "PyPI FORGE-ALL ${version} already exists; skipping the entire PyPI release so an existing wheel/sdist pair is never mixed with a rebuild." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            404)
+              echo "already_published=false" >> "$GITHUB_OUTPUT"
+              echo "No PyPI release exists for FORGE-ALL ${version}; a complete new distribution set may be published." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::error::PyPI version check returned HTTP ${status}; refusing to publish when availability is unknown." >&2
+              exit 1
+              ;;
+          esac
+
+  build:
+    needs: [quality-gates, release-freeze-check, pypi-version-check]
+    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' && needs.pypi-version-check.outputs.already_published != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Checkout trusted release helper tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           path: .forge-release-tools
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -105,9 +139,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  pypi-version-recheck:
+    needs: [build, pypi-version-recheck]
+    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' && needs.build.result == 'success' && needs.pypi-version-recheck.outputs.already_published != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      already_published: ${{ steps.check.outputs.already_published }}
+    steps:
+      - name: Re-check whether the immutable PyPI version exists after building
+        id: check
+        env:
+          FORGE_RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${FORGE_RELEASE_TAG#v}"
+          status="$(curl --silent --show-error --retry 3 --retry-all-errors --retry-delay 2 --output "$RUNNER_TEMP/pypi-version.json" --write-out '%{http_code}' "https://pypi.org/pypi/FORGE-ALL/${version}/json")"
+          case "$status" in
+            200)
+              echo "already_published=true" >> "$GITHUB_OUTPUT"
+              echo "PyPI FORGE-ALL ${version} appeared during the build; skipped the entire publish job to preserve the existing distribution set." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            404)
+              echo "already_published=false" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::PyPI version re-check returned HTTP ${status}; refusing to publish when availability is unknown." >&2
+              exit 1
+              ;;
+          esac
+
   publish:
     needs: build
-    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
+    if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment:
       name: pypi

@@ -401,31 +401,47 @@ export function inspectPypiPublishingWorkflow(source) {
   if (!source.includes('  quality-gates:\n    name: Reusable cross-platform release quality gates\n    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@d2ddd83cdef57cc07620d4fbfe03d104709266bb')) {
     errors.push('PyPI publishing must wait for the shared cross-platform quality gates.');
   }
-  if (!source.includes("if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}")
-    || !source.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")) {
+  if (!source.includes("if: \${{ vars.FORGE_RELEASE_ENABLED != 'true' }}")
+    || !source.includes("if: \${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")) {
     errors.push('PyPI build and publication must be disabled unless FORGE_RELEASE_ENABLED is exactly true.');
   }
   if (!source.includes('  release-disabled:') || !source.includes('Keep PyPI publishing disabled')) {
     errors.push('PyPI workflow must report when publication is intentionally disabled.');
   }
+  const versionCheck = extractNamedJob(source, 'pypi-version-check');
+  const versionRecheck = extractNamedJob(source, 'pypi-version-recheck');
   const build = extractNamedJob(source, 'build');
   const publish = extractNamedJob(source, 'publish');
-  if (!build || !publish) {
-    errors.push('PyPI workflow must define separate build and protected publish jobs.');
+  if (!versionCheck || !versionRecheck || !build || !publish) {
+    errors.push('PyPI workflow must define version preflight/recheck, build and protected publish jobs.');
     return errors;
   }
-  if (!build.includes('needs: [quality-gates, release-freeze-check]')
+  if (!versionCheck.includes('https://pypi.org/pypi/FORGE-ALL/\${version}/json')
+    || !versionCheck.includes('already_published=true')
+    || !versionCheck.includes('already_published=false')
+    || !versionCheck.includes('outputs:')
+    || !versionCheck.includes('already_published: \${{ steps.check.outputs.already_published }}')) {
+    errors.push('PyPI must fail closed on unknown registry state and detect existing immutable versions before building.');
+  }
+  if (!build.includes('needs: [quality-gates, release-freeze-check, pypi-version-check]')
+    || !build.includes("if: \${{ vars.FORGE_RELEASE_ENABLED == 'true' && needs.pypi-version-check.outputs.already_published != 'true' }}")
     || !build.includes('python -m build --sdist --wheel --outdir dist python')
     || !build.includes('python -m twine check dist/*')
     || !build.includes('actions/upload-artifact')
     || !build.includes('if-no-files-found: error')) {
-    errors.push('PyPI build must follow quality/freeze gates and produce validated wheel and source distributions.');
+    errors.push('PyPI build must run only for a new version after quality/freeze/registry gates and produce validated wheel and source distributions.');
   }
-  if (!publish.includes('needs: build')
-    || !publish.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")
+  if (!versionRecheck.includes('needs: build')
+    || !versionRecheck.includes('https://pypi.org/pypi/FORGE-ALL/\${version}/json')
+    || !versionRecheck.includes('already_published=true')
+    || !versionRecheck.includes('already_published=false')) {
+    errors.push('PyPI must re-check the complete immutable version after build and before entering protected publication.');
+  }
+  if (!publish.includes('needs: [build, pypi-version-recheck]')
+    || !publish.includes("if: \${{ vars.FORGE_RELEASE_ENABLED == 'true' && needs.build.result == 'success' && needs.pypi-version-recheck.outputs.already_published != 'true' }}")
     || !publish.includes('environment:\n      name: pypi')
     || !publish.includes('permissions:\n      contents: read\n      id-token: write\n      actions: read')) {
-    errors.push('PyPI publication must be release-gated, use the protected pypi environment and scope OIDC/Actions permissions to the publish job.');
+    errors.push('PyPI publication must skip the complete version if files already exist and use the protected pypi environment with job-scoped OIDC/Actions permissions.');
   }
   if (source.slice(0, source.indexOf('jobs:')).includes('id-token: write')) {
     errors.push('PyPI OIDC write permission must not be granted globally.');
@@ -444,17 +460,15 @@ export function inspectPypiPublishingWorkflow(source) {
     || !publish.includes('node .forge-release-tools/scripts/release-freeze.js')) {
     errors.push('PyPI publishing must load and re-check current trusted release policy from main.');
   }
-  if (!publish.includes('FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}')
-    || !publish.includes('FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}')
-    || !publish.includes('path: .forge-release-tools')
-    || !publish.includes('ref: main')
+  if (!publish.includes('FORGE_RELEASE_SIGNING_PUBLIC_KEY: \${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}')
+    || !publish.includes('FORGE_RELEASE_SIGNING_FINGERPRINT: \${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}')
     || !publish.includes('FORGE_RELEASE_ENVIRONMENT: pypi')
-    || !publish.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')
-    || !publish.includes('GH_TOKEN: ${{ github.token }}')) {
+    || !publish.includes('GITHUB_ACTOR_ID: \${{ github.actor_id }}')
+    || !publish.includes('GH_TOKEN: \${{ github.token }}')) {
     errors.push('PyPI publication must pin the tag signer and audit its exact protected environment and triggering actor.');
   }
   if (!publish.includes('skip-existing: true')) {
-    errors.push('PyPI publication must safely skip distribution files that already exist for the immutable version.');
+    errors.push('PyPI publication must retain skip-existing as a final race-condition guard.');
   }
   return errors;
 }
@@ -539,6 +553,19 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
   ];
   for (const item of forbiddenCredentials) {
     if (item.pattern.test(job)) errors.push('npm trusted publishing must not use ' + item.label + '.');
+  }
+  return errors;
+}
+
+export function inspectWorkflowStepInputBlocks(source, label = 'Workflow') {
+  if (typeof source !== 'string' || !source.trim()) return [label + ' source is missing.'];
+  const errors = [];
+  const steps = source.split(/\n(?=      - )/);
+  for (let index = 0; index < steps.length; index += 1) {
+    const withBlocks = steps[index].match(/^        with:\s*$/gm) || [];
+    if (withBlocks.length > 1) {
+      errors.push(label + ' step ' + (index + 1) + ' declares more than one with mapping.');
+    }
   }
   return errors;
 }
@@ -1147,6 +1174,14 @@ function run() {
     candidateVersion: process.env.FORGE_CANDIDATE_VERSION || '',
     releaseTag: process.env.FORGE_RELEASE_TAG || '',
   });
+  for (const [label, file] of [
+    ['npm', '.github/workflows/npm-publish.yml'],
+    ['GitHub Release', '.github/workflows/release-assets.yml'],
+    ['PyPI', '.github/workflows/publish-pypi.yml'],
+    ['OCI', '.github/workflows/container-publish.yml'],
+  ]) {
+    report.errors.push(...inspectWorkflowStepInputBlocks(readFileSync(path.join(root, file), 'utf8'), label));
+  }
   report.errors.push(...inspectReleaseWorkflowGuards({
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
