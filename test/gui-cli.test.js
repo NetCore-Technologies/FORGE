@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createGuiServer } from '../src/gui.js';
+import { main } from '../src/cli.js';
+import { createGuiServer, startGui } from '../src/gui.js';
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-cli-'));
@@ -108,6 +109,33 @@ test('GUI CLI runner exposes only allowlisted native commands and no shell input
       assert.ok(run.stdout.includes('"traceId"'));
     });
   } finally {
+    f.cleanup();
+  }
+});
+
+
+test('forge gui starts the Control Center directly without npm start', async () => {
+  const f = fixture();
+  let started;
+  const output = { value: '' };
+  try {
+    const code = await main(['gui', '--port', '0'], {
+      cwd: f.root,
+      stdout: { write: (chunk) => { output.value += String(chunk); } },
+      stderr: { write: () => {} },
+      startGui: async (options) => {
+        started = await startGui(options);
+        return started;
+      },
+    });
+    assert.equal(code, 0);
+    assert.ok(started && started.port > 0);
+    assert.match(output.value, /FORGE Control Center: http:\/\/127\.0\.0\.1:/);
+    const response = await fetch(started.url);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /FORGE/i);
+  } finally {
+    if (started?.server?.listening) await new Promise((resolve) => started.server.close(resolve));
     f.cleanup();
   }
 });
