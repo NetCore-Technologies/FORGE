@@ -5,20 +5,26 @@ const ROADMAP_FILE = fileURLToPath(new URL('../docs/ROADMAP.md', import.meta.url
 const MAX_ROADMAP_BYTES = 2 * 1024 * 1024;
 
 function readCanonicalRoadmap() {
-  const pathInfo = lstatSync(ROADMAP_FILE);
-  if (pathInfo.isSymbolicLink() || !pathInfo.isFile() || pathInfo.size > MAX_ROADMAP_BYTES) {
-    throw new Error('The canonical roadmap must be a regular file no larger than 2 MiB.');
-  }
-  let descriptor;
+  const descriptor = openSync(ROADMAP_FILE,
+    constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
-    descriptor = openSync(ROADMAP_FILE, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-    const info = fstatSync(descriptor);
-    if (!info.isFile() || info.size > MAX_ROADMAP_BYTES) {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(ROADMAP_FILE);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size > MAX_ROADMAP_BYTES) {
+      throw new Error('The canonical roadmap must be a regular file no larger than 2 MiB.');
+    }
+    const bytes = readFileSync(descriptor);
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
       throw new Error('The canonical roadmap changed or exceeded its read limit.');
     }
-    return readFileSync(descriptor, 'utf8');
+    return bytes.toString('utf8');
   } finally {
-    if (descriptor !== undefined) closeSync(descriptor);
+    closeSync(descriptor);
   }
 }
 

@@ -273,18 +273,22 @@ function readArchiveDirectory(directory) {
     throw new Error('Archive input directory must contain exactly one .tgz file and no other entries.');
   }
   const file = path.join(directory, names[0]);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size === 0 || before.size > MAX_ARCHIVE_BYTES) {
-    throw new Error('Package archive must be a regular non-symlink file under the 250 MiB limit.');
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
-    const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_ARCHIVE_BYTES) {
-      throw new Error('Package archive changed while it was being opened.');
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size === 0 || opened.size > MAX_ARCHIVE_BYTES) {
+      throw new Error('Package archive must be a regular non-symlink file under the 250 MiB limit.');
     }
     const bytes = readFileSync(descriptor);
-    if (bytes.length !== after.size) throw new Error('Package archive changed while it was being read.');
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
+      throw new Error('Package archive changed while it was being read.');
+    }
     return { name: names[0], bytes };
   } finally {
     closeSync(descriptor);

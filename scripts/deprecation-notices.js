@@ -304,18 +304,22 @@ export function renderDeprecationNotices(registry, { currentVersion } = {}) {
 }
 
 function readRegularFile(file, maximumBytes, description) {
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size > maximumBytes) {
-    throw new Error(description + ' must be a regular non-symlink file under ' + maximumBytes + ' bytes.');
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
-    const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > maximumBytes) {
-      throw new Error(description + ' changed during reading.');
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size > maximumBytes) {
+      throw new Error(description + ' must be a regular non-symlink file under ' + maximumBytes + ' bytes.');
     }
     const bytes = readFileSync(descriptor);
-    if (bytes.length !== after.size) throw new Error(description + ' changed during reading.');
+    const after = fstatSync(descriptor);
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
+      throw new Error(description + ' changed during reading.');
+    }
     return bytes.toString('utf8');
   } finally {
     closeSync(descriptor);

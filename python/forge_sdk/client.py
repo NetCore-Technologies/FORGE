@@ -107,6 +107,7 @@ class ForgeClient:
         try:
             jar.load(ignore_discard=True, ignore_expires=True)
         except (OSError, http.cookiejar.LoadError):
+            # An unreadable or absent cookie file is an empty session; login can recreate it.
             return
         for cookie in jar:
             self.cookie_jar.set_cookie(cookie)
@@ -117,16 +118,26 @@ class ForgeClient:
         self.cookie_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         try:
             os.chmod(self.cookie_file.parent, 0o700)
-        except OSError:
-            pass
+        except OSError as cause:
+            raise ForgeError(
+                "Cannot secure the saved cookie directory permissions; cookie persistence was skipped."
+            ) from cause
         jar = http.cookiejar.MozillaCookieJar(str(self.cookie_file))
         for cookie in self.cookie_jar:
             jar.set_cookie(cookie)
         jar.save(ignore_discard=True, ignore_expires=True)
         try:
             os.chmod(self.cookie_file, 0o600)
-        except OSError:
-            pass
+        except OSError as cause:
+            try:
+                self.cookie_file.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                raise ForgeError(
+                    "Cannot secure saved cookie permissions and could not remove the cookie file."
+                ) from cleanup_error
+            raise ForgeError(
+                "Cannot secure saved cookie permissions; cookie persistence was removed."
+            ) from cause
 
     def _request(
         self,
@@ -214,10 +225,7 @@ class ForgeClient:
     def _clear_saved_session(self) -> None:
         self.cookie_jar.clear()
         if self.cookie_file:
-            try:
-                self.cookie_file.unlink()
-            except FileNotFoundError:
-                pass
+            self.cookie_file.unlink(missing_ok=True)
 
     def logout(self) -> dict[str, Any]:
         result = self._request("/api/auth/logout", method="POST", payload={})

@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, closeSync, fstatSync, lstatSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { fileURLToPath } from 'node:url';
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -185,14 +186,21 @@ export function writeGitHubReleaseOutputs(file, channel) {
     || typeof channel.githubPrerelease !== 'boolean') {
     throw new TypeError('A verified release-channel policy is required.');
   }
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile()) {
-    throw new Error('GitHub output destination must be a regular non-symlink file.');
-  }
-  const descriptor = openSync(file, constants.O_WRONLY | constants.O_APPEND | (constants.O_NOFOLLOW || 0));
+  const descriptor = openNoFollowSync(file, {
+    label: 'GitHub release output file',
+    flags: constants.O_WRONLY | constants.O_APPEND,
+  });
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino) {
+      throw new Error('GitHub output destination must be a regular non-symlink file.');
+    }
     const after = fstatSync(descriptor);
-    if (!after.isFile()) throw new Error('GitHub output destination changed during validation.');
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino) {
+      throw new Error('GitHub output destination changed during validation.');
+    }
     const lines = [
       'channel=' + channel.channel,
       'npm_tag=' + channel.npmDistTag,
@@ -345,7 +353,22 @@ export function verifyReleaseTag({
 }
 function run() {
   const tagName = process.argv[2] || '';
-  const manifest = JSON.parse(readFileSync(path.resolve('package.json'), 'utf8'));
+  if (typeof tagName !== 'string' || !tagName.startsWith('v') || !SEMVER.test(tagName.slice(1))) {
+    throw new Error('Release tag must be a valid v-prefixed semantic version.');
+  }
+  const taggedManifest = spawnSync('git', ['show', 'refs/tags/' + tagName + ':package.json'], {
+    cwd: process.cwd(),
+    encoding: 'utf8',
+    stdio: 'pipe',
+    timeout: 15000,
+    maxBuffer: 1024 * 1024,
+    windowsHide: true,
+    shell: false,
+  });
+  if (taggedManifest.error || taggedManifest.status !== 0) {
+    throw new Error('The signed release tag does not contain a readable package.json manifest.');
+  }
+  const manifest = JSON.parse(taggedManifest.stdout);
   const report = verifyReleaseTag({
     tagName,
     packageVersion: manifest.version,

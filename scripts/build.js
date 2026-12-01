@@ -129,7 +129,6 @@ export function buildGui({ projectRoot = process.cwd() } = {}) {
     stageInstalled = true;
     if (previousBuildMoved) {
       rmSync(backup, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
-      previousBuildMoved = false;
     }
     return manifest;
   } catch (cause) {

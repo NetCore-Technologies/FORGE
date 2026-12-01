@@ -1,15 +1,44 @@
 import pathlib
 import sys
+import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "python"))
 
-from forge_sdk import ForgeClient
+from forge_sdk import ForgeClient, ForgeError
 from forge_sdk.cli import build_parser
 
 
 class ForgeClientTests(unittest.TestCase):
+    def test_save_cookies_fails_closed_when_directory_permissions_cannot_be_restricted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cookie_file = pathlib.Path(directory) / "private" / "session.cookies"
+            client = ForgeClient(cookie_file=cookie_file)
+            with patch("forge_sdk.client.os.chmod", side_effect=PermissionError("chmod denied")):
+                with self.assertRaisesRegex(ForgeError, "cookie directory permissions"):
+                    client._save_cookies()
+            self.assertFalse(cookie_file.exists())
+
+    def test_save_cookies_removes_cookie_file_when_file_permissions_cannot_be_restricted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cookie_file = pathlib.Path(directory) / "private" / "session.cookies"
+            client = ForgeClient(cookie_file=cookie_file)
+            with patch(
+                "forge_sdk.client.os.chmod",
+                side_effect=[None, PermissionError("chmod denied")],
+            ):
+                with self.assertRaisesRegex(ForgeError, "cookie persistence was removed"):
+                    client._save_cookies()
+            self.assertFalse(cookie_file.exists())
+
+    def test_clear_saved_session_is_idempotent_when_cookie_file_is_absent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cookie_file = pathlib.Path(directory) / "missing.cookies"
+            client = ForgeClient(cookie_file=cookie_file)
+            client._clear_saved_session()
+            self.assertFalse(cookie_file.exists())
+
     def test_cancel_run_posts_only_to_the_validated_loopback_run_endpoint(self):
         client = ForgeClient()
         run_id = "7a568ef1-b76c-4237-a8d3-785bcb2d9341"

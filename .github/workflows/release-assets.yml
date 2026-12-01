@@ -29,8 +29,8 @@ jobs:
     env:
       FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -51,8 +51,8 @@ jobs:
       GITHUB_ACTOR_ID: ${{ github.actor_id }}
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -86,10 +86,10 @@ jobs:
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
       FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: release,npm
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -229,7 +229,7 @@ jobs:
           done
           sha256sum --check SHA256SUMS-extra
       - name: Generate GitHub build provenance for Debian and installer assets
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: 'release-assets/*'
       - name: Verify provenance for every Debian and installer asset
@@ -242,7 +242,7 @@ jobs:
             gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-assets.yml" --source-ref "$GITHUB_REF" --predicate-type https://slsa.dev/provenance/v1 --cert-oidc-issuer https://token.actions.githubusercontent.com --deny-self-hosted-runners >/dev/null
           done
       - name: Generate GitHub build provenance for release artifacts
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: 'dist/*'
       - name: Verify provenance identity and SLSA predicate for every release subject
@@ -253,9 +253,9 @@ jobs:
           FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/release-assets.yml
         run: npm run verify:provenance -- dist
       - name: Configure Buildx for immutable previous-image inspection
-        uses: docker/setup-buildx-action@v4.4.1
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Authenticate read-only access to GitHub Container Registry
-        uses: docker/login-action@v4.6.0
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -295,7 +295,7 @@ jobs:
           expected_fingerprint="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
           grep -F "[GNUPG:] VALIDSIG $expected_fingerprint" <<< "$status"
       - name: Publish GitHub release assets
-        uses: softprops/action-gh-release@v3.0.4
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
           generate_release_notes: true
           prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' }}

@@ -11,7 +11,6 @@ on:
         type: string
 permissions:
   contents: read
-  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -30,12 +29,20 @@ jobs:
       FORGE_RELEASE_SOURCE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
       FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
       FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+      FORGE_RELEASE_TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || inputs.release_tag }}
+      FORGE_WORKFLOW_RUN_HEAD_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
+      FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}
+      FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
+      FORGE_APT_SIGNING_KEY_ID: ${{ vars.FORGE_APT_SIGNING_KEY_ID }}
+      FORGE_APT_KEY_FINGERPRINT: ${{ vars.FORGE_APT_KEY_FINGERPRINT }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      # This privileged workflow only checks out trusted default-branch code.
+      # The signed release tag is parsed as data; no scripts from it are executed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -74,6 +81,11 @@ jobs:
           }
           test -n "$FORGE_RELEASE_SIGNING_PUBLIC_KEY"
           test -n "$FORGE_RELEASE_SIGNING_FINGERPRINT"
+          if [[ -n "$FORGE_WORKFLOW_RUN_HEAD_SHA" ]]; then
+            [[ "$FORGE_WORKFLOW_RUN_HEAD_SHA" =~ ^[a-f0-9]{40,64}$ ]] || { echo "::error::Invalid upstream release workflow commit." >&2; exit 1; }
+            release_commit="$(git rev-parse --verify "refs/tags/$FORGE_RELEASE_TAG^{commit}")"
+            test "$release_commit" = "$FORGE_WORKFLOW_RUN_HEAD_SHA"
+          fi
           export GNUPGHOME="$RUNNER_TEMP/forge-release-gnupg"
           install -d -m 700 "$GNUPGHOME"
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
@@ -220,7 +232,7 @@ jobs:
           exit 1
       - name: Deploy the website and signed APT repository
         id: deployment
-        uses: actions/deploy-pages@v5.0.1
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         with:
           artifact_name: github-pages
       - name: Record public repository key pins

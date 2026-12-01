@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -29,8 +30,8 @@ jobs:
     env:
       FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -51,8 +52,8 @@ jobs:
       GITHUB_ACTOR_ID: ${{ github.actor_id }}
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
     steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
@@ -86,7 +87,7 @@ jobs:
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
       FORGE_REQUIRED_APPROVAL_ENVIRONMENTS: npm,release
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Verify signed annotated release tag
@@ -107,7 +108,7 @@ jobs:
           git fetch --tags origin
           node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Set up Node.js for OIDC publishing
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -160,7 +161,7 @@ jobs:
           npm run sign:artifacts -- dist
           FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
       - name: Generate GitHub build provenance for the exact npm archive
-        uses: actions/attest-build-provenance@v3
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
         with:
           subject-path: 'dist/*'
       - name: Verify provenance identity and SLSA predicate for every npm subject

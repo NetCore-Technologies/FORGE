@@ -1,4 +1,4 @@
-import { constants, closeSync, lstatSync, openSync, unlinkSync, writeFileSync, fsyncSync, readFileSync } from 'node:fs';
+import { constants, closeSync, openSync, unlinkSync, writeFileSync, fsyncSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -12,14 +12,15 @@ function normalizeFingerprint(value) {
 
 function writeSignatureExclusive(directory, name, content) {
   const target = path.join(directory, name);
-  try {
-    lstatSync(target);
-    throw new Error('Refusing to overwrite an existing signature: ' + name);
-  } catch (cause) {
-    if (cause.code !== 'ENOENT') throw cause;
-  }
   const noFollow = constants.O_NOFOLLOW || 0;
-  const descriptor = openSync(target, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
+  let descriptor;
+  try {
+    // O_EXCL makes the create-if-absent decision atomically; no path pre-check.
+    descriptor = openSync(target, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | noFollow, 0o600);
+  } catch (cause) {
+    if (cause?.code === 'EEXIST') throw new Error('Refusing to overwrite an existing signature: ' + name);
+    throw cause;
+  }
   try {
     writeFileSync(descriptor, content);
     fsyncSync(descriptor);

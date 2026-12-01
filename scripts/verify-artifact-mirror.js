@@ -2,6 +2,7 @@ import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync } fr
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { inspectArtifactBundle } from './verify-release-artifacts.js';
 
 const MAX_MANIFEST_BYTES = 1024 * 1024;
@@ -9,17 +10,24 @@ const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,180}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 
 function readManifest(file) {
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > MAX_MANIFEST_BYTES) {
-    throw new Error('Mirror manifest must be a regular non-symlink file under 1 MiB.');
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Mirror file', flags: constants.O_RDONLY });
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > MAX_MANIFEST_BYTES) {
+      throw new Error('Mirror manifest must be a regular non-symlink file under 1 MiB.');
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_MANIFEST_BYTES) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size
+      || after.size > MAX_MANIFEST_BYTES) {
       throw new Error('Mirror manifest changed or exceeded its size limit.');
     }
-    return readFileSync(descriptor, 'utf8');
+    return bytes.toString('utf8');
   } finally {
     closeSync(descriptor);
   }
@@ -28,17 +36,23 @@ function readManifest(file) {
 function readArtifact(directory, name, maxBytes) {
   if (!SAFE_NAME.test(name)) throw new Error('Mirror manifest contains an unsafe file name.');
   const file = path.join(directory, name);
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > maxBytes) {
-    throw new Error('Mirrored artifact is not a regular file within its size limit: ' + name);
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > maxBytes) {
+      throw new Error('Mirrored artifact is not a regular file within its size limit: ' + name);
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > maxBytes) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size || after.size > maxBytes) {
       throw new Error('Mirrored artifact changed or exceeded its size limit: ' + name);
     }
-    return readFileSync(descriptor);
+    return bytes;
   } finally {
     closeSync(descriptor);
   }

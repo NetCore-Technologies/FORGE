@@ -281,9 +281,55 @@ function send(response, method, code, type, payload) {
   else response.end(payload);
 }
 
+function publicErrorMessage(cause, fallback = 'The request could not be completed.') {
+  if (!cause || typeof cause.message !== 'string') return fallback;
+  const message = cause.message.replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+  const hasSafeClientShape = cause.clientMessage === true
+    || (Number.isInteger(cause.statusCode) && cause.statusCode >= 400 && cause.statusCode < 500)
+    || /\b(?:must|unsupported|invalid|incorrect|different|blocked|requires?|confirmation|verification|evaluation|not found|cannot|not allowed|expected|exceeds|too many|select|unknown|missing|already|unavailable)\b/i.test(message);
+  const exposesPath = /(?:^|[\s'"(])(?:\/(?:home|tmp|etc|var|Users|opt|root)\/|[A-Za-z]:\\)/i.test(message);
+  const exposesSystemError = /\b(?:ENOENT|EACCES|ELOOP|EPERM|EBUSY|EMFILE|ENFILE):/i.test(message);
+  if (!hasSafeClientShape || !message || message.length > 512 || exposesPath || exposesSystemError) {
+    return fallback;
+  }
+  return message;
+}
+
+function safeLogField(value, maxLength = 512) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, maxLength);
+}
+
+function safeRequestPath(requestUrl) {
+  const raw = typeof requestUrl === 'string' ? requestUrl : '/';
+  const pathname = raw.split('?', 1)[0];
+  const safe = safeLogField(pathname, 256);
+  return safe.startsWith('/') ? safe : '/[invalid]';
+}
+
+function logInternalError(event, cause) {
+  console.error(JSON.stringify({
+    scope: 'FORGE GUI',
+    event: safeLogField(event, 64),
+    errorType: safeLogField(cause instanceof Error ? cause.name : 'UnknownError', 64),
+    message: safeLogField(cause instanceof Error ? cause.message : 'Unknown failure'),
+  }));
+}
+
+function logRequestFailure(method, requestUrl, cause) {
+  console.error(JSON.stringify({
+    scope: 'FORGE GUI',
+    event: 'request_failed',
+    method: safeLogField(method, 16),
+    path: safeRequestPath(requestUrl),
+    errorType: safeLogField(cause instanceof Error ? cause.name : 'UnknownError', 64),
+    message: safeLogField(cause instanceof Error ? cause.message : 'Unknown failure'),
+  }));
+}
+
 function requestError(statusCode, message) {
   const error = new Error(message);
   error.statusCode = statusCode;
+  error.clientMessage = true;
   return error;
 }
 
@@ -745,7 +791,7 @@ export function createGuiServer(projectRoot, options = {}) {
     }
     root = realpathSync(savedSettings.workspacePath);
   } catch (cause) {
-    workspaceWarning = cause instanceof Error ? cause.message : 'Saved workspace could not be restored.';
+    workspaceWarning = publicErrorMessage(cause, 'Saved workspace could not be restored.');
     root = launchRoot;
     auth.updateSettings({ ...savedSettings, workspacePath: root });
   }
@@ -817,7 +863,7 @@ export function createGuiServer(projectRoot, options = {}) {
       if (result.error) run.error = result.error;
     } catch (cause) {
       run.status = run.controller.signal.aborted ? 'cancelled' : 'error';
-      run.error = cause instanceof Error ? cause.message : String(cause);
+      run.error = publicErrorMessage(cause, 'Verification run failed.');
     } finally {
       run.activeCheck = null;
       run.activeChecks = [];
@@ -954,7 +1000,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -974,7 +1020,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         request.resume();
         send(response, method, 401, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1011,7 +1057,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(roadmap));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to read the canonical roadmap.',
+          error: publicErrorMessage(cause, 'Unable to read the canonical roadmap.'),
         }));
       }
       return;
@@ -1070,7 +1116,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1088,7 +1134,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1102,7 +1148,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1115,7 +1161,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1135,7 +1181,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1202,7 +1248,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1219,7 +1265,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1235,7 +1281,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         request.resume();
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1274,7 +1320,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1354,7 +1400,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1365,7 +1411,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to build local recommendations.',
+          error: publicErrorMessage(cause, 'Unable to build local recommendations.'),
         }));
       }
       return;
@@ -1437,7 +1483,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1454,7 +1500,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: publicErrorMessage(cause),
           }));
       }
       return;
@@ -1479,7 +1525,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: publicErrorMessage(cause),
           }));
       }
       return;
@@ -1497,7 +1543,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: publicErrorMessage(cause),
           }));
       }
       return;
@@ -1515,7 +1561,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: publicErrorMessage(cause),
           }));
       }
       return;
@@ -1527,7 +1573,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1540,7 +1586,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1572,7 +1618,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1593,7 +1639,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1608,7 +1654,7 @@ export function createGuiServer(projectRoot, options = {}) {
           endpoint: 'http://127.0.0.1:11434',
           status: 'offline',
           models: [],
-          detail: cause instanceof Error ? cause.message : 'Local Ollama could not be reached.',
+          detail: publicErrorMessage(cause, 'Local Ollama could not be reached.'),
         }));
       }
       return;
@@ -1639,7 +1685,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local AI request failed.',
+          error: publicErrorMessage(cause, 'Local AI request failed.'),
         }));
       }
       return;
@@ -1664,7 +1710,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode
           : cause instanceof TypeError || cause instanceof RangeError ? 400 : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local inference failed.',
+          error: publicErrorMessage(cause, 'Local inference failed.'),
         }));
       }
       return;
@@ -1689,7 +1735,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode
           : cause instanceof TypeError || cause instanceof RangeError ? 400 : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local model evaluation failed.',
+          error: publicErrorMessage(cause, 'Local model evaluation failed.'),
         }));
       }
       return;
@@ -1723,7 +1769,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local plan drafting failed.',
+          error: publicErrorMessage(cause, 'Local plan drafting failed.'),
         }));
       }
       return;
@@ -1745,7 +1791,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1755,9 +1801,9 @@ export function createGuiServer(projectRoot, options = {}) {
         const overview = getGuiOverview(root);
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(overview));
       } catch (cause) {
-        console.error('[FORGE GUI] Overview generation failed:', cause instanceof Error ? cause.stack : String(cause));
+        logInternalError('overview_failed', cause);
         send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1780,7 +1826,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result.plan));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1793,7 +1839,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to read execution profiles.',
+          error: publicErrorMessage(cause, 'Unable to read execution profiles.'),
         }));
       }
       return;
@@ -1819,7 +1865,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1832,7 +1878,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1859,7 +1905,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1881,7 +1927,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 404;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1904,7 +1950,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(plan));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1917,7 +1963,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ traces }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1944,7 +1990,7 @@ export function createGuiServer(projectRoot, options = {}) {
       } catch (cause) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1956,7 +2002,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify({ trace }));
       } catch (cause) {
         send(response, method, 404, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1966,7 +2012,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(createReleaseCandidatePlan(root)));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1978,7 +2024,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -1995,7 +2041,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: publicErrorMessage(cause),
           }));
       }
       return;
@@ -2018,7 +2064,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: cause instanceof Error ? cause.message : String(cause),
+            error: publicErrorMessage(cause, 'Release candidate verification or evaluation gates have not passed.'),
           }));
       }
       return;
@@ -2035,7 +2081,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 502, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to read GitHub deployment status.',
+          error: publicErrorMessage(cause, 'Unable to read GitHub deployment status.'),
         }));
       }
       return;
@@ -2045,7 +2091,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(createDeploymentPlan(root)));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -2115,7 +2161,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : String(cause),
+          error: publicErrorMessage(cause),
         }));
       }
       return;
@@ -2166,12 +2212,11 @@ export function createGuiServer(projectRoot, options = {}) {
       send(response, method, 500, 'text/plain; charset=utf-8', 'FORGE dashboard assets are unavailable.');
     }
     } catch (cause) {
-      console.error('[FORGE GUI] Request failed:', method, request.url,
-        cause instanceof Error ? cause.stack : String(cause));
+      logRequestFailure(method, request.url, cause);
       if (!response.headersSent && !response.destroyed) {
         send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
           error: 'The local FORGE request failed. Check the server terminal for diagnostic details.',
-          request: request.url,
+          requestPath: safeRequestPath(request.url),
         }));
       } else if (!response.destroyed) {
         response.destroy(cause instanceof Error ? cause : undefined);

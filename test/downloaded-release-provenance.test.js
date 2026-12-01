@@ -86,9 +86,12 @@ test('downloaded release verifier validates each exact artifact digest against G
     assert.equal(report.ok, true, JSON.stringify(report));
     assert.equal(report.verified.length, 6);
     assert.deepEqual(report.errors, []);
-    assert.ok(calls.every((call) => call[1].includes('--predicate-type')
-      && call[1].includes(PREDICATE)
-      && call[1].includes('--deny-self-hosted-runners')));
+    assert.ok(calls.every((call) => {
+      const predicateIndex = call[1].indexOf('--predicate-type');
+      return predicateIndex >= 0
+        && call[1][predicateIndex + 1] === PREDICATE
+        && call[1].includes('--deny-self-hosted-runners');
+    }));
     assert.deepEqual(report.verified.map((item) => item.file).sort(), [...f.files].sort());
   } finally { f.cleanup(); }
 });
