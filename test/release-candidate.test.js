@@ -103,7 +103,6 @@ test('candidate plan separates local package gates from signed public publish ga
     assert.equal(ready.publishPerformed, false);
     assert.ok(ready.publishGates.every((check) => check.status !== 'ready'));
   } finally {
-    rmSync(attackRoot, { recursive: true, force: true });
     f.cleanup();
   }
 });
@@ -312,6 +311,7 @@ test('candidate build ignores hostile npm, command lookup and Node preload envir
       if (value === undefined) delete process.env[name];
       else process.env[name] = value;
     }
+    rmSync(attackRoot, { recursive: true, force: true });
     f.cleanup();
   }
 });
