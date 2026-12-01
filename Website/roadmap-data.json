@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 106,
+  "completedFeatures": 107,
   "domains": [
     {
       "number": 1,
@@ -601,7 +601,7 @@
         },
         {
           "id": 117,
-          "complete": false,
+          "complete": true,
           "title": "Mypy type-check adapter"
         },
         {

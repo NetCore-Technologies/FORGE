@@ -141,6 +141,73 @@ test('Python Ruff config symlinks are not treated as trusted project configurati
   }
 });
 
+test('Python Mypy configuration enables standard-profile type checking', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-mypy-project"',
+      '',
+      '[tool.mypy]',
+      'strict = true',
+      '',
+    ].join('\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:mypy']);
+    assert.deepEqual(standard[1].args, ['-m', 'mypy', '.']);
+    assert.equal(standard[1].command, process.execPath);
+
+    const quick = createLanguageVerificationChecks(f.root, {
+      profile: 'quick',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(quick.map((step) => step.name), ['python:syntax']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Python Mypy adapter supports mypy.ini, .mypy.ini and setup.cfg configurations', () => {
+  const fixtures = [fixture(), fixture(), fixture()];
+  try {
+    const configurations = [
+      ['mypy.ini', '[mypy]\nstrict = True\n'],
+      ['.mypy.ini', '[mypy]\nwarn_unused_configs = True\n'],
+      ['setup.cfg', '[mypy]\nignore_missing_imports = True\n'],
+    ];
+    configurations.forEach(([filename, content], index) => {
+      writeFileSync(path.join(fixtures[index].root, filename), content);
+      const checks = createLanguageVerificationChecks(fixtures[index].root, {
+        profile: 'standard',
+        pythonCommand: process.execPath,
+      });
+      assert.deepEqual(checks.map((step) => step.name), ['python:syntax', 'python:mypy']);
+      assert.deepEqual(checks[1].args, ['-m', 'mypy', '.']);
+    });
+  } finally {
+    for (const f of fixtures) f.cleanup();
+  }
+});
+
+test('Python Mypy configuration symlinks are ignored', () => {
+  const f = fixture();
+  try {
+    const target = path.join(f.root, 'outside.ini');
+    const config = path.join(f.root, 'mypy.ini');
+    writeFileSync(target, '[mypy]\nstrict = True\n');
+    symlinkSync(target, config);
+    assert.deepEqual(createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
 test('Python backend detects unittest.TestCase suites separately from pytest tests', () => {
   const f = fixture();
   try {

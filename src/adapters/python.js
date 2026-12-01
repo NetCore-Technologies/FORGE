@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeVerificationStep } from './step.js';
 
-const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml'];
+const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml', 'mypy.ini', '.mypy.ini'];
 const IGNORED_DIRECTORIES = new Set([
   '.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages',
 ]);
@@ -33,6 +33,23 @@ export function hasRuffConfiguration(projectRoot) {
   if (!isRegularConfigFile(projectRoot, 'pyproject.toml')) return false;
   const content = readFileSync(pyprojectPath, 'utf8');
   return /^\s*\[tool\.ruff(?:\.[^\]]+)?\]\s*(?:#.*)?$/m.test(content);
+}
+
+export function hasMypyConfiguration(projectRoot) {
+  for (const filename of ['mypy.ini', '.mypy.ini']) {
+    if (isRegularConfigFile(projectRoot, filename)) {
+      const content = readFileSync(path.join(projectRoot, filename), 'utf8');
+      if (/^\s*\[mypy(?:\s*:[^\]]+)?\]\s*(?:[#;].*)?$/m.test(content)) return true;
+    }
+  }
+  for (const [filename, section] of [
+    ['pyproject.toml', /^\s*\[tool\.mypy(?:\.[^\]]+)?\]\s*(?:#.*)?$/m],
+    ['setup.cfg', /^\s*\[mypy(?:\s*:[^\]]+)?\]\s*(?:[#;].*)?$/m],
+  ]) {
+    if (!isRegularConfigFile(projectRoot, filename)) continue;
+    if (section.test(readFileSync(path.join(projectRoot, filename), 'utf8'))) return true;
+  }
+  return false;
 }
 
 export function isPythonProject(projectRoot) {
@@ -126,12 +143,8 @@ export function createPythonChecks(projectRoot, {
   if (profile !== 'quick' && hasRuffConfiguration(projectRoot)) {
     steps.push(makeVerificationStep('python', 'ruff', python, ['-m', 'ruff', 'check', '.']));
   }
-  const pyprojectPath = path.join(projectRoot, 'pyproject.toml');
-  if (profile === 'release' && isRegularConfigFile(projectRoot, 'pyproject.toml')) {
-    const pyproject = readFileSync(pyprojectPath, 'utf8');
-    if (/^\s*\[tool\.mypy\]\s*(?:#.*)?$/m.test(pyproject)) {
-      steps.push(makeVerificationStep('python', 'mypy', python, ['-m', 'mypy', '.']));
-    }
+  if (profile !== 'quick' && hasMypyConfiguration(projectRoot)) {
+    steps.push(makeVerificationStep('python', 'mypy', python, ['-m', 'mypy', '.']));
   }
   return steps;
 }

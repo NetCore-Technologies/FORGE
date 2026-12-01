@@ -145,7 +145,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0114 —** Python pytest adapter
 - [x] **F0115 —** Python unittest adapter
 - [x] **F0116 —** Ruff lint adapter
-- [ ] **F0117 —** Mypy type-check adapter
+- [x] **F0117 —** Mypy type-check adapter
 - [ ] **F0118 —** Pyright type-check adapter
 - [ ] **F0119 —** Pylint compatibility adapter
 - [ ] **F0120 —** Coverage.py report adapter
