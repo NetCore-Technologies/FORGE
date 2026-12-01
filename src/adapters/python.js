@@ -53,11 +53,7 @@ export function hasMypyConfiguration(projectRoot) {
 }
 
 export function isPythonProject(projectRoot) {
-  return PYTHON_PROJECT_FILES.some((file) => (
-    file === 'ruff.toml' || file === '.ruff.toml'
-      ? isRegularConfigFile(projectRoot, file)
-      : existsSync(path.join(projectRoot, file))
-  ));
+  return PYTHON_PROJECT_FILES.some((file) => isRegularConfigFile(projectRoot, file));
 }
 
 export function hasPythonTests(projectRoot) {
