@@ -236,18 +236,20 @@ export function inspectNpmLockfileIntegrity({ manifest, lockfile } = {}) {
 
 function readBoundedJson(projectRoot, filename) {
   const file = path.join(projectRoot, filename);
-  let initial;
-  try { initial = lstatSync(file); } catch (cause) {
+  let descriptor;
+  try {
+    descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  } catch (cause) {
     if (cause?.code === 'ENOENT') return { missing: true };
     throw cause;
   }
-  if (initial.isSymbolicLink() || !initial.isFile()) throw new Error(filename + ' must be a regular file, not a symbolic link.');
-  if (initial.size < 1 || initial.size > MAX_JSON_BYTES) throw new Error(filename + ' is empty or exceeds the 16 MiB integrity-preflight limit.');
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
   try {
     const before = fstatSync(descriptor);
-    if (!before.isFile() || before.dev !== initial.dev || before.ino !== initial.ino || before.size !== initial.size || before.size > MAX_JSON_BYTES) {
-      throw new Error(filename + ' changed during integrity inspection.');
+    const current = lstatSync(file);
+    if (!before.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== before.dev || current.ino !== before.ino
+      || before.size < 1 || before.size > MAX_JSON_BYTES) {
+      throw new Error(filename + ' must be a bounded regular non-symlink file.');
     }
     const source = readFileSync(descriptor, 'utf8');
     const after = fstatSync(descriptor);
