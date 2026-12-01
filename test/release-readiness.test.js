@@ -219,7 +219,7 @@ test('tag retries use the current main helper checkout for registry idempotency 
   assert.match(containerPublish, /node \.forge-release-tools\/scripts\/promote-container-digest\.js/);
   assert.match(containerPublish, /node \.forge-release-tools\/scripts\/verify-release-tag\.js/);
   const dockerignore = readFileSync(path.join(root, '.dockerignore'), 'utf8');
-  assert.match(dockerignore, /^\\.forge-release-tools$/m);
+  assert.ok(dockerignore.split(/\\r?\\n/).includes('.forge-release-tools'));
 });
 
 test('PyPI publication is gated, signed-tag and support-window verified, reviewer-protected and idempotent', () => {
