@@ -186,8 +186,10 @@ export function writeGitHubReleaseOutputs(file, channel) {
     || typeof channel.githubPrerelease !== 'boolean') {
     throw new TypeError('A verified release-channel policy is required.');
   }
-  const descriptor = openSync(file, constants.O_WRONLY | constants.O_APPEND
-    | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  const descriptor = openNoFollowSync(file, {
+    label: 'GitHub release output file',
+    flags: constants.O_WRONLY | constants.O_APPEND,
+  });
   try {
     const opened = fstatSync(descriptor);
     const current = lstatSync(file);
