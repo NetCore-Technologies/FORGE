@@ -8,7 +8,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createGuiServer } from '../src/gui.js';
 const CANONICAL_ROADMAP_COMPLETED_COUNT = readFileSync(new URL('../docs/ROADMAP.md', import.meta.url), 'utf8')
-  .split(/\\r?\\n/).filter((line) => /^- \\[x\\] \\*\\*F\\d{4}/.test(line)).length;
+  .split(String.fromCharCode(10)).filter((line) => line.startsWith('- [x] **F'));
 
 function fixture(script) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'forge-gui-run-'));

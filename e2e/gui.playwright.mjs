@@ -8,8 +8,8 @@ import { chromium } from 'playwright';
 
 const project = await mkdtemp(path.join(os.tmpdir(), 'forge-browser-e2e-'));
 const canonicalRoadmap = await readFile(path.resolve('docs/ROADMAP.md'), 'utf8');
-const canonicalCompletedFeatureCount = canonicalRoadmap.split(/\\r?\\n/)
-  .filter((line) => /^- \\[x\\] \\*\\*F\\d{4}/.test(line)).length;
+const canonicalCompletedFeatureCount = canonicalRoadmap.split(String.fromCharCode(10))
+  .filter((line) => line.startsWith('- [x] **F')).length;
 async function existingRunIds(page) {
   return page.evaluate(async () => {
     const response = await fetch('/api/verification-runs', { cache: 'no-store' });

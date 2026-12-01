@@ -8,7 +8,7 @@ import path from 'node:path';
 import { request as httpRequest } from 'node:http';
 import { main } from '../src/cli.js';
 const CANONICAL_ROADMAP_COMPLETED_COUNT = readFileSync(new URL('../docs/ROADMAP.md', import.meta.url), 'utf8')
-  .split(/\\r?\\n/).filter((line) => /^- \\[x\\] \\*\\*F\\d{4}/.test(line)).length;
+  .split(String.fromCharCode(10)).filter((line) => line.startsWith('- [x] **F'));
 const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
