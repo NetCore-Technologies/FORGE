@@ -12,6 +12,7 @@ import {
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { spawnSync } from 'node:child_process';
 import {
   classifyReleaseChannel,
@@ -368,7 +369,7 @@ export function verifyReleaseRollbackManifest({ filePath, expectedRepository } =
   let bytes;
   try {
     const target = path.resolve(filePath);
-    const descriptor = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+    const descriptor = openNoFollowSync(target, { label: 'Rollback manifest', flags: constants.O_RDONLY });
     try {
       const opened = fstatSync(descriptor);
       const current = lstatSync(target);
