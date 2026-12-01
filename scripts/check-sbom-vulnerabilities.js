@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { fileURLToPath } from 'node:url';
 
 const MAX_SBOM_BYTES = 50 * 1024 * 1024;
@@ -30,7 +31,7 @@ function isRecord(value) {
 
 function readBoundedJson(filePath, maximumBytes, label) {
   const resolved = path.resolve(filePath);
-  const descriptor = openSync(resolved, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  const descriptor = openNoFollowSync(resolved, { label, flags: constants.O_RDONLY, symlinkMessage: label + ' must be a regular file, not a symlink.' });
   try {
     const opened = fstatSync(descriptor);
     const current = lstatSync(resolved);
