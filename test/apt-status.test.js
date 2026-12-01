@@ -4,18 +4,21 @@ import {
   APT_KEY_INFO_URL,
   checkAptRepositoryStatus,
   evaluateAptKeyMetadata,
+  APT_KEYRING_URL,
 } from '../src/apt-status.js';
 
 const active = {
   status: 'active',
   keySha256: 'a'.repeat(64),
   keyFingerprint: 'b'.repeat(40),
+  keyUrl: APT_KEYRING_URL,
 };
 
 test('APT key metadata requires a valid full fingerprint and SHA-256 pin before active status passes', () => {
   assert.equal(evaluateAptKeyMetadata(active).ok, true);
   assert.equal(evaluateAptKeyMetadata({ ...active, keySha256: 'bad' }).state, 'invalid');
   assert.equal(evaluateAptKeyMetadata({ ...active, keyFingerprint: 'bad' }).state, 'invalid');
+  assert.equal(evaluateAptKeyMetadata({ ...active, keyUrl: 'https://example.invalid/key.asc' }).state, 'invalid');
 });
 
 test('APT active metadata fails when the smoke plan expects the distribution to remain disabled', () => {

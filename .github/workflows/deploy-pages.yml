@@ -140,11 +140,12 @@ jobs:
           [[ "$actual" == "$expected" ]] || { echo "::error::APT secret does not match the pinned archive fingerprint." >&2; exit 1; }
           bash scripts/build-apt-repo.sh "$RUNNER_TEMP/forge-release-assets" "$GITHUB_WORKSPACE/Website/apt"
           gpg --batch --armor --export "$FORGE_APT_SIGNING_KEY_ID" > "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.asc"
-          exported="$(gpg --batch --show-keys --with-colons "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.asc" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+          gpg --batch --export "$FORGE_APT_SIGNING_KEY_ID" > "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.gpg"
+          exported="$(gpg --batch --show-keys --with-colons "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.gpg" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
           [[ "$exported" == "$expected" ]] || { echo "::error::Exported APT archive key fingerprint mismatch." >&2; exit 1; }
           gpg --batch --verify "$GITHUB_WORKSPACE/Website/apt/dists/stable/Release.gpg" "$GITHUB_WORKSPACE/Website/apt/dists/stable/Release"
           gpg --batch --verify "$GITHUB_WORKSPACE/Website/apt/dists/stable/InRelease"
-          key_sha256="$(sha256sum "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.asc" | awk '{print $1}')"
+          key_sha256="$(sha256sum "$GITHUB_WORKSPACE/Website/apt/forge-archive-keyring.gpg" | awk '{print $1}')"
           node - "$FORGE_RELEASE_TAG" "$key_sha256" "$expected" <<'NODE'
           const fs = require('node:fs');
           const [versionTag, keySha256, keyFingerprint] = process.argv.slice(2);
@@ -153,7 +154,7 @@ jobs:
             status: 'active',
             releaseTag: versionTag,
             repository: 'https://netcore-technologies.github.io/FORGE/apt',
-            keyUrl: 'https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.asc',
+            keyUrl: 'https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.gpg',
             keySha256,
             keyFingerprint,
             suite: 'stable',
