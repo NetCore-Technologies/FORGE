@@ -151,6 +151,7 @@ export function extendVerificationSteps({
   steps,
   profile,
   command,
+  platform = process.platform,
 }) {
   if (!Array.isArray(steps)) throw new TypeError('Detected verification steps must be an array.');
   if (!PROFILES.has(profile)) throw new TypeError('Verification profile must be quick, standard or release.');
@@ -227,7 +228,7 @@ export function extendVerificationSteps({
       name,
       command,
       args: ['run', input.script],
-      shell: process.platform === 'win32',
+      shell: platform === 'win32',
       timeoutMs: 120_000,
       dependsOn,
       enabled: condition.enabled,

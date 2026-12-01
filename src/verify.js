@@ -34,7 +34,7 @@ function workspacePatterns(manifest) {
 
 function yarnMajorVersion(manifest) {
   const declared = typeof manifest?.packageManager === 'string' ? manifest.packageManager : '';
-  const match = declared.match(/^yarn@(\\d+)(?:\\.|$)/);
+  const match = declared.match(/^yarn@(\d+)(?:\.|$)/);
   return match ? Number(match[1]) : null;
 }
 
@@ -54,7 +54,7 @@ function packageManager(projectRoot, manifest) {
   return 'npm';
 }
 
-export function createVerificationPlan(projectRoot, { profile = 'standard' } = {}) {
+export function createVerificationPlan(projectRoot, { profile = 'standard', platform = platform } = {}) {
   if (!Object.hasOwn(PROFILES, profile)) {
     throw new Error('--profile must be one of: quick, standard, release');
   }
@@ -65,7 +65,7 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
 
   const packageFile = path.join(projectRoot, 'package.json');
   let packageManifest = null;
-  let packageCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  let packageCommand = platform === 'win32' ? 'npm.cmd' : 'npm';
   let lockfilePreflight = {
     status: 'not-applicable',
     detail: 'No npm package manifest was detected.',
@@ -92,24 +92,21 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
     if (!lockfilePreflight.ok && lockfilePreflight.status !== 'not-present') {
       throw new Error('Lockfile integrity preflight failed: ' + lockfilePreflight.errors.join(' '));
     }
-    const command = process.platform === 'win32' ? `${manager}.cmd` : manager;
+    const command = platform === 'win32' ? `${manager}.cmd` : manager;
     packageCommand = command;
     for (const check of PROFILES[profile]) {
       const rootHasScript = typeof scripts[check] === 'string' && scripts[check].trim();
-      if (pnpmWorkspace || yarnWorkspace || rootHasScript) {
-        if (yarnWorkspace && !yarnBerry && rootHasScript) {
-          add('node', check, command, ['run', check], process.platform === 'win32');
-          add('node', check + ':workspaces', command, ['workspaces', 'run', check], process.platform === 'win32');
-        } else {
-          const args = pnpmWorkspace
-            ? ['--recursive', '--include-workspace-root', '--if-present', 'run', check]
-            : yarnBerry
-              ? ['workspaces', 'foreach', '--all', 'run', check]
-              : yarnWorkspace
-                ? ['workspaces', 'run', check]
-                : ['run', check];
-          add('node', check, command, args, process.platform === 'win32');
-        }
+      if (pnpmWorkspace) {
+        add('node', check, command, [
+          '--recursive', '--include-workspace-root', '--if-present', 'run', check,
+        ], platform === 'win32');
+      } else if (yarnWorkspace && !yarnBerry) {
+        if (rootHasScript) add('node', check, command, ['run', check], platform === 'win32');
+        add('node', check + ':workspaces', command, ['workspaces', 'run', check], platform === 'win32');
+      } else if (yarnBerry) {
+        add('node', check, command, ['workspaces', 'foreach', '--all', 'run', check], platform === 'win32');
+      } else if (rootHasScript) {
+        add('node', check, command, ['run', check], platform === 'win32');
       }
     }
     if (profile !== 'quick') {
@@ -120,20 +117,17 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
       ];
       for (const [script, adapter] of optionalScripts) {
         const rootHasScript = typeof scripts[script] === 'string' && scripts[script].trim();
-        if (pnpmWorkspace || yarnWorkspace || rootHasScript) {
-          if (yarnWorkspace && !yarnBerry && rootHasScript) {
-            add(adapter, 'lint', command, ['run', script], process.platform === 'win32');
-            add(adapter, 'lint:workspaces', command, ['workspaces', 'run', script], process.platform === 'win32');
-          } else {
-            const args = pnpmWorkspace
-              ? ['--recursive', '--include-workspace-root', '--if-present', 'run', script]
-              : yarnBerry
-                ? ['workspaces', 'foreach', '--all', 'run', script]
-                : yarnWorkspace
-                  ? ['workspaces', 'run', script]
-                  : ['run', script];
-            add(adapter, 'lint', command, args, process.platform === 'win32');
-          }
+        if (pnpmWorkspace) {
+          add(adapter, 'lint', command, [
+            '--recursive', '--include-workspace-root', '--if-present', 'run', script,
+          ], platform === 'win32');
+        } else if (yarnWorkspace && !yarnBerry) {
+          if (rootHasScript) add(adapter, 'lint', command, ['run', script], platform === 'win32');
+          add(adapter, 'lint:workspaces', command, ['workspaces', 'run', script], platform === 'win32');
+        } else if (yarnBerry) {
+          add(adapter, 'lint', command, ['workspaces', 'foreach', '--all', 'run', script], platform === 'win32');
+        } else if (rootHasScript) {
+          add(adapter, 'lint', command, ['run', script], platform === 'win32');
         }
       }
     }
@@ -141,18 +135,18 @@ export function createVerificationPlan(projectRoot, { profile = 'standard' } = {
 
   const typescriptConfig = path.join(projectRoot, 'tsconfig.json');
   const localTypeScript = path.join(projectRoot, 'node_modules', '.bin',
-    process.platform === 'win32' ? 'tsc.cmd' : 'tsc');
+    platform === 'win32' ? 'tsc.cmd' : 'tsc');
   if (existsSync(typescriptConfig) && existsSync(localTypeScript)
     && !steps.some((step) => step.name === 'node:typecheck')) {
-    add('typescript', 'typecheck', localTypeScript, ['--noEmit'], process.platform === 'win32');
+    add('typescript', 'typecheck', localTypeScript, ['--noEmit'], platform === 'win32');
   }
 
-  steps.push(...createLanguageVerificationChecks(projectRoot, { profile }));
+  steps.push(...createLanguageVerificationChecks(projectRoot, { profile, platform }));
 
   const manifestConfigured = packageManifest?.forge?.verification !== undefined;
   const plannedSteps = manifestConfigured
     ? extendVerificationSteps({
-      projectRoot, manifest: packageManifest, steps, profile, command: packageCommand,
+      projectRoot, manifest: packageManifest, steps, profile, command: packageCommand, platform,
     })
     : steps;
   if (!plannedSteps.length) {

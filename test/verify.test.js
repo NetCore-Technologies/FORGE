@@ -127,10 +127,16 @@ test('pnpm workspaces plan recursive checks from package scripts, including work
     const standard = createVerificationPlan(f.root, { profile: 'standard' });
     assert.deepEqual(standard.steps.map((step) => step.name), [
       'node:lint', 'node:typecheck', 'node:test', 'node:build',
+      'css:lint', 'html:lint', 'shell:lint',
     ]);
     assert.deepEqual(standard.steps[3].args, [
       '--recursive', '--include-workspace-root', '--if-present', 'run', 'build',
     ]);
+    for (const step of standard.steps.slice(4)) {
+      assert.deepEqual(step.args.slice(0, 4), [
+        '--recursive', '--include-workspace-root', '--if-present', 'run',
+      ]);
+    }
   } finally {
     f.cleanup();
   }
@@ -168,7 +174,7 @@ test('pnpm workspace commands use the Windows shim and shell contract', () => {
       packageManager: 'pnpm@9.15.0',
     }));
     writeFileSync(path.join(f.root, 'pnpm-workspace.yaml'), 'packages:\\n  - packages/*\\n');
-    const plan = createVerificationPlan(f.root, { profile: 'quick' });
+    const plan = createVerificationPlan(f.root, { profile: 'quick', platform: 'win32' });
     assert.deepEqual(plan.steps.map((step) => step.name), ['node:lint', 'node:typecheck', 'node:test']);
     assert.ok(plan.steps.every((step) => step.command === 'pnpm.cmd' && step.shell === true));
     assert.ok(plan.steps.every((step) => step.args[0] === '--recursive'));
@@ -261,7 +267,7 @@ test('Yarn workspace detection infers Classic and Berry safely and uses Windows 
       packageManager: 'yarn@4.5.0',
       workspaces: ['packages/*'],
     }));
-    const windowsPlan = createVerificationPlan(berry.root, { profile: 'quick' });
+    const windowsPlan = createVerificationPlan(berry.root, { profile: 'quick', platform: 'win32' });
     assert.ok(windowsPlan.steps.every((step) => step.command === 'yarn.cmd' && step.shell));
     assert.ok(windowsPlan.steps.every((step) => step.args[0] === 'workspaces'));
   } finally {
