@@ -99,6 +99,17 @@ forge backends . --profile standard
 forge verify . --profile standard
 ~~~
 
+## Jest project detection
+
+FORGE detects root `jest.config.*`, `package.json#jest`, or a declared Jest dependency. It runs `jest --runInBand` with a bounded timeout, preferring the project-local executable and supporting the Windows command shim. As with Vitest, the generic Node built-in test scanner is suppressed when a configured test framework is detected. An explicit `scripts.test` remains authoritative.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Projects that explicitly configure both Jest and Vitest receive separate framework checks; FORGE does not guess which runner should be removed.
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.

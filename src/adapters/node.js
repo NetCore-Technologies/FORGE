@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { makeVerificationStep } from './step.js';
 import { createVitestChecks } from './vitest.js';
+import { createJestChecks } from './jest.js';
 
 const NODE_TEST_EXTENSIONS = new Set(['.js', '.cjs', '.mjs']);
 const IGNORED_DIRECTORIES = new Set([
@@ -125,11 +126,14 @@ export function createNodeChecks(projectRoot, {
 
   const steps = [];
   const testScript = manifest?.scripts?.test;
-  const vitestChecks = typeof testScript === 'string' && testScript.trim()
+  const frameworkChecks = typeof testScript === 'string' && testScript.trim()
     ? []
-    : createVitestChecks(root, { manifest, platform });
-  if (vitestChecks.length) {
-    steps.push(...vitestChecks);
+    : [
+      ...createVitestChecks(root, { manifest, platform }),
+      ...createJestChecks(root, { manifest, platform }),
+    ];
+  if (frameworkChecks.length) {
+    steps.push(...frameworkChecks);
   } else if (typeof testScript !== 'string' || !testScript.trim()) {
     const testFiles = discoverNodeTestFiles(root);
     if (testFiles.length) {

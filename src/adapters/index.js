@@ -37,7 +37,7 @@ const ADAPTERS = Object.freeze([
     id: 'node',
     name: 'Node.js',
     manifests: Object.freeze(['package.json', 'biome.json', 'biome.jsonc']),
-    checks: Object.freeze(['test', 'eslint', 'prettier', 'biome', 'vitest']),
+    checks: Object.freeze(['test', 'eslint', 'prettier', 'biome', 'vitest', 'jest']),
     createChecks: createNodeChecks,
   }),
 ]);

@@ -135,7 +135,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0104 —** Prettier formatting adapter
 - [x] **F0105 —** Biome lint and format adapter
 - [x] **F0106 —** Vitest test adapter
-- [ ] **F0107 —** Jest test adapter
+- [x] **F0107 —** Jest test adapter
 - [ ] **F0108 —** Playwright test adapter
 - [ ] **F0109 —** Cypress test adapter
 - [x] **F0110 —** Node.js built-in test adapter

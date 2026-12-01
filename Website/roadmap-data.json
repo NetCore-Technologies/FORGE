@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 99,
+  "completedFeatures": 100,
   "domains": [
     {
       "number": 1,
@@ -551,7 +551,7 @@
         },
         {
           "id": 107,
-          "complete": false,
+          "complete": true,
           "title": "Jest test adapter"
         },
         {

@@ -32,6 +32,7 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('prettier'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('biome'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('vitest'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('jest'));
   assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('biome.jsonc'));
 });
 
@@ -347,6 +348,93 @@ test('Vitest backend uses the Windows command shim and respects a declared test 
       devDependencies: { vitest: '^3.0.0' },
     }));
     assert.deepEqual(createLanguageVerificationChecks(f.root, { platform: 'win32' }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Jest config invokes Jest in-band and prevents duplicate Node/Vitest test runs', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'jest.config.cjs'), 'module.exports = { testEnvironment: "node" };\\n');
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-jest-fixture',
+      version: '1.0.0',
+      devDependencies: { jest: '^30.0.0' },
+    }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'jest');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    mkdirSync(path.join(f.root, 'test'));
+    writeFileSync(path.join(f.root, 'test', 'legacy.test.js'), 'throw new Error("must not run with Jest");\\n');
+    const checks = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(checks.map((step) => step.name), ['node:jest']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['--runInBand']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 240_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Jest detection supports package.json configuration and dependency-only setups', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-jest-inline-config',
+      version: '1.0.0',
+      jest: { testEnvironment: 'node' },
+    }));
+    const inline = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(inline.map((step) => step.name), ['node:jest']);
+
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-jest-dependency-only',
+      version: '1.0.0',
+      dependencies: { jest: '^30.0.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:jest']);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Jest config uses the Windows command shim and explicit package test scripts remain authoritative', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'jest.config.js'), 'module.exports = {};\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'jest.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:jest']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
+
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-jest-user-script',
+      version: '1.0.0',
+      scripts: { test: 'jest --runInBand' },
+      devDependencies: { jest: '^30.0.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, { platform: 'win32' }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Vitest and Jest adapters can coexist when both are explicitly configured', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'vitest.config.ts'), 'export default {};\\n');
+    writeFileSync(path.join(f.root, 'jest.config.cjs'), 'module.exports = {};\\n');
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-multi-runner-fixture',
+      version: '1.0.0',
+      devDependencies: { vitest: '^3.0.0', jest: '^30.0.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:vitest', 'node:jest']);
   } finally {
     f.cleanup();
   }
