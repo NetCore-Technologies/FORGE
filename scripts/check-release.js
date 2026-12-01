@@ -372,6 +372,63 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
   return errors;
 }
 
+export function inspectPypiPublishingWorkflow(source) {
+  const errors = [];
+  if (typeof source !== 'string' || !source.trim()) return ['PyPI publishing workflow is missing.'];
+  if (!source.includes("- 'v*.*.*'")) errors.push('PyPI publishing must be restricted to semantic-version tags.');
+  if (!source.includes('  quality-gates:\n    name: Reusable cross-platform release quality gates\n    uses: ./.github/workflows/ci.yml')) {
+    errors.push('PyPI publishing must wait for the shared cross-platform quality gates.');
+  }
+  if (!source.includes("if: ${{ vars.FORGE_RELEASE_ENABLED != 'true' }}")
+    || !source.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")) {
+    errors.push('PyPI build and publication must be disabled unless FORGE_RELEASE_ENABLED is exactly true.');
+  }
+  if (!source.includes('  release-disabled:') || !source.includes('Keep PyPI publishing disabled')) {
+    errors.push('PyPI workflow must report when publication is intentionally disabled.');
+  }
+  const build = extractNamedJob(source, 'build');
+  const publish = extractNamedJob(source, 'publish');
+  if (!build || !publish) {
+    errors.push('PyPI workflow must define separate build and protected publish jobs.');
+    return errors;
+  }
+  if (!build.includes('needs: [quality-gates, release-freeze-check]')
+    || !build.includes('python -m build --sdist --wheel --outdir dist python')
+    || !build.includes('python -m twine check dist/*')
+    || !build.includes('actions/upload-artifact')
+    || !build.includes('if-no-files-found: error')) {
+    errors.push('PyPI build must follow quality/freeze gates and produce validated wheel and source distributions.');
+  }
+  if (!publish.includes('needs: build')
+    || !publish.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")
+    || !publish.includes('environment:\n      name: pypi')
+    || !publish.includes('permissions:\n      contents: read\n      id-token: write\n      actions: read')) {
+    errors.push('PyPI publication must be release-gated, use the protected pypi environment and scope OIDC/Actions permissions to the publish job.');
+  }
+  if (source.slice(0, source.indexOf('jobs:')).includes('id-token: write')) {
+    errors.push('PyPI OIDC write permission must not be granted globally.');
+  }
+  const signed = publish.indexOf('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
+  const support = publish.indexOf('node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"');
+  const environment = publish.indexOf('node scripts/verify-release-environment.js');
+  const approval = publish.indexOf('node scripts/verify-release-approvals.js');
+  const action = publish.indexOf('uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086');
+  if (signed < 0 || support < 0 || environment < 0 || approval < 0 || action < 0
+    || !(signed < support && support < environment && environment < approval && approval < action)) {
+    errors.push('PyPI must verify the signed tag, active support window, protected environment and independent approval before uploading.');
+  }
+  if (!publish.includes('FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}')
+    || !publish.includes('FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}')
+    || !publish.includes('FORGE_RELEASE_ENVIRONMENT: pypi')
+    || !publish.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')
+    || !publish.includes('GH_TOKEN: ${{ github.token }}')) {
+    errors.push('PyPI publication must pin the tag signer and audit its exact protected environment and triggering actor.');
+  }
+  if (!publish.includes('skip-existing: true')) {
+    errors.push('PyPI publication must safely skip distribution files that already exist for the immutable version.');
+  }
+  return errors;
+}
 export function inspectNpmTrustedPublishingWorkflow(source) {
   const errors = [];
   if (typeof source !== 'string' || !source.trim()) {
@@ -558,6 +615,7 @@ export function inspectReleaseFreezeWorkflows({
   releaseAssets,
   releaseReadiness,
   containerPublish,
+  pypiPublish,
 } = {}) {
   const errors = [];
   if (typeof freezeScript !== 'string' || !freezeScript.includes('inspectReleaseFreezeConfiguration')
@@ -580,12 +638,16 @@ export function inspectReleaseFreezeWorkflows({
       || !preflight.includes('run: node scripts/release-freeze.js')) {
       errors.push(label + ' release-freeze-check must be release-gated, read-only and evaluate the repository freeze variable.');
     }
-    if (!authorization || !authorization.includes('needs: release-freeze-check')) {
-      errors.push(label + ' first approval job must depend on the release-freeze-check job.');
+    const hasFreezeDependency = authorization && authorization.split('\n').some((line) => (
+      line.trimStart().startsWith('needs:') && line.includes('release-freeze-check')
+    ));
+    if (!hasFreezeDependency) {
+      errors.push(label + ' first approval/build job must depend on the release-freeze-check job.');
     }
   };
   inspectFreezePreflight(npmPublish, 'authorize-release', 'npm publishing');
   inspectFreezePreflight(releaseAssets, 'authorize-npm', 'GitHub Release');
+  if (pypiPublish) inspectFreezePreflight(pypiPublish, 'build', 'PyPI publishing');
 
   const inspectPublisher = (workflow, jobName, label) => {
     const job = extractNamedJob(workflow, jobName);
@@ -816,7 +878,7 @@ export function inspectPreviousVersionRestorationGuide(source) {
 }
 
 export function inspectReleaseSupportWorkflows({
-  supportScript, supportRegistry, packageScripts, packageVersion, npmPublish, releaseAssets, containerPublish,
+  supportScript, supportRegistry, packageScripts, packageVersion, npmPublish, releaseAssets, containerPublish, pypiPublish,
 } = {}) {
   const errors = [];
   if (typeof supportScript !== 'string' || !supportScript.includes('inspectSupportRegistry')
@@ -863,6 +925,7 @@ export function inspectReleaseSupportWorkflows({
   verify(npmPublish, 'publish', 'npm stage publish ./dist/*.tgz', 'npm', npmCommand);
   verify(releaseAssets, 'release', 'uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3', 'GitHub Release', npmCommand);
   verify(containerPublish, 'publish', 'uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc', 'OCI', scriptCommand, true);
+  verify(pypiPublish, 'publish', 'uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086', 'PyPI', scriptCommand);
   return errors;
 }
 export function inspectScheduledReleasePreparationWorkflow(source) {
@@ -1054,6 +1117,9 @@ function run() {
   report.errors.push(...inspectNpmTrustedPublishingWorkflow(
     readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
   ));
+  report.errors.push(...inspectPypiPublishingWorkflow(
+    readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8'),
+  ));
   report.errors.push(...inspectProtectedReleaseWorkflows({
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
@@ -1065,6 +1131,7 @@ function run() {
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
     releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
     containerPublish: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
+    pypiPublish: readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8'),
   }));
   report.errors.push(...inspectArtifactRetentionPolicy({
     releaseReadiness: readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),
@@ -1092,6 +1159,7 @@ function run() {
     npmPublish: readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8'),
     releaseAssets: readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8'),
     containerPublish: readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8'),
+    pypiPublish: readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8'),
   }));
   report.errors.push(...inspectScheduledReleasePreparationWorkflow(
     readFileSync(path.join(root, '.github/workflows/release-readiness.yml'), 'utf8'),

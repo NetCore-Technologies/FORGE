@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectContainerDigestPromotion, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows } from '../scripts/check-release.js';
+import { inspectPackageBudget, inspectPackageFiles, inspectReleaseCandidate, inspectReleaseMetadata, inspectReleaseNotes, inspectContainerDigestPromotion, inspectReleaseWorkflowGuards, inspectAptCandidateWorkflow, inspectArtifactRetentionPolicy, inspectRegistryAvailabilityWorkflow, inspectNpmTrustedPublishingWorkflow, inspectProtectedReleaseWorkflows, inspectReleaseFreezeWorkflows, inspectScheduledReleasePreparationWorkflow, inspectCandidatePromotionWorkflow, inspectReleaseRollbackWorkflow, inspectPreviousVersionRestorationGuide, inspectReleaseSupportWorkflows, inspectPypiPublishingWorkflow } from '../scripts/check-release.js';
 
 function manifest() {
   return {
@@ -195,6 +195,24 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   );
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: provenanceNotChecked, releaseAssets, containerPublish })
     .some((message) => message.includes('exact workflow identity')));
+});
+
+test('PyPI publication is gated, signed-tag and support-window verified, reviewer-protected and idempotent', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflow = readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8');
+  assert.deepEqual(inspectPypiPublishingWorkflow(workflow), []);
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replace('skip-existing: true', 'skip-existing: false'))
+    .some((message) => message.includes('safely skip distribution files')));
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replace('node scripts/verify-release-approvals.js', 'echo skipped approval'))
+    .some((message) => message.includes('independent approval')));
+  assert.ok(inspectPypiPublishingWorkflow(workflow.replaceAll("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}", 'if: always()'))
+    .some((message) => message.includes('disabled unless FORGE_RELEASE_ENABLED')));
+});
+
+test('reusable CI concurrency is scoped to the calling workflow to prevent cross-publisher cancellation', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const workflow = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  assert.match(workflow, /group: ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/);
 });
 
 test('OCI release publication builds once by digest and promotes verified aliases afterwards', () => {
@@ -687,9 +705,10 @@ test('release support windows are verified against the signed tag in all publica
   const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
   const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
   const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
+  const pypiPublish = readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8');
   const input = {
     supportScript, supportRegistry, packageScripts: packageManifest.scripts,
-    packageVersion: packageManifest.version, npmPublish, releaseAssets, containerPublish,
+    packageVersion: packageManifest.version, npmPublish, releaseAssets, containerPublish, pypiPublish,
   };
   assert.deepEqual(inspectReleaseSupportWorkflows(input), []);
 
@@ -699,6 +718,10 @@ test('release support windows are verified against the signed tag in all publica
   );
   assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: noNpmGate })
     .some((message) => message.includes('npm must verify the approved support record')));
+
+  const noPypiGate = pypiPublish.replaceAll('node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"', 'echo skipped-support-window');
+  assert.ok(inspectReleaseSupportWorkflows({ ...input, pypiPublish: noPypiGate })
+    .some((message) => message.includes('PyPI must verify the approved support record')));
 
   const wrongTag = releaseAssets.replace('--tag "$FORGE_RELEASE_TAG"', '--tag "v0.0.0"');
   assert.ok(inspectReleaseSupportWorkflows({ ...input, releaseAssets: wrongTag })

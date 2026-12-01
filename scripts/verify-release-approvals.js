@@ -23,9 +23,9 @@ export function inspectReleaseApprovalHistory(approvals, {
   const errors = [];
   const targets = environmentNames === undefined ? [environmentName] : environmentNames;
   if (!Array.isArray(targets) || targets.length === 0 || targets.length > 2
-    || targets.some((name) => !['npm', 'release'].includes(name))
+    || targets.some((name) => !['npm', 'pypi', 'release'].includes(name))
     || new Set(targets).size !== targets.length) {
-    errors.push('Expected approval environments must be a unique list containing npm and/or release.');
+    errors.push('Expected approval environments must be a unique list containing npm, pypi and/or release.');
   }
   if (!Array.isArray(approvals) || approvals.length === 0 || approvals.length > MAX_APPROVALS) {
     return ['Workflow run approval history is missing or exceeds the 100-record limit.'];

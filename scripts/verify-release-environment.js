@@ -150,8 +150,8 @@ export async function fetchReleaseEnvironment({
   fetchImpl = fetch,
 } = {}) {
   const { owner, name } = parseRepository(repository);
-  if (typeof environmentName !== 'string' || !['npm', 'release'].includes(environmentName)) {
-    throw new Error('Release environment must be exactly npm or release.');
+  if (typeof environmentName !== 'string' || !['npm', 'pypi', 'release'].includes(environmentName)) {
+    throw new Error('Release environment must be exactly npm, pypi or release.');
   }
   if (typeof token !== 'string' || !token.trim()) {
     throw new Error('A short-lived GitHub Actions token with Actions: read is required.');

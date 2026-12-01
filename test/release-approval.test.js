@@ -51,6 +51,17 @@ test('release approval evidence counts distinct user IDs and supports an explici
   }).some((message) => message.includes('at least 2 distinct')));
 });
 
+test('PyPI release approval evidence accepts an independent reviewer and rejects the tag pusher', () => {
+  assert.deepEqual(inspectReleaseApprovalHistory(
+    [approval(102, 'pypi-reviewer', 'approved', 'pypi')],
+    { environmentName: 'pypi', actorId: 101 },
+  ), []);
+  assert.ok(inspectReleaseApprovalHistory(
+    [approval(101, 'tag-pusher', 'approved', 'pypi')],
+    { environmentName: 'pypi', actorId: 101 },
+  ).some((message) => message.includes('triggering actor')));
+});
+
 test('release approval evidence HTTP client reads the current workflow run approval history only', async () => {
   const requests = [];
   const report = await fetchReleaseApprovalEvidence({
