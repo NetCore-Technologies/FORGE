@@ -322,7 +322,7 @@ export async function runExecutionEngine({
   let evidenceWarning = null;
   let results = [];
   let error = null;
-  let status = 'error';
+  let status;
   let evaluation;
   const emit = (type, data = {}) => {
     sequence += 1;
