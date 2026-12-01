@@ -368,18 +368,22 @@ export function verifyReleaseRollbackManifest({ filePath, expectedRepository } =
   let bytes;
   try {
     const target = path.resolve(filePath);
-    const before = lstatSync(target);
-    if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > MAX_MANIFEST_BYTES) {
-      throw new Error('Rollback manifest must be a regular non-symlink JSON file under 128 KiB.');
-    }
-    const descriptor = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+    const descriptor = openSync(target, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
     try {
-      const after = fstatSync(descriptor);
-      if (!after.isFile() || after.size !== before.size || after.size > MAX_MANIFEST_BYTES) {
-        throw new Error('Rollback manifest changed during reading.');
+      const opened = fstatSync(descriptor);
+      const current = lstatSync(target);
+      if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+        || current.dev !== opened.dev || current.ino !== opened.ino
+        || opened.size <= 0 || opened.size > MAX_MANIFEST_BYTES) {
+        throw new Error('Rollback manifest must be a regular non-symlink JSON file under 128 KiB.');
       }
       bytes = readFileSync(descriptor);
-      if (bytes.length !== after.size) throw new Error('Rollback manifest changed during reading.');
+      const after = fstatSync(descriptor);
+      if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+        || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+        || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size) {
+        throw new Error('Rollback manifest changed during reading.');
+      }
     } finally {
       closeSync(descriptor);
     }
