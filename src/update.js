@@ -1,6 +1,6 @@
 import {
   closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync,
-  readFileSync, rmSync, writeFileSync,
+  readFileSync, rmSync,
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -129,7 +129,7 @@ export function detectInstallation({
 async function fetchJson(url, fetchImplementation) {
   const response = await fetchImplementation(url, {
     headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'FORGE-updater' },
-    signal: AbortSignal.timeout(10_000),
+    signal: globalThis.AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error('GitHub update check failed with HTTP ' + response.status + '.');
   return response.json();
