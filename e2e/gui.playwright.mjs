@@ -7,6 +7,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 
 const project = await mkdtemp(path.join(os.tmpdir(), 'forge-browser-e2e-'));
+const canonicalRoadmap = await readFile(path.resolve('docs/ROADMAP.md'), 'utf8');
+const canonicalCompletedFeatureCount = canonicalRoadmap.split(/\\r?\\n/)
+  .filter((line) => /^- \\[x\\] \\*\\*F\\d{4}/.test(line)).length;
 async function existingRunIds(page) {
   return page.evaluate(async () => {
     const response = await fetch('/api/verification-runs', { cache: 'no-store' });
@@ -300,7 +303,7 @@ try {
   await page.waitForURL('**/roadmap');
   await page.locator('#roadmap-total').waitFor();
   assert.equal(await page.locator('.roadmap-feature').count(), 1000);
-  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), 94);
+  assert.equal(await page.locator('.roadmap-feature.is-complete').count(), canonicalCompletedFeatureCount);
   await page.locator('#roadmap-search').fill('F0136');
   await page.waitForFunction(() => document.querySelector('#roadmap-match-count')?.textContent.includes('1 of 1'));
   await page.locator('[data-feature-id="F0136"]').waitFor();

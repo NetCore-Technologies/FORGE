@@ -7,6 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { request as httpRequest } from 'node:http';
 import { main } from '../src/cli.js';
+const CANONICAL_ROADMAP_COMPLETED_COUNT = readFileSync(new URL('../docs/ROADMAP.md', import.meta.url), 'utf8')
+  .split(/\\r?\\n/).filter((line) => /^- \\[x\\] \\*\\*F\\d{4}/.test(line)).length;
 const PACKAGE_VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 import { createGuiServer, getGuiOverview } from '../src/gui.js';
 
@@ -84,7 +86,7 @@ test('roadmap command searches the canonical feature catalogue without running p
     assert.equal(code, 0);
     const result = JSON.parse(f.out.value.trim());
     assert.equal(result.totalFeatures, 1000);
-    assert.equal(result.completedFeatures, 94);
+    assert.equal(result.completedFeatures, CANONICAL_ROADMAP_COMPLETED_COUNT);
     assert.equal(result.matchedFeatures, 1);
     assert.equal(result.domains[0].features[0].featureId, 'F0136');
     assert.equal(result.domains[0].features[0].title, 'Java Maven test adapter');
