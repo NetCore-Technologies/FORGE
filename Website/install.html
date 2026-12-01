@@ -69,6 +69,12 @@ sha256sum --check SHA256SUMS-extra
 gpg --verify forge_@@FORGE_RELEASE_VERSION@@_all.deb.asc forge_@@FORGE_RELEASE_VERSION@@_all.deb
 sudo apt install ./forge_@@FORGE_RELEASE_VERSION@@_all.deb</pre></div></div></article>
 </div>
+<article><code>MANUAL / BINARY KEYRING</code><div><h3>Install with a scoped signing key</h3><p>Use only after <a href="apt/key-info.json">APT metadata</a> reports an active archive and you have independently checked the full fingerprint.</p><div class="terminal-window"><pre>curl -fsSLo /tmp/forge-archive-keyring.gpg https://netcore-technologies.github.io/FORGE/apt/forge-archive-keyring.gpg
+gpg --show-keys --with-fingerprint /tmp/forge-archive-keyring.gpg
+sudo install -Dm0644 /tmp/forge-archive-keyring.gpg /usr/share/keyrings/forge-archive-keyring.gpg
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/forge-archive-keyring.gpg] https://netcore-technologies.github.io/FORGE/apt stable main' | sudo tee /etc/apt/sources.list.d/forge.list
+sudo apt update
+sudo apt install forge</pre></div></div></article>
 <p class="fine-print">The public APT endpoint becomes installable only after the signed archive key, key fingerprint, key checksum and InRelease metadata are published. Never replace these pins with unverified values or use apt-key.</p>
 </section>
 <section class="band compact" id="macos"><div><div class="eyebrow">03 / macOS · APPLE SILICON + INTEL</div><h2>One installer.<br><span class="gradient-text">Both architectures.</span></h2><p>FORGE is architecture-independent JavaScript. The POSIX installer supports Apple Silicon and Intel macOS with Git, npm and Node.js 22.14 or later.</p><p class="fine-print">No DMG is produced: FORGE is a terminal CLI and does not bundle a macOS application or Node runtime.</p></div><div class="terminal-window"><pre>curl --fail --location --proto '=https' --tlsv1.2 \
