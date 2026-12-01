@@ -304,6 +304,7 @@ jobs:
           prerelease: ${{ steps.verify-tag.outputs.github_prerelease == 'true' || github.ref_name == 'v0.0.1' }}
           make_latest: ${{ steps.verify-tag.outputs.github_prerelease != 'true' && github.ref_name != 'v0.0.1' }}
           fail_on_unmatched_files: true
+          overwrite_files: false
           files: |
             dist/*.tgz
             dist/*.spdx.json

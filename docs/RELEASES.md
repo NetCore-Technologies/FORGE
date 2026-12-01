@@ -2,6 +2,8 @@
 
 ## Default-safe release controls
 
+The GitHub Release asset upload reuses the existing release for an already-published tag and sets `overwrite_files: false`: existing same-name assets are left unchanged on retry, while missing assets can still be attached. A same-tag retry never creates a second release or replaces a published artifact.
+
 Formal publishing is **disabled by default**. The tag-triggered GitHub Release, npm, PyPI and versioned OCI publishing jobs require the repository variable `FORGE_RELEASE_ENABLED` to equal the exact string `true`.
 
 - **Build and publish GitHub release assets** creates the versioned GitHub Release after signed-tag, support-window, artifact-security, provenance and independent approval gates pass.

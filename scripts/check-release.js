@@ -209,6 +209,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (!publishing.includes(specification.publishLine)) {
       errors.push(specification.name + ' job is missing its expected publishing action.');
     }
+    if (specification.name === 'GitHub Release creation' && !publishing.includes('overwrite_files: false')) {
+      errors.push('GitHub Release retries must preserve already-published same-name assets instead of overwriting them.');
+    }
     if (!publishing.includes('fetch-depth: 0') || !publishing.includes('git fetch --tags origin')) {
       errors.push(specification.name + ' must fetch complete history and all tags for version precedence checks.');
     }
