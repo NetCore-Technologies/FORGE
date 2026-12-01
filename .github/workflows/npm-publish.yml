@@ -31,12 +31,17 @@ jobs:
       FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout trusted release helper tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .forge-release-tools
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
       - name: Enforce scheduled release freeze windows
-        run: node scripts/release-freeze.js
+        run: node .forge-release-tools/scripts/release-freeze.js
   authorize-release:
     needs: release-freeze-check
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
@@ -53,20 +58,23 @@ jobs:
       FORGE_MINIMUM_RELEASE_APPROVALS: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout trusted release helper tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .forge-release-tools
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: npm
-      - name: Install locked dependencies
-        run: npm ci
+          package-manager-cache: false
       - name: Audit the independent release authorization environment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npm run verify:environment
+        run: node .forge-release-tools/scripts/verify-release-environment.js
       - name: Record first-person release approval evidence
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npm run verify:approvals
+        run: node .forge-release-tools/scripts/verify-release-approvals.js
   publish:
     needs: authorize-release
     if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}
@@ -111,7 +119,7 @@ jobs:
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
-          node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
+          node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Check whether the exact npm version is already published
         id: npm-version
         run: node .forge-release-tools/scripts/check-registry-availability.js --publication-guard --version "${FORGE_RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
@@ -129,15 +137,19 @@ jobs:
         env:
           FORGE_RELEASE_TAG: ${{ github.ref_name }}
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
-        run: npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
+        run: node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
       - name: Audit protected npm environment and release tag policy
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npm run verify:environment
+        run: node .forge-release-tools/scripts/verify-release-environment.js
       - name: Verify this run's approved npm reviewer evidence
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npm run verify:approvals
+        run: node .forge-release-tools/scripts/verify-release-approvals.js
+      - name: Re-check current release freeze policy
+        env:
+          FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
+        run: node .forge-release-tools/scripts/release-freeze.js
       - name: Build production Control Center assets
         run: npm run build
       - name: Run release checks and verify the tag, version and archive
@@ -183,7 +195,7 @@ jobs:
         env:
           FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org
           FORGE_OIDC_WORKFLOW_FILE: .github/workflows/npm-publish.yml
-        run: npm run verify:oidc
+        run: node .forge-release-tools/scripts/verify-github-oidc.js
       - name: Stage the signed archive for maintainer approval with npm trusted publishing
         if: steps.npm-version.outputs.already_published != 'true'
         run: npm stage publish ./dist/*.tgz --access public --tag "${{ steps.verify-tag.outputs.npm_tag }}" --provenance

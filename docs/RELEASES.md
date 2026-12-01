@@ -13,7 +13,7 @@ Formal publishing is **disabled by default**. The tag-triggered GitHub Release, 
 
 When the variable is absent or any other value, each publishing workflow records a clear skipped job and performs no release creation or registry upload. Do not enable the switch until signing keys, support commitments, protected environments and registry trusted publishers are configured.
 
-The release publishers call the repaired cross-platform CI workflow by an immutable commit SHA rather than a relative workflow path. This keeps the CI concurrency repair in force when a manual retry targets an older, already-signed tag; the called workflow still checks out and tests the selected tag commit.
+The release publishers call the repaired cross-platform CI workflow by an immutable commit SHA rather than a relative workflow path. This keeps the CI concurrency repair in force when a manual retry targets an older, already-signed tag; the called workflow still checks out and tests the selected tag commit. Each publisher checks out the exact signed tag for the artifact source and checks out the current `main` branch into `.forge-release-tools` for release-tag, support-window, freeze, reviewer-approval, npm OIDC and OCI idempotency verification. The helper checkout is excluded from the OCI build context. Manual retries use `workflow_dispatch` on the existing `v0.0.1` tag; the OIDC verifier permits that event only with the exact semantic-version tag ref, configured workflow identity and GitHub-hosted runner.
 
 The repository also runs CI, dedicated documentation validation, dependency review, scheduled dependency audits, nightly verification, GitHub Pages deployment and OpenSSF Scorecard.
 

@@ -179,6 +179,10 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
       errors.push(specification.name + ' workflow is missing.');
       continue;
     }
+    if (!specification.source.includes('path: .forge-release-tools')
+      || !specification.source.includes('ref: main')) {
+      errors.push(specification.name + ' must use current trusted release tooling from main for retries of older signed tags.');
+    }
     const lines = specification.source.split(/\r?\n/);
     const jobBlock = (jobName) => {
       const start = lines.findIndex((line) => line === '  ' + jobName + ':');
@@ -212,6 +216,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     if (specification.name === 'GitHub Release creation' && !publishing.includes('overwrite_files: false')) {
       errors.push('GitHub Release retries must preserve already-published same-name assets instead of overwriting them.');
     }
+    if (!publishing.includes('path: .forge-release-tools') || !publishing.includes('ref: main')) {
+      errors.push(specification.name + ' must load current trusted release tools from main while building the selected tag source.');
+    }
     if (!publishing.includes('fetch-depth: 0') || !publishing.includes('git fetch --tags origin')) {
       errors.push(specification.name + ' must fetch complete history and all tags for version precedence checks.');
     }
@@ -219,7 +226,7 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
       || !publishing.includes('git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main')) {
       errors.push(specification.name + ' must fetch main and pin it as the release ancestry base.');
     }
-    if (!publishing.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
+    if (!publishing.includes('node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')) {
       errors.push(specification.name + ' must verify an annotated signed release tag before publishing.');
     }
     if (!publishing.includes('id: verify-tag')) {
@@ -279,7 +286,9 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     }
     if (!job.includes('FORGE_RELEASE_BASE_REF: refs/remotes/origin/main')
       || !job.includes('git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main')
-      || !job.includes('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')
+      || !job.includes('node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"')
+      || !job.includes('path: .forge-release-tools')
+      || !job.includes('ref: main')
       || !job.includes('vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY')
       || !job.includes('vars.FORGE_RELEASE_SIGNING_FINGERPRINT')) {
       errors.push('Versioned container publishing must verify the annotated signed tag against the pinned release key.');
@@ -362,7 +371,7 @@ export function inspectContainerDigestPromotion({ workflow, script } = {}) {
     || !promotion.includes(digestOutput)
     || !promotion.includes(releaseOutput)
     || !promotion.includes(channelOutput)
-    || !promotion.includes('node scripts/promote-container-digest.js')) {
+    || !promotion.includes('node .forge-release-tools/scripts/promote-container-digest.js')) {
     errors.push('Verified release tags must be promoted only after the build, from its exact digest and signed-tag channel.');
   }
   const inspectCalls = typeof script === 'string'
@@ -421,14 +430,19 @@ export function inspectPypiPublishingWorkflow(source) {
   if (source.slice(0, source.indexOf('jobs:')).includes('id-token: write')) {
     errors.push('PyPI OIDC write permission must not be granted globally.');
   }
-  const signed = publish.indexOf('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
-  const support = publish.indexOf('node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"');
+  const signed = publish.indexOf('node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
+  const support = publish.indexOf('node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"');
   const environment = publish.indexOf('node .forge-release-tools/scripts/verify-release-environment.js');
   const approval = publish.indexOf('node .forge-release-tools/scripts/verify-release-approvals.js');
   const action = publish.indexOf('uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086');
   if (signed < 0 || support < 0 || environment < 0 || approval < 0 || action < 0
     || !(signed < support && support < environment && environment < approval && approval < action)) {
     errors.push('PyPI must verify the signed tag, active support window, protected environment and independent approval before uploading.');
+  }
+  if (!publish.includes('path: .forge-release-tools')
+    || !publish.includes('ref: main')
+    || !publish.includes('node .forge-release-tools/scripts/release-freeze.js')) {
+    errors.push('PyPI publishing must load and re-check current trusted release policy from main.');
   }
   if (!publish.includes('FORGE_RELEASE_SIGNING_PUBLIC_KEY: ${{ vars.FORGE_RELEASE_SIGNING_PUBLIC_KEY }}')
     || !publish.includes('FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}')
@@ -479,7 +493,7 @@ export function inspectNpmTrustedPublishingWorkflow(source) {
     || !job.includes('package-manager-cache: false')) {
     errors.push('npm publishing must configure Node.js 24 and the official registry without package-manager caching.');
   }
-  const oidcStepIndex = job.indexOf('npm run verify:oidc');
+  const oidcStepIndex = job.indexOf('node .forge-release-tools/scripts/verify-github-oidc.js');
   const registryGuardIndex = job.indexOf('node .forge-release-tools/scripts/check-registry-availability.js --publication-guard --version');
   const stageStepIndex = job.indexOf('npm stage publish ./dist/*.tgz');
   if (oidcStepIndex === -1 || stageStepIndex === -1 || oidcStepIndex > stageStepIndex) {
@@ -565,8 +579,8 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
     if (!job.includes('FORGE_RELEASE_ENVIRONMENT: ' + environmentName)) {
       errors.push(environmentName + ' publishing job must pass its exact environment name to the audit.');
     }
-    const auditIndex = job.indexOf('npm run verify:environment');
-    const approvalIndex = job.indexOf('npm run verify:approvals');
+    const auditIndex = job.indexOf('node .forge-release-tools/scripts/verify-release-environment.js');
+    const approvalIndex = job.indexOf('node .forge-release-tools/scripts/verify-release-approvals.js');
     const publishIndex = job.indexOf(publishMarker);
     if (auditIndex < 0 || publishIndex < 0 || auditIndex > publishIndex) {
       errors.push(environmentName + ' environment audit must run before its publishing action.');
@@ -593,8 +607,8 @@ export function inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, ma
     if (!authorizationJob.includes('environment:\n      name: ' + environmentName)
       || !authorizationJob.includes('actions: read')
       || !authorizationJob.includes('FORGE_RELEASE_ENVIRONMENT: ' + environmentName)
-      || !authorizationJob.includes('npm run verify:environment')
-      || !authorizationJob.includes('npm run verify:approvals')
+      || !authorizationJob.includes('node .forge-release-tools/scripts/verify-release-environment.js')
+      || !authorizationJob.includes('node .forge-release-tools/scripts/verify-release-approvals.js')
       || !authorizationJob.includes('GITHUB_ACTOR_ID: ${{ github.actor_id }}')
       || authorizationJob.includes('FORGE_REQUIRED_APPROVAL_ENVIRONMENTS:')) {
       errors.push(environmentName + ' first authorization job must pass its own protected environment and verify its reviewer approval.');
@@ -661,7 +675,9 @@ export function inspectReleaseFreezeWorkflows({
     if (!preflight.includes("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}")
       || !preflight.includes('permissions:\n      contents: read')
       || !preflight.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')
-      || !preflight.includes('run: node scripts/release-freeze.js')) {
+      || !preflight.includes('run: node .forge-release-tools/scripts/release-freeze.js')
+      || !preflight.includes('path: .forge-release-tools')
+      || !preflight.includes('ref: main')) {
       errors.push(label + ' release-freeze-check must be release-gated, read-only and evaluate the repository freeze variable.');
     }
     const hasFreezeDependency = authorization && authorization.split('\n').some((line) => (
@@ -678,6 +694,7 @@ export function inspectReleaseFreezeWorkflows({
   const inspectPublisher = (workflow, jobName, label) => {
     const job = extractNamedJob(workflow, jobName);
     if (!job || !job.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')
+      || !job.includes('run: node .forge-release-tools/scripts/release-freeze.js')
       || !job.includes('run: npm run check')) {
       errors.push(label + ' publishing job must re-check the configured freeze windows in the full release checks.');
     }
@@ -693,14 +710,16 @@ export function inspectReleaseFreezeWorkflows({
   }
 
   const container = extractNamedJob(containerPublish, 'publish');
-  const freezeIndex = container.indexOf('run: node scripts/release-freeze.js');
+  const freezeIndex = container.indexOf('run: node .forge-release-tools/scripts/release-freeze.js');
   const buildIndex = container.indexOf('uses: docker/build-push-action@');
   if (!container
     || freezeIndex < 0
     || buildIndex < 0
     || freezeIndex > buildIndex
     || !container.includes("if: github.ref_type == 'tag'")
-    || !container.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')) {
+    || !container.includes('FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}')
+    || !container.includes('path: .forge-release-tools')
+    || !container.includes('node .forge-release-tools/scripts/promote-container-digest.js')) {
     errors.push('Versioned container publication must check release freezes before the image build/push action.');
   }
   return errors;
@@ -924,12 +943,12 @@ export function inspectReleaseSupportWorkflows({
   }
   const envTag = 'FORGE_RELEASE_TAG: ' + '${{ github.ref_name }}';
   const envSigner = 'FORGE_RELEASE_SIGNING_FINGERPRINT: ' + '${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}';
-  const npmCommand = 'npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"';
-  const scriptCommand = 'node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"';
+  const npmCommand = 'node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"';
+  const scriptCommand = 'node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"';
   const verify = (source, jobName, publishMarker, label, command, tagOnly = false) => {
     const job = extractNamedJob(source, jobName);
     if (!job) { errors.push(label + ' publishing job is missing.'); return; }
-    const signed = job.indexOf('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
+    const signed = job.indexOf('node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"');
     const gated = job.indexOf(command);
     const published = job.indexOf(publishMarker);
     if (signed < 0 || gated < 0 || published < 0 || signed > gated || gated > published) {

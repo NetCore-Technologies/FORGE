@@ -25,6 +25,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
+      - name: Checkout trusted release tooling for versioned tags
+        if: github.ref_type == 'tag'
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          path: .forge-release-tools
       - uses: actions/setup-node@v7.1.0
         if: github.ref_type == 'tag'
         with:
@@ -48,18 +54,18 @@ jobs:
           printf '%s' "$FORGE_RELEASE_SIGNING_PUBLIC_KEY" | gpg --batch --import
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           git fetch --tags origin
-          node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
+          node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"
       - name: Verify the approved support window for the signed release
         if: github.ref_type == 'tag'
         env:
           FORGE_RELEASE_TAG: ${{ github.ref_name }}
           FORGE_RELEASE_SIGNING_FINGERPRINT: ${{ vars.FORGE_RELEASE_SIGNING_FINGERPRINT }}
-        run: node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
+        run: node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"
       - name: Enforce release freeze before publishing a versioned image
         if: github.ref_type == 'tag'
         env:
           FORGE_RELEASE_FREEZE_WINDOWS: ${{ vars.FORGE_RELEASE_FREEZE_WINDOWS }}
-        run: node scripts/release-freeze.js
+        run: node .forge-release-tools/scripts/release-freeze.js
       - name: Configure QEMU
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - name: Configure Buildx
@@ -120,4 +126,4 @@ jobs:
           FORGE_CONTAINER_DIGEST: ${{ steps.build.outputs.digest }}
           FORGE_CONTAINER_RELEASE_TAG: ${{ github.ref_name }}
           FORGE_CONTAINER_CHANNEL_TAG: ${{ steps.verify-tag.outputs.container_tag }}
-        run: node scripts/promote-container-digest.js "$FORGE_CONTAINER_IMAGE" "$FORGE_CONTAINER_DIGEST" "$FORGE_CONTAINER_RELEASE_TAG" "$FORGE_CONTAINER_CHANNEL_TAG"
+        run: node .forge-release-tools/scripts/promote-container-digest.js "$FORGE_CONTAINER_IMAGE" "$FORGE_CONTAINER_DIGEST" "$FORGE_CONTAINER_RELEASE_TAG" "$FORGE_CONTAINER_CHANNEL_TAG"

@@ -168,7 +168,7 @@ test('tag-based publishing workflows are disabled unless the explicit release sw
   const noTagFetch = releaseAssets.replace('git fetch --tags origin', 'echo no tag fetch');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish, releaseAssets: noTagFetch, containerPublish })
     .some((message) => message.includes('complete history and all tags')));
-  const unsigned = npmPublish.replace('node scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
+  const unsigned = npmPublish.replace('node .forge-release-tools/scripts/verify-release-tag.js "$FORGE_RELEASE_TAG"', 'echo no tag verification');
   assert.ok(inspectReleaseWorkflowGuards({ npmPublish: unsigned, releaseAssets, containerPublish })
     .some((message) => message.includes('must verify an annotated signed release tag')));
   const unsignedArtifacts = releaseAssets.replace('npm run sign:artifacts -- dist', 'echo no artifact signatures');
@@ -204,11 +204,22 @@ test('tag retries use the current main helper checkout for registry idempotency 
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const npmPublish = readFileSync(path.join(root, '.github/workflows/npm-publish.yml'), 'utf8');
   const pypiPublish = readFileSync(path.join(root, '.github/workflows/publish-pypi.yml'), 'utf8');
+  const releaseAssets = readFileSync(path.join(root, '.github/workflows/release-assets.yml'), 'utf8');
+  const containerPublish = readFileSync(path.join(root, '.github/workflows/container-publish.yml'), 'utf8');
   assert.match(npmPublish, /path: \.forge-release-tools\n/);
   assert.match(npmPublish, /node \.forge-release-tools\/scripts\/check-registry-availability\.js --publication-guard/);
   assert.match(pypiPublish, /path: \.forge-release-tools\n/);
   assert.match(pypiPublish, /node \.forge-release-tools\/scripts\/verify-release-environment\.js/);
   assert.match(pypiPublish, /node \.forge-release-tools\/scripts\/verify-release-approvals\.js/);
+  assert.match(npmPublish, /node \.forge-release-tools\/scripts\/verify-github-oidc\.js/);
+  assert.match(npmPublish, /node \.forge-release-tools\/scripts\/support-windows\.js/);
+  assert.match(releaseAssets, /node \.forge-release-tools\/scripts\/verify-release-tag\.js/);
+  assert.match(releaseAssets, /node \.forge-release-tools\/scripts\/support-windows\.js/);
+  assert.match(releaseAssets, /node \.forge-release-tools\/scripts\/verify-release-approvals\.js/);
+  assert.match(containerPublish, /node \.forge-release-tools\/scripts\/promote-container-digest\.js/);
+  assert.match(containerPublish, /node \.forge-release-tools\/scripts\/verify-release-tag\.js/);
+  const dockerignore = readFileSync(path.join(root, '.dockerignore'), 'utf8');
+  assert.match(dockerignore, /^\\.forge-release-tools$/m);
 });
 
 test('PyPI publication is gated, signed-tag and support-window verified, reviewer-protected and idempotent', () => {
@@ -322,7 +333,7 @@ test('npm trusted-publisher audit requires protected OIDC and rejects long-lived
   assert.ok(inspectNpmTrustedPublishingWorkflow(legacyToken)
     .some((message) => message.includes('repository npm token secrets')));
 
-  const missingAudienceCheck = source.replace('npm run verify:oidc', 'echo skip-oidc-check');
+  const missingAudienceCheck = source.replace('node .forge-release-tools/scripts/verify-github-oidc.js', 'echo skip-oidc-check');
   assert.ok(inspectNpmTrustedPublishingWorkflow(missingAudienceCheck)
     .some((message) => message.includes('before publication')));
   const wrongAudience = source.replace('FORGE_OIDC_AUDIENCE: npm:registry.npmjs.org', 'FORGE_OIDC_AUDIENCE: npm');
@@ -496,10 +507,10 @@ test('protected release workflows require the matching environment audit and a m
   assert.deepEqual(inspectProtectedReleaseWorkflows({ npmPublish, releaseAssets, manualAudit }), []);
   const publisherStartForAudit = npmPublish.indexOf('  publish:');
   const missingAudit = npmPublish.slice(0, publisherStartForAudit)
-    + npmPublish.slice(publisherStartForAudit).replace('npm run verify:environment', 'echo skipped');
+    + npmPublish.slice(publisherStartForAudit).replace('node .forge-release-tools/scripts/verify-release-environment.js', 'echo skipped');
   const publishStart = npmPublish.indexOf('  publish:');
   const missingApprovalEvidenceStep = npmPublish.slice(0, publishStart)
-    + npmPublish.slice(publishStart).replace('npm run verify:approvals', 'echo skipped-approval-check');
+    + npmPublish.slice(publishStart).replace('node .forge-release-tools/scripts/verify-release-approvals.js', 'echo skipped-approval-check');
   const missingTwoPersonAuthorizationJob = npmPublish.replace('  authorize-release:', '  authorize-release-disabled:');
   assert.ok(inspectProtectedReleaseWorkflows({ npmPublish: missingTwoPersonAuthorizationJob, releaseAssets, manualAudit })
     .some((message) => message.includes('two-person authorization job is missing')));
@@ -574,7 +585,7 @@ test('release freeze windows are checked before authorization and every release 
     freezeScript, npmPublish, releaseAssets, releaseReadiness, containerPublish,
   }), []);
 
-  const missingFreeze = npmPublish.replace('node scripts/release-freeze.js', 'echo skipped-freeze');
+  const missingFreeze = npmPublish.replace('node .forge-release-tools/scripts/release-freeze.js', 'echo skipped-freeze');
   assert.ok(inspectReleaseFreezeWorkflows({
     freezeScript, npmPublish: missingFreeze, releaseAssets, releaseReadiness, containerPublish,
   }).some((message) => message.includes('release-freeze-check')));
@@ -589,7 +600,7 @@ test('release freeze windows are checked before authorization and every release 
   }).some((message) => message.toLowerCase().includes('candidate readiness')));
 
   const lateContainerCheck = containerPublish.replace(
-    'node scripts/release-freeze.js',
+    'node .forge-release-tools/scripts/release-freeze.js',
     'echo skipped-freeze',
   );
   assert.ok(inspectReleaseFreezeWorkflows({
@@ -739,13 +750,13 @@ test('release support windows are verified against the signed tag in all publica
   assert.deepEqual(inspectReleaseSupportWorkflows(input), []);
 
   const noNpmGate = npmPublish.replace(
-    'npm run support:windows -- --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"',
+    'node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"',
     'echo skipped-support-window',
   );
   assert.ok(inspectReleaseSupportWorkflows({ ...input, npmPublish: noNpmGate })
     .some((message) => message.includes('npm must verify the approved support record')));
 
-  const noPypiGate = pypiPublish.replaceAll('node scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"', 'echo skipped-support-window');
+  const noPypiGate = pypiPublish.replaceAll('node .forge-release-tools/scripts/support-windows.js --verify-release --tag "$FORGE_RELEASE_TAG" --signer "$FORGE_RELEASE_SIGNING_FINGERPRINT"', 'echo skipped-support-window');
   assert.ok(inspectReleaseSupportWorkflows({ ...input, pypiPublish: noPypiGate })
     .some((message) => message.includes('PyPI must verify the approved support record')));
 
