@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 101,
+  "completedFeatures": 102,
   "domains": [
     {
       "number": 1,
@@ -561,7 +561,7 @@
         },
         {
           "id": 109,
-          "complete": false,
+          "complete": true,
           "title": "Cypress test adapter"
         },
         {

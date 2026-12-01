@@ -34,6 +34,7 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('vitest'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('jest'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('playwright'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('cypress'));
   assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('biome.jsonc'));
 });
 
@@ -502,6 +503,74 @@ test('Playwright adapter uses the Windows command shim and respects declared tes
       version: '1.0.0',
       scripts: { test: 'playwright test' },
       devDependencies: { '@playwright/test': '^1.52.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, { platform: 'win32' }), []);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Cypress config invokes cypress run and suppresses duplicate Node tests', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'cypress.config.ts'), 'export default { e2e: { specPattern: "cypress/e2e/**/*.cy.ts" } };\\n');
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-cypress-fixture',
+      version: '1.0.0',
+      devDependencies: { cypress: '^14.0.0' },
+    }));
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'cypress');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    mkdirSync(path.join(f.root, 'test'));
+    writeFileSync(path.join(f.root, 'test', 'legacy.test.js'), 'throw new Error("must not run twice");\\n');
+    const checks = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(checks.map((step) => step.name), ['node:cypress']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['run']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 300_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Cypress detection supports config-only and dependency-only projects', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'cypress.config.mjs'), 'export default {};\\n');
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:cypress']);
+
+    rmSync(path.join(f.root, 'cypress.config.mjs'));
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-cypress-dependency-only',
+      version: '1.0.0',
+      dependencies: { cypress: '^14.0.0' },
+    }));
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:cypress']);
+    assert.equal(createLanguageVerificationChecks(f.root)[0].command, 'cypress');
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Cypress adapter uses the Windows command shim and respects declared test scripts', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'cypress.config.js'), 'module.exports = {};\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'cypress.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:cypress']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
+
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-cypress-user-script',
+      version: '1.0.0',
+      scripts: { test: 'cypress run' },
+      devDependencies: { cypress: '^14.0.0' },
     }));
     assert.deepEqual(createLanguageVerificationChecks(f.root, { platform: 'win32' }), []);
   } finally {

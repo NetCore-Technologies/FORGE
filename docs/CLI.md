@@ -121,6 +121,17 @@ forge verify . --profile standard
 
 Browser binaries remain the project's responsibility; FORGE does not download browsers or modify the Playwright configuration automatically.
 
+## Cypress test discovery
+
+FORGE detects root `cypress.config.*` files or a declared Cypress dependency. It runs the non-interactive `cypress run` command, preferring the project-local executable and supporting the Windows command shim. A bounded timeout is applied and generic Node built-in test discovery is suppressed to avoid duplicate test execution. An explicit `scripts.test` remains authoritative.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+Cypress browser/runtime installation remains managed by the project; FORGE does not download browser binaries or change the Cypress configuration.
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.
