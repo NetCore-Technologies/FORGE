@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { makeVerificationStep } from './step.js';
 
-const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml', 'mypy.ini', '.mypy.ini'];
+const PYTHON_PROJECT_FILES = ['pyproject.toml', 'setup.py', 'setup.cfg', 'requirements.txt', 'ruff.toml', '.ruff.toml', 'mypy.ini', '.mypy.ini', 'pyrightconfig.json'];
 const IGNORED_DIRECTORIES = new Set([
   '.git', '.forge', '.venv', 'venv', 'node_modules', '__pycache__', 'site-packages',
 ]);
@@ -33,6 +33,14 @@ export function hasRuffConfiguration(projectRoot) {
   if (!isRegularConfigFile(projectRoot, 'pyproject.toml')) return false;
   const content = readFileSync(pyprojectPath, 'utf8');
   return /^\s*\[tool\.ruff(?:\.[^\]]+)?\]\s*(?:#.*)?$/m.test(content);
+}
+
+export function hasPyrightConfiguration(projectRoot) {
+  if (isRegularConfigFile(projectRoot, 'pyrightconfig.json')) return true;
+  const pyprojectPath = path.join(projectRoot, 'pyproject.toml');
+  if (!isRegularConfigFile(projectRoot, 'pyproject.toml')) return false;
+  const content = readFileSync(pyprojectPath, 'utf8');
+  return /^\s*\[tool\.pyright(?:\.[^\]]+)?\]\s*(?:#.*)?$/m.test(content);
 }
 
 export function hasMypyConfiguration(projectRoot) {
@@ -141,6 +149,12 @@ export function createPythonChecks(projectRoot, {
   }
   if (profile !== 'quick' && hasMypyConfiguration(projectRoot)) {
     steps.push(makeVerificationStep('python', 'mypy', python, ['-m', 'mypy', '.']));
+  }
+  if (profile !== 'quick' && hasPyrightConfiguration(projectRoot)) {
+    const command = platform === 'win32' ? 'pyright.cmd' : 'pyright';
+    steps.push(makeVerificationStep('python', 'pyright', command, ['--project', projectRoot], {
+      shell: platform === 'win32',
+    }));
   }
   return steps;
 }

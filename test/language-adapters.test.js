@@ -208,6 +208,65 @@ test('Python Mypy configuration symlinks are ignored', () => {
   }
 });
 
+test('Python Pyright configuration enables standard-profile project type checking', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyproject.toml'), [
+      '[project]',
+      'name = "forge-pyright-project"',
+      '',
+      '[tool.pyright]',
+      'typeCheckingMode = "strict"',
+      '',
+    ].join('\n'));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard',
+      pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:pyright']);
+    assert.equal(standard[1].command, 'pyright');
+    assert.deepEqual(standard[1].args, ['--project', f.root]);
+    assert.equal(standard[1].shell, false);
+    const quick = createLanguageVerificationChecks(f.root, {
+      profile: 'quick', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(quick.map((step) => step.name), ['python:syntax']);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pyright adapter supports pyrightconfig.json and Windows command shims', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'pyrightconfig.json'), JSON.stringify({
+      typeCheckingMode: 'strict', include: ['src'],
+    }));
+    const standard = createLanguageVerificationChecks(f.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(standard.map((step) => step.name), ['python:syntax', 'python:pyright']);
+    assert.equal(standard[1].command, 'pyright');
+    assert.deepEqual(standard[1].args, ['--project', f.root]);
+    const windows = createLanguageVerificationChecks(f.root, {
+      profile: 'standard', platform: 'win32', pythonCommand: process.execPath,
+    });
+    assert.deepEqual(windows.map((step) => step.name), ['python:syntax', 'python:pyright']);
+    assert.equal(windows[1].command, 'pyright.cmd');
+    assert.equal(windows[1].shell, true);
+  } finally { f.cleanup(); }
+});
+
+test('Python Pyright configuration ignores symlinked config files', () => {
+  const f = fixture();
+  try {
+    const target = path.join(f.root, 'outside.json');
+    writeFileSync(target, JSON.stringify({ typeCheckingMode: 'strict' }));
+    symlinkSync(target, path.join(f.root, 'pyrightconfig.json'));
+    assert.deepEqual(createLanguageVerificationChecks(f.root, {
+      profile: 'standard', pythonCommand: process.execPath,
+    }), []);
+  } finally { f.cleanup(); }
+});
+
 test('Python backend detects unittest.TestCase suites separately from pytest tests', () => {
   const f = fixture();
   try {
