@@ -13,7 +13,6 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openNoFollowSync } from '../src/safe-fs.js';
-import { openNoFollowSync } from '../src/safe-fs.js';
 import { spawnSync } from 'node:child_process';
 import { inspectArtifactBundle } from './verify-release-artifacts.js';
 
