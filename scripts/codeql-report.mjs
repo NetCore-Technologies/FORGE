@@ -100,27 +100,27 @@ function collectResults(filename) {
 
 try {
   const directory = path.resolve(process.cwd(), '..', 'codeql-results');
-    const files = sarifFiles(directory).sort();
-    if (!files.length) throw new Error('No SARIF files were produced by CodeQL.');
-    const findings = files.flatMap(collectResults);
-    findings.sort((left, right) => (
-      right.severityScore - left.severityScore
-      || left.ruleId.localeCompare(right.ruleId)
-      || String(left.locations[0]?.uri || '').localeCompare(String(right.locations[0]?.uri || ''))
-      || (left.locations[0]?.startLine || 0) - (right.locations[0]?.startLine || 0)
-    ));
-    const rules = [...new Set(findings.map((finding) => finding.ruleId))].sort();
-    const output = {
-      schemaVersion: 1,
-      scannedAt: new Date().toISOString(),
-      sarifFiles: files.map((file) => path.relative(directory, file).split(path.sep).join('/')),
-      findingsCount: findings.length,
-      uniqueRuleCount: rules.length,
-      rules,
-      findings: findings.slice(0, MAX_RESULTS),
-      truncated: findings.length > MAX_RESULTS,
-    };
-    process.stdout.write(JSON.stringify(output, null, 2) + '\n');
+  const files = sarifFiles(directory).sort();
+  if (!files.length) throw new Error('No SARIF files were produced by CodeQL.');
+  const findings = files.flatMap(collectResults);
+  findings.sort((left, right) => (
+    right.severityScore - left.severityScore
+    || left.ruleId.localeCompare(right.ruleId)
+    || String(left.locations[0]?.uri || '').localeCompare(String(right.locations[0]?.uri || ''))
+    || (left.locations[0]?.startLine || 0) - (right.locations[0]?.startLine || 0)
+  ));
+  const rules = [...new Set(findings.map((finding) => finding.ruleId))].sort();
+  const output = {
+    schemaVersion: 1,
+    scannedAt: new Date().toISOString(),
+    sarifFiles: files.map((file) => path.relative(directory, file).split(path.sep).join('/')),
+    findingsCount: findings.length,
+    uniqueRuleCount: rules.length,
+    rules,
+    findings: findings.slice(0, MAX_RESULTS),
+    truncated: findings.length > MAX_RESULTS,
+  };
+  process.stdout.write(JSON.stringify(output, null, 2) + '\n');
   if (output.truncated) process.exitCode = 2;
 } catch (cause) {
   fail(cause instanceof Error ? cause.message : String(cause));
