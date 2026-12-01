@@ -1,5 +1,6 @@
 name: Stage npm package for maintainer approval
 on:
+ workflow_dispatch:
   push:
     tags:
       - 'v*.*.*'
