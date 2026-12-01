@@ -15,6 +15,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { readRegularFile } from '../safe-fs.js';
+import { resolveTrustedSystemTool } from '../system-tools.js';
 import { spawn } from 'node:child_process';
 import { appendEvidence } from '../evidence.js';
 import { createDeploymentPlan } from './index.js';
@@ -63,35 +64,6 @@ function releaseCommandEnvironment() {
   };
 }
 
-function resolveSystemTool(name) {
-  const candidates = process.platform === 'win32'
-    ? name === 'git'
-      ? [
-        'C:\\Program Files\\Git\\cmd\\git.exe',
-        'C:\\Program Files\\Git\\bin\\git.exe',
-        'C:\\Program Files (x86)\\Git\\cmd\\git.exe',
-      ]
-      : name === 'bash'
-        ? ['C:\\Program Files\\Git\\bin\\bash.exe']
-        : []
-    : name === 'git'
-      ? ['/usr/bin/git', '/bin/git', '/usr/local/bin/git']
-      : name === 'bash'
-        ? ['/usr/bin/bash', '/bin/bash']
-        : name === 'dpkg-deb'
-          ? ['/usr/bin/dpkg-deb', '/bin/dpkg-deb']
-          : [];
-  for (const candidate of candidates) {
-    try {
-      const resolved = realpathSync(candidate);
-      const info = lstatSync(resolved);
-      if (info.isFile() && !info.isSymbolicLink()) return resolved;
-    } catch (cause) {
-      if (cause?.code !== 'ENOENT' && cause?.code !== 'ENOTDIR') throw cause;
-    }
-  }
-  throw new Error('A trusted ' + name + ' executable was not found in the supported system locations.');
-}
 
 function resolveNpmCli() {
   const nodeDirectory = path.dirname(realpathSync(process.execPath));
@@ -193,7 +165,7 @@ function ensureSafeOutputDirectory(projectRoot, relativePath) {
 }
 
 function requireGit(root, args) {
-  const command = resolveSystemTool('git');
+  const command = resolveTrustedSystemTool('git');
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: root,
@@ -724,11 +696,11 @@ export async function buildReleaseCandidate(projectRoot, { confirmed = false, in
       const builder = path.join(root, 'scripts', 'build-deb.sh');
       const builderInfo = lstatSync(builder);
       if (builderInfo.isFile() && !builderInfo.isSymbolicLink()) {
-        await runCommand(resolveSystemTool('bash'), [builder, temporary], { cwd: root });
+        await runCommand(resolveTrustedSystemTool('bash'), [builder, temporary], { cwd: root });
         const debian = readdirSync(temporary).find((name) => name.endsWith('_all.deb'));
         if (!debian) throw new Error('Debian package builder finished without producing an all-architecture .deb.');
         const debianPath = path.join(temporary, debian);
-        const fields = await runCommand(resolveSystemTool('dpkg-deb'), ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
+        const fields = await runCommand(resolveTrustedSystemTool('dpkg-deb'), ['-f', debianPath, 'Package', 'Version', 'Architecture'], { cwd: root });
         const metadata = fields.stdout.trim().split(/\r?\n/);
         if (metadata[0] !== 'forge' || metadata[1] !== manifest.version || metadata[2] !== 'all') {
           throw new Error('Debian package metadata does not match the FORGE release manifest.');
