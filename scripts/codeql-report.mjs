@@ -121,8 +121,7 @@ try {
       truncated: findings.length > MAX_RESULTS,
     };
     process.stdout.write(JSON.stringify(output, null, 2) + '\n');
-    if (output.truncated) process.exitCode = 2;
-  } catch (cause) {
-    fail(cause instanceof Error ? cause.message : String(cause));
-  }
+  if (output.truncated) process.exitCode = 2;
+} catch (cause) {
+  fail(cause instanceof Error ? cause.message : String(cause));
 }
