@@ -233,7 +233,7 @@ test('PyPI publication is gated, signed-tag and support-window verified, reviewe
   assert.ok(inspectPypiPublishingWorkflow(workflow.replaceAll("if: ${{ vars.FORGE_RELEASE_ENABLED == 'true' }}", 'if: always()'))
     .some((message) => message.includes('disabled unless FORGE_RELEASE_ENABLED')));
   assert.ok(inspectPypiPublishingWorkflow(workflow.replace("needs.pypi-version-check.outputs.already_published != 'true'", "needs.pypi-version-check.outputs.already_published == 'true'"))
-    .some((message) => message.includes('skip the complete version')));
+    .some((message) => message.includes('build must run only for a new version')));
   assert.ok(inspectPypiPublishingWorkflow(workflow.replace('pypi-version-check:', 'registry-check:'))
     .some((message) => message.includes('version preflight/recheck')));
   assert.ok(inspectPypiPublishingWorkflow(workflow.replace('pypi-version-recheck:', 'registry-recheck:'))
