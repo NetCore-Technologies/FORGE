@@ -75,6 +75,41 @@ test('GitHub OIDC claims require npm audience and exact signed-tag workflow iden
   assert.ok(inspectGitHubOidcClaims(expired, { ...expected, nowSeconds: now }).some((message) => message.includes('expired')));
 });
 
+test('GitHub OIDC permits manual dispatch only for the exact versioned tag and configured workflow', () => {
+  const now = 1795900000;
+  const dispatched = { ...validClaims(now), event_name: 'workflow_dispatch' };
+  assert.deepEqual(inspectGitHubOidcClaims(dispatched, { ...expected, nowSeconds: now }), []);
+
+  const branchDispatch = {
+    ...dispatched,
+    ref: 'refs/heads/main',
+    ref_type: 'branch',
+    sub: 'repo:NetCore-Technologies/FORGE:ref:refs/heads/main',
+    workflow_ref: expected.repository + '/' + expected.workflowFile + '@refs/heads/main',
+  };
+  assert.ok(inspectGitHubOidcClaims(branchDispatch, { ...expected, nowSeconds: now })
+    .some((message) => message.includes('exact versioned release tag')));
+  assert.ok(inspectGitHubOidcClaims({ ...dispatched, event_name: 'pull_request' }, { ...expected, nowSeconds: now })
+    .some((message) => message.includes('push or workflow_dispatch')));
+  assert.ok(inspectGitHubOidcClaims({ ...dispatched, ref: 'refs/tags/v0.0.1-evil' }, { ...expected, nowSeconds: now })
+    .some((message) => message.includes('exact versioned release tag')));
+});
+
+test('GitHub OIDC verifier validates signed workflow_dispatch JWTs for an exact release tag', async () => {
+  const now = 1795900000;
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const token = createSignedToken({ ...validClaims(now), event_name: 'workflow_dispatch' }, privateKey);
+  const report = await verifyGitHubOidcToken({
+    ...expected,
+    nowSeconds: now,
+    requestUrl: 'https://unit.actions.githubusercontent.com/1/idtoken/request?api-version=2020-01-01',
+    requestToken: 'request-token',
+    fetchImpl: fakeFetch(token, publicKey.export({ format: 'jwk' })),
+  });
+  assert.equal(report.ok, true);
+  assert.equal(report.ref, expected.ref);
+});
+
 test('GitHub OIDC request endpoint must be a trusted HTTPS actions token endpoint', async () => {
   await assert.rejects(
     requestGitHubOidcToken({

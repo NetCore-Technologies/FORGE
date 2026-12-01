@@ -65,11 +65,11 @@ export function inspectGitHubOidcClaims(claims, {
   if (typeof repository !== 'string' || !repository.trim() || claims.repository !== repository) {
     errors.push('OIDC repository claim does not match the expected repository.');
   }
-  if (typeof ref !== 'string' || !/^refs\/tags\/v/.test(ref) || claims.ref !== ref) {
+  if (typeof ref !== 'string' || !/^refs\/tags\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(ref) || claims.ref !== ref) {
     errors.push('OIDC ref claim must match the exact versioned release tag.');
   }
   if (claims.ref_type !== 'tag') errors.push('OIDC ref_type claim must identify a tag.');
-  if (claims.event_name !== 'push') errors.push('OIDC event_name claim must be push.');
+  if (!['push', 'workflow_dispatch'].includes(claims.event_name)) errors.push('OIDC event_name claim must be push or workflow_dispatch for a versioned release tag.');
   if (claims.runner_environment !== 'github-hosted') {
     errors.push('npm trusted publishing requires a GitHub-hosted runner identity.');
   }

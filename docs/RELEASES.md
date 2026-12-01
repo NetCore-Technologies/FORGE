@@ -268,7 +268,7 @@ Every successful mirror writes a deterministic sidecar at `MIRROR_DIRECTORY.forg
 
 ## GitHub Actions OIDC audience validation
 
-Before npm publication, the gated job requests a short-lived GitHub Actions ID token with audience npm:registry.npmjs.org. FORGE verifies the JWT RS256 signature against GitHub's published JWKS, then checks issuer, exact audience, repository, versioned tag ref, push event, GitHub-hosted runner and exact npm-publish.yml workflow reference. The token is never printed or written to disk. npm still independently enforces the Trusted Publisher configuration during token exchange.
+Before npm publication, the gated job requests a short-lived GitHub Actions ID token with audience npm:registry.npmjs.org. FORGE verifies the JWT RS256 signature against GitHub's published JWKS, then checks issuer, exact audience, repository, semantic-version tag ref, push or workflow_dispatch event, GitHub-hosted runner and exact npm-publish.yml workflow reference. A manual dispatch is accepted only when it targets the exact existing version tag; branch dispatches and other events are rejected. The token is never printed or written to disk. npm still independently enforces the Trusted Publisher configuration during token exchange.
 
 
 ## Protected release environments
