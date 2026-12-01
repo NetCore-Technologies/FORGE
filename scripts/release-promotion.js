@@ -12,6 +12,7 @@ import {
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { openNoFollowSync } from '../src/safe-fs.js';
 import { spawnSync } from 'node:child_process';
 import { inspectArtifactBundle } from './verify-release-artifacts.js';
 
@@ -50,7 +51,7 @@ function readRegularFile(directory, name, maximumBytes) {
     throw new Error('Unsafe release candidate artifact filename.');
   }
   const file = path.join(directory, name);
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
+  const descriptor = openNoFollowSync(file, { label: 'Release promotion file', flags: constants.O_RDONLY });
   try {
     const opened = fstatSync(descriptor);
     const current = lstatSync(file);
