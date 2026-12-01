@@ -8,6 +8,27 @@ import {
 } from 'node:fs';
 
 /**
+ * Open a file without following its final path component.
+ * Normalise ELOOP so callers receive a stable validation error on POSIX systems.
+ */
+export function openNoFollowSync(file, {
+  label = 'File',
+  flags = constants.O_RDONLY,
+  mode,
+  symlinkMessage,
+} = {}) {
+  const safeFlags = flags | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0);
+  try {
+    return mode === undefined ? openSync(file, safeFlags) : openSync(file, safeFlags, mode);
+  } catch (cause) {
+    if (cause?.code === 'ELOOP') {
+      throw new Error(symlinkMessage || (label + ' must be a regular non-symlink file.'));
+    }
+    throw cause;
+  }
+}
+
+/**
  * Read a bounded regular file from one already-open descriptor.
  *
  * Opening first with O_NOFOLLOW prevents a final-component symlink on platforms
@@ -25,10 +46,10 @@ export function readRegularFile(file, {
     throw new RangeError('File size bounds must be safe non-negative integers.');
   }
 
-  const flags = constants.O_RDONLY
-    | (constants.O_NOFOLLOW || 0)
-    | (constants.O_NONBLOCK || 0);
-  const descriptor = openSync(file, flags);
+  const descriptor = openNoFollowSync(file, {
+    label,
+    flags: constants.O_RDONLY,
+  });
 
   try {
     const opened = fstatSync(descriptor, { bigint: true });
