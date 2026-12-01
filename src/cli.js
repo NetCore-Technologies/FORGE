@@ -34,6 +34,7 @@ import { runLocalInference } from './inference.js';
 import { evaluateLocalModel } from './evaluation.js';
 import { createTaskRecommendations } from './recommendations.js';
 import { readProductRoadmap } from './roadmap.js';
+import { scanProjectLanguages } from './language-report.js';
 import { listExecutionProfiles, getExecutionProfile, saveExecutionProfile, deleteExecutionProfile } from './profiles.js';
 import { serializeExecutionPlan, serializeExecutionTrace } from './exports.js';
 import { getProjectResourceBudget } from './resource-budget.js';
@@ -57,6 +58,7 @@ Core commands:
                                Search the canonical 1,000-feature product roadmap
   init [directory]             Create local FORGE configuration and policy
   doctor [--json]              Inspect the runtime and project environment
+  languages [directory] [--json] Report source-language percentages and verification adapter coverage
   backends [directory] [--profile quick|standard|release] [--json]
                                List project-detected verification adapters and exact checks
   profiles list [directory]    List saved workspace execution profiles
@@ -1450,7 +1452,7 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
       ? (positionals[0] === 'list' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
     const exportDirectory = command === 'export'
       ? (positionals[0] === 'plan' ? (positionals[1] || '.') : (positionals[2] || '.')) : '.';
-    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend'].includes(command)
+    const requestedProject = flags.project || (['init', 'verify', 'inspect', 'gui', 'backends', 'recommend', 'languages'].includes(command)
       ? positionals[0]
       : command === 'profiles' ? profileDirectory
         : command === 'export' ? exportDirectory
@@ -2085,6 +2087,26 @@ export async function main(argv = process.argv.slice(2), overrides = {}) {
         return 0;
       }
       throw new Error('usage: forge files <list|read|preview|write>');
+    }
+    if (command === 'languages') {
+      if (positionals.length > 1) throw new Error('usage: forge languages [directory] [--json]');
+      const report = scanProjectLanguages(projectRoot);
+      if (flags.json) writeJson(io, report);
+      else {
+        io.stdout.write('FORGE language composition · ' + report.sourceFiles + ' source file(s) · ' + report.sourceBytes + ' bytes\n');
+        for (const language of report.languages) {
+          const percentage = language.percentage.toFixed(1).padStart(5) + '%';
+          const adapter = language.verificationAdapter
+            ? ' · adapter ' + (language.verificationAdapter.available ? 'ready' : 'unavailable')
+              + ' (' + language.verificationAdapter.checks.length + ' checks)'
+            : '';
+          io.stdout.write('  ' + language.name.padEnd(14) + percentage + ' · ' + language.files
+            + ' file(s) · ' + language.bytes + ' bytes' + adapter + '\n');
+        }
+        io.stdout.write('  Python and Rust adapters run real project checks when their manifests are detected.\n');
+        if (report.truncated) io.stdout.write('  Scan reached a safety limit; percentages describe the scanned source files only.\n');
+      }
+      return 0;
     }
     if (command === 'inspect') return runInspect(projectRoot, flags, io);
     if (command === 'gui') {

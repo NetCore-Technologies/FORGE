@@ -20,6 +20,7 @@ The npm package is not yet published. Do not rely on a global registry install u
 | `forge --version` | Show version |
 | `forge init [directory]` | Initialise local configuration and event history |
 | `forge doctor [--json]` | Inspect Node.js, Git, Python, Go, Rust, Docker and local FORGE configuration |
+| `forge languages [directory] [--json]` | Report source-language percentages, file/byte totals and each supported verification adapter's available checks |
 | `forge roadmap [--search TEXT] [--status all|complete|planned] [--domain 1..20] [--limit N] [--json]` | Search and filter the canonical 1,000-feature roadmap |
 | `forge backends [directory] [--profile quick|standard|release] [--json]` | Show detected project backends and the exact checks each profile will execute |
 | `forge profiles list [directory]` | List saved execution profiles for a workspace |
@@ -510,3 +511,15 @@ The Control Center can query read-only deployment history for an HTTPS/SSH/SCP o
 ## Target-specific deployment preflight
 
 \`forge engine deploy --dry-run\` reports separate npm, Debian, OCI and signed APT readiness summaries. Every target lists the gates it requires, blockers and pending configuration or human approval. The JSON result exposes these under \`targets\`. This command remains strictly preflight-only: it does not log in to registries, create tags, upload artifacts, sign packages or publish anything. Continue only through the reviewed protected publication workflow.
+
+
+## Language composition and native verification adapters
+
+Use `forge languages` to inspect the source footprint of a workspace. Percentages are calculated from the bytes of recognised source files (not dependency directories, generated output or binary files). The scan is bounded and never follows symbolic links.
+
+~~~bash
+forge languages
+forge languages . --json
+~~~
+
+Python and Rust are first-class verification adapters. A Python project receives bounded AST syntax validation and detected pytest/unittest checks; release profiles also enable Ruff and mypy when the project config declares them. A Rust project receives `cargo test --all-targets`, `cargo fmt --all -- --check`, and (for release profiles) strict Clippy checks. The language report shows the actual adapter check set next to the percentage, and keeps Python/Rust rows visible even in a workspace that currently contains zero files for one of them.
