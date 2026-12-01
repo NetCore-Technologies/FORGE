@@ -132,7 +132,7 @@ First-class project understanding and tested adapters for real development stack
 - [x] **F0101 —** TypeScript compiler adapter
 - [x] **F0102 —** JavaScript runtime test adapter
 - [x] **F0103 —** ESLint configuration discovery
-- [ ] **F0104 —** Prettier formatting adapter
+- [x] **F0104 —** Prettier formatting adapter
 - [ ] **F0105 —** Biome lint and format adapter
 - [ ] **F0106 —** Vitest test adapter
 - [ ] **F0107 —** Jest test adapter

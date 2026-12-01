@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "totalFeatures": 1000,
-  "completedFeatures": 96,
+  "completedFeatures": 97,
   "domains": [
     {
       "number": 1,
@@ -536,7 +536,7 @@
         },
         {
           "id": 104,
-          "complete": false,
+          "complete": true,
           "title": "Prettier formatting adapter"
         },
         {

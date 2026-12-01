@@ -13,6 +13,13 @@ const ESLINT_CONFIG_FILES = Object.freeze([
   '.eslintrc', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.json',
   '.eslintrc.yaml', '.eslintrc.yml',
 ]);
+const PRETTIER_CONFIG_FILES = Object.freeze([
+  'prettier.config.js', 'prettier.config.mjs', 'prettier.config.cjs',
+  'prettier.config.ts', 'prettier.config.mts', 'prettier.config.cts',
+  '.prettierrc', '.prettierrc.json', '.prettierrc.json5',
+  '.prettierrc.yaml', '.prettierrc.yml', '.prettierrc.js',
+  '.prettierrc.mjs', '.prettierrc.cjs', '.prettierrc.toml',
+]);
 const MAX_DISCOVERY_ENTRIES = 20_000;
 const MAX_TEST_FILES = 200;
 
@@ -83,6 +90,14 @@ export function hasEslintConfiguration(projectRoot, manifest) {
     && !Array.isArray(manifest.eslintConfig));
 }
 
+export function hasPrettierConfiguration(projectRoot, manifest) {
+  const root = path.resolve(projectRoot);
+  if (PRETTIER_CONFIG_FILES.some((name) => isRegularConfigFile(root, name))) return true;
+  return Boolean(manifest?.prettier
+    && typeof manifest.prettier === 'object'
+    && !Array.isArray(manifest.prettier));
+}
+
 export function createNodeChecks(projectRoot, {
   runtime = process.execPath,
   platform = process.platform,
@@ -117,6 +132,16 @@ export function createNodeChecks(projectRoot, {
     const localExecutable = path.join(root, 'node_modules', '.bin', executableName);
     const command = existsSync(localExecutable) ? localExecutable : executableName;
     steps.push(makeVerificationStep('node', 'eslint', command, ['--max-warnings', '0', '.'], {
+      shell: platform === 'win32',
+      timeoutMs: 180_000,
+    }));
+  }
+
+  if (hasPrettierConfiguration(root, manifest)) {
+    const executableName = platform === 'win32' ? 'prettier.cmd' : 'prettier';
+    const localExecutable = path.join(root, 'node_modules', '.bin', executableName);
+    const command = existsSync(localExecutable) ? localExecutable : executableName;
+    steps.push(makeVerificationStep('node', 'prettier', command, ['--check', '.'], {
       shell: platform === 'win32',
       timeoutMs: 180_000,
     }));

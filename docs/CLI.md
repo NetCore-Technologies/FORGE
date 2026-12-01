@@ -68,6 +68,17 @@ forge verify . --profile standard
 
 The discovery is configuration-driven: FORGE does not run ESLint in projects that have no ESLint configuration, and it does not replace a package's declared test script with a duplicate Node test invocation.
 
+## JavaScript formatting discovery
+
+For Node.js workspaces, FORGE detects Prettier configuration in `prettier.config.*`, `.prettierrc*`, and `package.json#prettier`. It adds a bounded `prettier --check .` step only when configuration is present, preferring the project-local executable and using the Windows command shim when required.
+
+~~~bash
+forge backends . --profile standard
+forge verify . --profile standard
+~~~
+
+The check validates formatting without modifying project files. FORGE does not silently run Prettier or reformat user source when a project has not opted into it.
+
 ## Local model inference and evaluation
 
 FORGE connects to Ollama at `127.0.0.1:11434`; inference does not use a hosted model service. Requests have bounded timeouts, a bounded response size and validated generation options. The result includes duration and token telemetry when the local model provider reports it.

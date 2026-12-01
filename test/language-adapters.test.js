@@ -29,6 +29,7 @@ test('backend registry exposes stable language identities and native manifests',
   assert.ok(catalog.find((item) => item.id === 'node').manifests.includes('package.json'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('test'));
   assert.ok(catalog.find((item) => item.id === 'node').checks.includes('eslint'));
+  assert.ok(catalog.find((item) => item.id === 'node').checks.includes('prettier'));
 });
 
 test('Python backend detects source tests and release-configured static analysis', (t) => {
@@ -166,6 +167,60 @@ test('Node backend uses the Windows ESLint command shim', () => {
     writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
     const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
     assert.deepEqual(checks.map((step) => step.name), ['node:eslint']);
+    assert.equal(checks[0].command, executable);
+    assert.equal(checks[0].shell, true);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend discovers Prettier configuration and runs the local formatter check', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, 'prettier.config.mjs'), 'export default {};\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'prettier');
+    writeFileSync(executable, '#!/bin/sh\\nexit 0\\n');
+    const checks = createLanguageVerificationChecks(f.root, { profile: 'standard' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:prettier']);
+    assert.equal(checks[0].command, executable);
+    assert.deepEqual(checks[0].args, ['--check', '.']);
+    assert.equal(checks[0].shell, false);
+    assert.equal(checks[0].timeoutMs, 180_000);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend discovers package.json and legacy Prettier configuration', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, '.prettierrc.yaml'), 'singleQuote: true\\n');
+    assert.deepEqual(createLanguageVerificationChecks(f.root).map((step) => step.name), ['node:prettier']);
+
+    rmSync(path.join(f.root, '.prettierrc.yaml'));
+    writeFileSync(path.join(f.root, 'package.json'), JSON.stringify({
+      name: 'forge-prettier-inline-config',
+      version: '1.0.0',
+      prettier: { singleQuote: true },
+    }));
+    const inline = createLanguageVerificationChecks(f.root);
+    assert.deepEqual(inline.map((step) => step.name), ['node:prettier']);
+    assert.equal(inline[0].command, 'prettier');
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Node backend uses the Windows Prettier command shim', () => {
+  const f = fixture();
+  try {
+    writeFileSync(path.join(f.root, '.prettierrc'), '{}\\n');
+    mkdirSync(path.join(f.root, 'node_modules', '.bin'), { recursive: true });
+    const executable = path.join(f.root, 'node_modules', '.bin', 'prettier.cmd');
+    writeFileSync(executable, '@echo off\\r\\nexit /b 0\\r\\n');
+    const checks = createLanguageVerificationChecks(f.root, { platform: 'win32' });
+    assert.deepEqual(checks.map((step) => step.name), ['node:prettier']);
     assert.equal(checks[0].command, executable);
     assert.equal(checks[0].shell, true);
   } finally {
