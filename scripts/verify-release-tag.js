@@ -345,7 +345,7 @@ export function verifyReleaseTag({
 }
 function run() {
   const tagName = process.argv[2] || '';
-  if (!/^v(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$/.test(tagName)) {
+  if (typeof tagName !== 'string' || !tagName.startsWith('v') || !SEMVER.test(tagName.slice(1))) {
     throw new Error('Release tag must be a valid v-prefixed semantic version.');
   }
   const taggedManifest = spawnSync('git', ['show', 'refs/tags/' + tagName + ':package.json'], {
