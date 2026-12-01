@@ -1045,7 +1045,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(roadmap));
       } catch (cause) {
         send(response, method, 400, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to read the canonical roadmap.',
+          error: publicErrorMessage(cause, 'Unable to read the canonical roadmap.'),
         }));
       }
       return;
@@ -1368,7 +1368,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to build local recommendations.',
+          error: publicErrorMessage(cause, 'Unable to build local recommendations.'),
         }));
       }
       return;
@@ -1611,7 +1611,7 @@ export function createGuiServer(projectRoot, options = {}) {
           endpoint: 'http://127.0.0.1:11434',
           status: 'offline',
           models: [],
-          detail: cause instanceof Error ? cause.message : 'Local Ollama could not be reached.',
+          detail: publicErrorMessage(cause, 'Local Ollama could not be reached.'),
         }));
       }
       return;
@@ -1642,7 +1642,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local AI request failed.',
+          error: publicErrorMessage(cause, 'Local AI request failed.'),
         }));
       }
       return;
@@ -1667,7 +1667,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode
           : cause instanceof TypeError || cause instanceof RangeError ? 400 : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local inference failed.',
+          error: publicErrorMessage(cause, 'Local inference failed.'),
         }));
       }
       return;
@@ -1692,7 +1692,7 @@ export function createGuiServer(projectRoot, options = {}) {
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode
           : cause instanceof TypeError || cause instanceof RangeError ? 400 : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local model evaluation failed.',
+          error: publicErrorMessage(cause, 'Local model evaluation failed.'),
         }));
       }
       return;
@@ -1726,7 +1726,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         const statusCode = cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 502;
         send(response, method, statusCode, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Local plan drafting failed.',
+          error: publicErrorMessage(cause, 'Local plan drafting failed.'),
         }));
       }
       return;
@@ -1796,7 +1796,7 @@ export function createGuiServer(projectRoot, options = {}) {
         }));
       } catch (cause) {
         send(response, method, 500, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to read execution profiles.',
+          error: publicErrorMessage(cause, 'Unable to read execution profiles.'),
         }));
       }
       return;
@@ -2038,7 +2038,7 @@ export function createGuiServer(projectRoot, options = {}) {
         send(response, method, 200, 'application/json; charset=utf-8', JSON.stringify(result));
       } catch (cause) {
         send(response, method, 502, 'application/json; charset=utf-8', JSON.stringify({
-          error: cause instanceof Error ? cause.message : 'Unable to read GitHub deployment status.',
+          error: publicErrorMessage(cause, 'Unable to read GitHub deployment status.'),
         }));
       }
       return;
