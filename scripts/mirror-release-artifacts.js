@@ -30,18 +30,24 @@ function pathContains(parent, candidate) {
 function readRegularFile(directory, name) {
   if (!SAFE_NAME.test(name)) throw new Error('Unsafe artifact filename: ' + name);
   const file = path.join(directory, name);
-  const before = lstatSync(file);
   const maximum = maximumBytesFor(name);
-  if (before.isSymbolicLink() || !before.isFile() || before.size <= 0 || before.size > maximum) {
-    throw new Error('Mirror artifact must be a regular non-symlink file within its size limit: ' + name);
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size <= 0 || opened.size > maximum) {
+      throw new Error('Mirror artifact must be a regular non-symlink file within its size limit: ' + name);
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > maximum) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size || after.size > maximum) {
       throw new Error('Mirror artifact changed or exceeded its size limit: ' + name);
     }
-    return readFileSync(descriptor);
+    return bytes;
   } finally {
     closeSync(descriptor);
   }
@@ -103,17 +109,24 @@ function sidecarPath(directory) {
 }
 
 function readSidecar(file) {
-  const before = lstatSync(file);
-  if (before.isSymbolicLink() || !before.isFile() || before.size > MAX_MIRROR_MANIFEST_BYTES) {
-    throw new Error('Mirror manifest must be a regular non-symlink file under 1 MiB: ' + file);
-  }
-  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+  const descriptor = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW || 0) | (constants.O_NONBLOCK || 0));
   try {
+    const opened = fstatSync(descriptor);
+    const current = lstatSync(file);
+    if (!opened.isFile() || current.isSymbolicLink() || !current.isFile()
+      || current.dev !== opened.dev || current.ino !== opened.ino
+      || opened.size > MAX_MIRROR_MANIFEST_BYTES) {
+      throw new Error('Mirror manifest must be a regular non-symlink file under 1 MiB: ' + file);
+    }
+    const bytes = readFileSync(descriptor);
     const after = fstatSync(descriptor);
-    if (!after.isFile() || after.size !== before.size || after.size > MAX_MIRROR_MANIFEST_BYTES) {
+    if (!after.isFile() || after.dev !== opened.dev || after.ino !== opened.ino
+      || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs
+      || after.ctimeMs !== opened.ctimeMs || bytes.length !== after.size
+      || after.size > MAX_MIRROR_MANIFEST_BYTES) {
       throw new Error('Mirror manifest changed or exceeded its size limit: ' + file);
     }
-    return readFileSync(descriptor);
+    return bytes;
   } finally {
     closeSync(descriptor);
   }
