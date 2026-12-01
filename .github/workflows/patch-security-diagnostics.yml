@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      security-events: read
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.1.0
@@ -46,3 +47,13 @@ jobs:
           upload: never
       - name: Print every finding with rule, severity, location and data flow
         run: node scripts/codeql-report.mjs
+      - name: Inventory all open GitHub Code Scanning alerts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp --jq '[.[][] | {number: .number, rule: .rule.id, severity: .rule.security_severity_level, state: .state, path: .most_recent_instance.location.path, line: .most_recent_instance.location.start_line, url: .html_url}]' \\
+            "repos/${GITHUB_REPOSITORY}/code-scanning/alerts?state=open&per_page=100" \\
+            > "${RUNNER_TEMP}/code-scanning-alerts.json"
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; const a = JSON.parse(readFileSync(process.argv[1], "utf8")); console.log("OPEN_CODE_SCANNING_ALERTS=" + a.length); console.log(JSON.stringify(a, null, 2));' "${RUNNER_TEMP}/code-scanning-alerts.json"
