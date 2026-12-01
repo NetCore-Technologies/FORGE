@@ -2029,7 +2029,7 @@ export function createGuiServer(projectRoot, options = {}) {
         request.resume();
         send(response, method, cause && Number.isInteger(cause.statusCode) ? cause.statusCode : 400,
           'application/json; charset=utf-8', JSON.stringify({
-            error: publicErrorMessage(cause),
+            error: publicErrorMessage(cause, 'Release candidate verification or evaluation gates have not passed.'),
           }));
       }
       return;
