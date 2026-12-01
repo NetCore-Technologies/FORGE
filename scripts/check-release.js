@@ -242,7 +242,7 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     const expectedSignerWorkflow = specification.name === 'npm publishing'
       ? 'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/npm-publish.yml'
       : 'FORGE_PROVENANCE_SIGNER_WORKFLOW: .github/workflows/release-assets.yml';
-    if (!publishing.includes('attest-build-provenance@v3')
+    if (!publishing.includes('attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a')
       || !publishing.includes('verify:provenance -- dist')
       || !publishing.includes(expectedSignerWorkflow)) {
       errors.push(specification.name + ' must create and verify SLSA build provenance using its exact workflow identity before publishing.');
@@ -290,7 +290,7 @@ export function inspectReleaseWorkflowGuards({ npmPublish, releaseAssets, contai
     const releaseJobStart = releaseAssets.indexOf('  release:');
     const releaseJob = releaseJobStart >= 0 ? releaseAssets.slice(releaseJobStart) : '';
     if (!scopedReleaseJob
-      || !releaseJob.includes('uses: actions/attest-build-provenance@v3')
+      || !releaseJob.includes('uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a')
       || !releaseJob.includes("subject-path: 'dist/*'")) {
       errors.push('GitHub release assets must be independently verified and receive scoped provenance attestations.');
     }
