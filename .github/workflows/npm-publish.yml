@@ -12,7 +12,7 @@ concurrency:
 jobs:
   quality-gates:
     name: Reusable cross-platform release quality gates
-    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@d2ddd83cdef57cc07620d4fbfe03d104709266bb
+    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@8a4ca6fbea44ee400b39d1b5d23086fcd0fa8104
     permissions:
       contents: read
   release-disabled:
@@ -36,7 +36,7 @@ jobs:
         with:
           ref: main
           path: .forge-release-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -63,7 +63,7 @@ jobs:
         with:
           ref: main
           path: .forge-release-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -124,7 +124,7 @@ jobs:
         id: npm-version
         run: node .forge-release-tools/scripts/check-registry-availability.js --publication-guard --version "${FORGE_RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
       - name: Set up Node.js for OIDC publishing
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -181,7 +181,7 @@ jobs:
           npm run sign:artifacts -- dist
           FORGE_REQUIRE_ARTIFACT_SIGNATURES=true npm run verify:artifacts -- dist
       - name: Generate GitHub build provenance for the exact npm archive
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'dist/*'
       - name: Verify provenance identity and SLSA predicate for every npm subject

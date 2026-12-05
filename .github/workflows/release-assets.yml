@@ -12,7 +12,7 @@ concurrency:
 jobs:
   quality-gates:
     name: Reusable cross-platform release quality gates
-    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@d2ddd83cdef57cc07620d4fbfe03d104709266bb
+    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@8a4ca6fbea44ee400b39d1b5d23086fcd0fa8104
     permissions:
       contents: read
   release-disabled:
@@ -36,7 +36,7 @@ jobs:
         with:
           ref: main
           path: .forge-release-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -63,7 +63,7 @@ jobs:
         with:
           ref: main
           path: .forge-release-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -103,7 +103,7 @@ jobs:
         with:
           ref: main
           path: .forge-release-tools
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -247,7 +247,7 @@ jobs:
           done
           sha256sum --check SHA256SUMS-extra
       - name: Generate GitHub build provenance for Debian and installer assets
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'release-assets/*'
       - name: Verify provenance for every Debian and installer asset
@@ -260,7 +260,7 @@ jobs:
             gh attestation verify "$artifact" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-assets.yml" --source-ref "$GITHUB_REF" --predicate-type https://slsa.dev/provenance/v1 --cert-oidc-issuer https://token.actions.githubusercontent.com --deny-self-hosted-runners >/dev/null
           done
       - name: Generate GitHub build provenance for release artifacts
-        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'dist/*'
       - name: Verify provenance identity and SLSA predicate for every release subject
@@ -273,7 +273,7 @@ jobs:
       - name: Configure Buildx for immutable previous-image inspection
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Authenticate read-only access to GitHub Container Registry
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -313,7 +313,7 @@ jobs:
           expected_fingerprint="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
           grep -F "[GNUPG:] VALIDSIG $expected_fingerprint" <<< "$status"
       - name: Publish GitHub release assets
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           generate_release_notes: true
           # The initial v0.0.1 release is intentionally a GitHub prerelease
