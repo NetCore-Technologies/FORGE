@@ -16,7 +16,7 @@ concurrency:
 jobs:
   quality-gates:
     name: Reusable cross-platform release quality gates
-    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@8a4ca6fbea44ee400b39d1b5d23086fcd0fa8104
+    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@cc7c5b0f7775d21cbd65935612fcf02af947bedd
     permissions:
       contents: read
 
