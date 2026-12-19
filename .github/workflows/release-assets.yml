@@ -12,7 +12,7 @@ concurrency:
 jobs:
   quality-gates:
     name: Reusable cross-platform release quality gates
-    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@cc7c5b0f7775d21cbd65935612fcf02af947bedd
+    uses: NetCore-Technologies/FORGE/.github/workflows/ci.yml@e4bfeea80acd2fbc84beee67fdac54d6d3573075
     permissions:
       contents: read
   release-disabled:
@@ -313,7 +313,7 @@ jobs:
           expected_fingerprint="$(printf '%s' "$FORGE_RELEASE_SIGNING_FINGERPRINT" | tr -d '[:space:]' | tr '[:lower:]' '[:upper:]')"
           grep -F "[GNUPG:] VALIDSIG $expected_fingerprint" <<< "$status"
       - name: Publish GitHub release assets
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           generate_release_notes: true
           # The initial v0.0.1 release is intentionally a GitHub prerelease
